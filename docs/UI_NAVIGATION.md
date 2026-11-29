@@ -114,3 +114,7 @@ Compression-specific native overlay is independent of the deletion overlay: movi
 ## Pixel Fusion — Manage Files
 
 - Opt-in style of the shared native Fluid Clean overlay, enabled only for Manage Files. Blue/cyan/violet/pink square particles converge and fade from provider-confirmed selected rows, with local energy rings, gentle row fade and in-place height collapse so surviving rows slide up. No full-screen sweep in this mode. No effect on failed, protected, cancelled or off-screen rows. Animation respects Android reduced-motion settings and bounded particle count. Existing SAF authorization, fresh identity/protection checks, provider result semantics, history and measured accessible-list totals remain unchanged; no physical reclaimed-storage claim. Device animation and actual SAF deletion tests still pending.
+
+## Tools final QA — Phase 01
+
+- Hardened deletion authorization with MediaStore database version, generation-added and generation-modified identity across scans, exact retained duplicate verification, similar-photo identity/signature validation and post-Trash generation checks. Old receipts without row creation identity fail closed. Document batches reject duplicate aliases; malformed protected-file metadata no longer drops exclusions; unused-app protection discovery fails closed and covers enabled keyboards. Added JVM cleanup identity regression tests. Physical-device successful Trash, SAF removal and uninstall still require disposable-fixture validation; no user files were deleted during this audit.

@@ -13,7 +13,7 @@ final class ScreenshotApproval {
         for(SmartMediaScan.Item old:before.groups.get(SmartMediaScan.SCREENSHOTS)){
             String id=old.uri.toString();if(!selected.contains(id))continue;
             SmartMediaScan.Item item=current.get(id);
-            if(keep.contains(id)||old.protectedItem||item==null||item.protectedItem||!old.image||!item.image
+            if(keep.contains(id)||!SmartMediaScan.sameGalleryItem(old,item)||!old.image||!item.image
                 ||old.generation<=0||old.generation!=item.generation||old.modified<=0||old.modified!=item.modified
                 ||old.bytes!=item.bytes||old.width!=item.width||old.height!=item.height
                 ||!Objects.equals(old.name,item.name)||!Objects.equals(old.path,item.path)

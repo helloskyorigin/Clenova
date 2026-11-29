@@ -43,11 +43,12 @@ final class UnusedAppScan {
             ResolveInfo info=pm.resolveActivity(intent,PackageManager.MATCH_DEFAULT_ONLY);if(info!=null&&info.activityInfo!=null)protectedNames.add(info.activityInfo.packageName);
         }
         DevicePolicyManager dpm=context.getSystemService(DevicePolicyManager.class);
-        if(dpm!=null)try{List<ComponentName> admins=dpm.getActiveAdmins();if(admins!=null)for(ComponentName a:admins)protectedNames.add(a.getPackageName());}catch(RuntimeException ignored){}
-        for(String key:new String[]{"default_input_method","enabled_accessibility_services","enabled_notification_listeners","always_on_vpn_app"}){
+        if(dpm==null)throw new IllegalStateException("Device policy unavailable");
+        List<ComponentName> admins=dpm.getActiveAdmins();if(admins!=null)for(ComponentName a:admins)protectedNames.add(a.getPackageName());
+        for(String key:new String[]{"default_input_method","enabled_input_methods","enabled_accessibility_services","enabled_notification_listeners","always_on_vpn_app","enabled_vr_listeners"}){
             try{String value=Settings.Secure.getString(context.getContentResolver(),key);if(value==null)continue;
-                for(String part:value.split(":")){ComponentName component=ComponentName.unflattenFromString(part);if(component!=null)protectedNames.add(component.getPackageName());else if(part.contains("."))protectedNames.add(part);}
-            }catch(RuntimeException ignored){}
+                for(String part:value.split(":")){String name=part.split(";",2)[0];ComponentName component=ComponentName.unflattenFromString(name);if(component!=null)protectedNames.add(component.getPackageName());else if(name.contains("."))protectedNames.add(name);}
+            }catch(RuntimeException unavailable){throw new IllegalStateException("Essential app protection unavailable",unavailable);}
         }
         return protectedNames;
     }
@@ -74,7 +75,8 @@ final class UnusedAppScan {
     }
     Result run(CancellationSignal cancel){
         Result result=new Result();result.allowed=allowed(context);if(!result.allowed)return result;
-        long now=System.currentTimeMillis();Map<String,UsageStats> history=history(now);Set<String> protectedNames=protectedPackages();
+        long now=System.currentTimeMillis();Map<String,UsageStats> history=history(now);Set<String> protectedNames;
+        try{protectedNames=protectedPackages();}catch(RuntimeException unavailable){result.partial=true;return result;}
         Intent launcher=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
         List<ResolveInfo> launchers=pm.queryIntentActivities(launcher,0);
         TreeSet<String> packages=new TreeSet<>();for(ResolveInfo info:launchers)if(info.activityInfo!=null)packages.add(info.activityInfo.packageName);

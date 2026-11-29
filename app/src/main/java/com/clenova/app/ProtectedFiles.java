@@ -47,7 +47,7 @@ final class ProtectedFiles {
             try{
                 JSONObject meta=new JSONObject(store.getString("meta:"+key,"{}"));
                 out.add(new Entry(key,meta.optString("name","File"),meta.optString("mime","application/octet-stream"),meta.optLong("size",-1)));
-            }catch(org.json.JSONException ignored){}
+            }catch(org.json.JSONException ignored){out.add(new Entry(key,"Protected file","application/octet-stream",-1));}
         }
         out.sort(Comparator.comparing((Entry e)->e.name,String.CASE_INSENSITIVE_ORDER).thenComparing(e->e.key));
         return out;

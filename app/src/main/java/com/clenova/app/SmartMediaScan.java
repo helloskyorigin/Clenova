@@ -20,7 +20,7 @@ final class SmartMediaScan {
     static final class Item {
         final Uri uri;final String name,path,volume;final long bytes,modified;final boolean image;final Boolean favorite;
         boolean protectedItem;
-        long duration=-1,generation=-1;int width=-1,height=-1;String mime="";
+        long duration=-1,generation=-1,addedGeneration=-1;int width=-1,height=-1;String mime="",storeVersion="";
         Item(Uri u,String n,String p,String v,long b,long m,boolean image,Boolean f){uri=u;name=n;path=p;volume=v;bytes=b;modified=m;this.image=image;favorite=f;}
     }
     static final class DuplicateGroup {
@@ -160,19 +160,26 @@ final class SmartMediaScan {
     }
     // The preview and fresh candidate must refer to the same concrete MediaStore generation.
     static boolean sameGalleryItem(Item old,Item fresh){
-        return old!=null&&fresh!=null&&!fresh.protectedItem&&old.generation>=0&&old.generation==fresh.generation
-            &&old.uri.equals(fresh.uri)&&old.bytes==fresh.bytes&&old.modified==fresh.modified
+        return old!=null&&fresh!=null&&!old.protectedItem&&!fresh.protectedItem&&sameIdentity(old,fresh);
+    }
+    static boolean sameIdentity(Item old,Item fresh){
+        return old!=null&&fresh!=null&&CleanupSafety.sameVersion(old.storeVersion,fresh.storeVersion)
+            &&CleanupSafety.sameGenerations(old.addedGeneration,old.generation,fresh.addedGeneration,fresh.generation)
+            &&old.uri.equals(fresh.uri)&&old.bytes>0&&old.bytes==fresh.bytes&&old.modified>0&&old.modified==fresh.modified
+            &&old.image==fresh.image&&old.width==fresh.width&&old.height==fresh.height&&old.duration==fresh.duration
             &&Objects.equals(old.name,fresh.name)&&Objects.equals(old.path,fresh.path)
             &&Objects.equals(old.volume,fresh.volume)&&Objects.equals(old.mime,fresh.mime)
             &&old.volume!=null&&old.path!=null;
     }
     private void read(boolean image,List<Item> out,Result r){read(image,out,r,false);}
     private void read(boolean image,List<Item> out,Result r,boolean newestFirst){
+        final int start=out.size();Map<String,String> versions=new HashMap<>();
+        if(Build.VERSION.SDK_INT>=30)try{for(String volume:MediaStore.getExternalVolumeNames(context))try{versions.put(volume,MediaStore.getVersion(context,volume));}catch(RuntimeException ignored){}}catch(RuntimeException ignored){}
         Uri base=image?MediaStore.Images.Media.EXTERNAL_CONTENT_URI:MediaStore.Video.Media.EXTERNAL_CONTENT_URI;
         List<String> cols=new ArrayList<>(Arrays.asList("_id","_display_name","_size","date_modified"));
         if(Build.VERSION.SDK_INT>=29){cols.add("relative_path");cols.add("volume_name");}
         if(Build.VERSION.SDK_INT>=30)cols.add("is_favorite");
-        if(!image)cols.add("duration");cols.addAll(Arrays.asList("width","height","mime_type"));if(Build.VERSION.SDK_INT>=30)cols.add("generation_modified");
+        if(!image)cols.add("duration");cols.addAll(Arrays.asList("width","height","mime_type"));if(Build.VERSION.SDK_INT>=30)cols.addAll(Arrays.asList("generation_modified","generation_added"));
         try(Cursor c=resolver.query(base,cols.toArray(new String[0]),null,null,newestFirst?"date_modified DESC, _id DESC":"_id ASC",cancel)){
             if(c==null){r.partial=true;r.failed++;return;}
             int read=0;while(c.moveToNext()){
@@ -184,11 +191,13 @@ final class SmartMediaScan {
                 Uri collection=base;
                 if(Build.VERSION.SDK_INT>=29&&volume!=null)collection=image?MediaStore.Images.Media.getContentUri(volume):MediaStore.Video.Media.getContentUri(volume);
                 Item item=new Item(ContentUris.withAppendedId(collection,c.getLong(0)),name,path,volume,bytes,c.getLong(3)*1000L,image,fav);
-                {int d=c.getColumnIndex("duration"),w=c.getColumnIndex("width"),h=c.getColumnIndex("height"),m=c.getColumnIndex("mime_type"),g=c.getColumnIndex("generation_modified");
-                    if(d>=0&&!c.isNull(d))item.duration=c.getLong(d);if(w>=0&&!c.isNull(w))item.width=c.getInt(w);if(h>=0&&!c.isNull(h))item.height=c.getInt(h);if(m>=0&&!c.isNull(m))item.mime=c.getString(m);if(g>=0&&!c.isNull(g))item.generation=c.getLong(g);}
+                {int d=c.getColumnIndex("duration"),w=c.getColumnIndex("width"),h=c.getColumnIndex("height"),m=c.getColumnIndex("mime_type"),g=c.getColumnIndex("generation_modified"),ga=c.getColumnIndex("generation_added");
+                    if(d>=0&&!c.isNull(d))item.duration=c.getLong(d);if(w>=0&&!c.isNull(w))item.width=c.getInt(w);if(h>=0&&!c.isNull(h))item.height=c.getInt(h);if(m>=0&&!c.isNull(m))item.mime=c.getString(m);if(g>=0&&!c.isNull(g))item.generation=c.getLong(g);if(ga>=0&&!c.isNull(ga))item.addedGeneration=c.getLong(ga);}
                 out.add(item);
             }
         }catch(OperationCanceledException e){throw e;}catch(RuntimeException e){r.failed++;r.partial=true;}
+        if(Build.VERSION.SDK_INT>=30){for(String volume:new ArrayList<>(versions.keySet()))try{if(!CleanupSafety.sameVersion(versions.get(volume),MediaStore.getVersion(context,volume)))versions.remove(volume);}catch(RuntimeException e){versions.remove(volume);}
+            for(int i=start;i<out.size();i++){Item item=out.get(i);String version=versions.get(item.volume);item.storeVersion=version==null?"":version;if(item.storeVersion.isEmpty())r.partial=true;}}
     }
     private boolean explicitlyProtected(Item i){
         String external="com.android.externalstorage.documents",media="com.android.providers.media.documents";

@@ -121,7 +121,7 @@ public final class SwipePhotosActivity extends Activity {
     private String date(SmartMediaScan.Item i){return i.modified<=0?"Unknown date":new SimpleDateFormat("d MMMM · h:mm a",Locale.getDefault()).format(new Date(i.modified));}
     private String size(long bytes){return bytes>=1073741824L?String.format(Locale.getDefault(),"%.2f GB",bytes/1073741824d):bytes>=1048576?String.format(Locale.getDefault(),"%.1f MB",bytes/1048576d):String.format(Locale.getDefault(),"%.0f KB",bytes/1024d);}
     private List<SmartMediaScan.Item> group(){List<SmartMediaScan.Item> out=new ArrayList<>();for(SmartMediaScan.Item i:items)if(month.equals("All photos")||month.equals(monthOf(i)))out.add(i);return out;}
-    private boolean eligible(SmartMediaScan.Item i){return Build.VERSION.SDK_INT>=30&&!i.protectedItem&&i.generation>=0&&i.volume!=null&&i.path!=null&&!versions.getOrDefault(i.volume,"").isEmpty();}
+    private boolean eligible(SmartMediaScan.Item i){return Build.VERSION.SDK_INT>=30&&!i.protectedItem&&i.generation>0&&i.addedGeneration>0&&!i.storeVersion.isEmpty()&&i.volume!=null&&i.path!=null&&!versions.getOrDefault(i.volume,"").isEmpty();}
     private void pickMonth(){
         if(animating||loading||approvedPending||verifying)return;
         LinkedHashSet<String> set=new LinkedHashSet<>();set.add("All photos");for(SmartMediaScan.Item i:items)set.add(monthOf(i));

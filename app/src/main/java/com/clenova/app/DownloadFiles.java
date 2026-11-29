@@ -126,6 +126,7 @@ final class DownloadFiles {
     int[] remove(List<Item> selected,CancellationSignal signal){return remove(selected,signal,new HashSet<>());}
     int[] remove(List<Item> selected,CancellationSignal signal,Set<String> removedIds){
         if(selected.isEmpty()||selected.size()>DELETE_LIMIT)return new int[]{0,selected.size()};
+        Set<String> unique=new HashSet<>();for(Item i:selected){if(i==null||!unique.add(i.uri.getAuthority()+":"+i.id.toLowerCase(Locale.ROOT)))return new int[]{0,selected.size()};}
         for(Item i:selected){if(signal.isCanceled())return new int[]{0,selected.size()};try{if(!unchanged(i,read(i.uri,signal)))return new int[]{0,selected.size()};}catch(android.os.OperationCanceledException e){return new int[]{0,selected.size()};}}
         int removed=0,failed=0;
         for(Item i:selected){

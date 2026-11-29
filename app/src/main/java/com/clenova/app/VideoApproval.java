@@ -12,7 +12,7 @@ final class VideoApproval {
         for(SmartMediaScan.Item old:before.groups.get(SmartMediaScan.VIDEOS)){
             String id=old.uri.toString();if(!selected.contains(id))continue;
             SmartMediaScan.Item item=current.get(id);
-            if(keep.contains(id)||old.protectedItem||item==null||item.protectedItem||old.generation<=0||item.generation!=old.generation
+            if(keep.contains(id)||!SmartMediaScan.sameGalleryItem(old,item)||old.generation<=0||item.generation!=old.generation
                 ||old.modified<=0||old.modified!=item.modified||old.bytes!=item.bytes||old.duration!=item.duration
                 ||old.width!=item.width||old.height!=item.height||!Objects.equals(old.path,item.path)
                 ||!Objects.equals(old.name,item.name)||!Objects.equals(old.volume,item.volume)||!Objects.equals(old.mime,item.mime)||!seen.add(id))return Collections.emptyList();

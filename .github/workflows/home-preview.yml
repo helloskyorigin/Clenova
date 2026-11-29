@@ -23,6 +23,10 @@ jobs:
           java -cp /tmp/clenova-tests com.clenova.app.FolderExclusionTest
           java -cp /tmp/clenova-tests com.clenova.app.FaqSearchTest
           java -cp /tmp/clenova-tests com.clenova.app.FeedbackDraftTest
+      - name: Verify cleanup identity and Trash receipt safety
+        run: |
+          javac -d /tmp/clenova-tests app/src/main/java/com/clenova/app/CleanupSafety.java tests/CleanupSafetyTest.java
+          java -cp /tmp/clenova-tests com.clenova.app.CleanupSafetyTest
       - name: Verify live Home plan constraints
         run: |
           javac -d /tmp/clenova-tests app/src/main/java/com/clenova/app/HomePlanPolicy.java tests/HomePlanPolicyTest.java

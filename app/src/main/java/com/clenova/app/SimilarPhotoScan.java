@@ -83,7 +83,7 @@ final class SimilarPhotoScan {
     static boolean candidate(Group g,SmartMediaScan.Item i){return i!=g.best&&!i.protectedItem;}
     private static boolean sameSignature(Signature a,Signature b){return a!=null&&b!=null&&a.hash==b.hash&&a.pixelFingerprint==b.pixelFingerprint&&a.width==b.width&&a.height==b.height&&a.red==b.red&&a.green==b.green&&a.blue==b.blue;}
     static List<android.net.Uri> verify(SmartMediaScan.Result original,SmartMediaScan.Result fresh,Set<String> selected,Set<String> keep){
-        if(selected.isEmpty()||selected.size()>100)return Collections.emptyList();
+        if(selected.isEmpty()||selected.size()>100||!original.imagesScanned||!fresh.imagesScanned||!fresh.similarScanned)return Collections.emptyList();
         List<android.net.Uri> out=new ArrayList<>();Set<String> seen=new HashSet<>();
         for(Group g:original.similarGroups)for(SmartMediaScan.Item item:g.items)if(selected.contains(item.uri.toString())){
             String id=item.uri.toString();if(!candidate(g,item)||keep.contains(id))return Collections.emptyList();
@@ -92,7 +92,7 @@ final class SimilarPhotoScan {
                 SmartMediaScan.Item target=null,retained=null;
                 for(SmartMediaScan.Item i:current.items){if(i.uri.equals(item.uri))target=i;if(i.uri.equals(g.best.uri))retained=i;}
                 if(target!=null&&retained!=null&&candidate(current,target)&&!selected.contains(retained.uri.toString())
-                    &&target.bytes==item.bytes&&target.modified==item.modified&&item.generation>0&&target.generation==item.generation&&retained.bytes==g.best.bytes&&retained.modified==g.best.modified&&g.best.generation>0&&retained.generation==g.best.generation
+                    &&SmartMediaScan.sameGalleryItem(item,target)&&SmartMediaScan.sameIdentity(g.best,retained)
                     &&sameSignature(g.signatures.get(id),current.signatures.get(id))
                     &&sameSignature(g.signatures.get(g.best.uri.toString()),current.signatures.get(g.best.uri.toString()))){valid=true;break;}
             }
