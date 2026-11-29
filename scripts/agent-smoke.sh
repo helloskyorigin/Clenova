@@ -37,10 +37,46 @@ if grep -F 'content-desc="Tools"' build/agent-evidence/chat.xml; then exit 1; fi
 tap build/agent-evidence/chat.xml 'Agent menu'
 dump drawer
 grep -F 'Temporary conversation' build/agent-evidence/drawer.xml
-if grep -F 'Recent conversations' build/agent-evidence/drawer.xml; then exit 1; fi
+python3 - build/agent-evidence/drawer.xml <<'PY'
+import sys,xml.etree.ElementTree as E
+nodes=list(E.parse(sys.argv[1]).iter('node'))
+expected=['New conversation','Autopilot','Activity history','Agent settings','Clear conversation']
+for label in expected:
+    assert any(n.get('content-desc')==label and n.get('clickable')=='true' for n in nodes), 'Missing drawer control: '+label
+assert not any(n.get('text') in ('Recent conversations','Connect AI (private test)','Back to Home') for n in nodes), 'Unapproved drawer content'
+PY
+tap build/agent-evidence/drawer.xml Autopilot
+dump drawer_autopilot
+grep -F 'Back to Agent' build/agent-evidence/drawer_autopilot.xml
+tap build/agent-evidence/drawer_autopilot.xml 'Back to Agent'
+dump restored
+grep -F 'Review similar photos' build/agent-evidence/restored.xml
+tap build/agent-evidence/restored.xml 'Agent menu'
+dump drawer_history_entry
+tap build/agent-evidence/drawer_history_entry.xml 'Activity history'
+dump drawer_history
+grep -F 'Back to Agent' build/agent-evidence/drawer_history.xml
+adb shell input keyevent 4
+sleep 1
+dump history_return
+tap build/agent-evidence/history_return.xml 'Agent menu'
+dump drawer_settings_entry
+tap build/agent-evidence/drawer_settings_entry.xml 'Agent settings'
+dump drawer_settings
+grep -F 'Back to Agent' build/agent-evidence/drawer_settings.xml
+adb shell input keyevent 4
+sleep 1
+dump settings_return
+tap build/agent-evidence/settings_return.xml 'Agent menu'
+dump drawer_clear_entry
+tap build/agent-evidence/drawer_clear_entry.xml 'Clear conversation'
+dump clear_confirm
+grep -F 'Clear conversation?' build/agent-evidence/clear_confirm.xml
+# Native dialog labels may be capitalized by the current theme.
 adb shell input keyevent 4
 sleep 1
 dump restored
+grep -F 'Review similar photos' build/agent-evidence/restored.xml
 adb shell am force-stop com.clenova.app
 onboarding_start agent-2
 dump relaunched
@@ -57,5 +93,31 @@ tap build/agent-evidence/cleared_home.xml Agent
 dump cleared
 grep -F 'How can I help?' build/agent-evidence/cleared.xml
 if grep -F 'Review similar photos' build/agent-evidence/cleared.xml; then exit 1; fi
+tap build/agent-evidence/cleared.xml 'Organize my photos'
+dump clear_chat
+tap build/agent-evidence/clear_chat.xml 'Agent menu'
+dump clear_drawer
+tap build/agent-evidence/clear_drawer.xml 'Clear conversation'
+dump clear_dialog
+xy="$(python3 - build/agent-evidence/clear_dialog.xml <<'PY'
+import sys,re,xml.etree.ElementTree as E
+for n in E.parse(sys.argv[1]).iter('node'):
+    if n.get('text','').lower()=='clear' and n.get('clickable')=='true' and n.get('enabled')=='true':
+        a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds')));print((a+c)//2,(b+d)//2);break
+else: raise SystemExit('Clear confirmation missing')
+PY
+)"
+adb shell input tap $xy
+sleep 1
+dump clear_done
+grep -F 'How can I help?' build/agent-evidence/clear_done.xml
+if grep -F 'Review similar photos' build/agent-evidence/clear_done.xml; then exit 1; fi
+adb shell am force-stop com.clenova.app
+onboarding_start agent-4
+dump clear_restart_home
+tap build/agent-evidence/clear_restart_home.xml Agent
+dump clear_restart
+grep -F 'How can I help?' build/agent-evidence/clear_restart.xml
+if grep -F 'Review similar photos' build/agent-evidence/clear_restart.xml; then exit 1; fi
 adb logcat -d -s AndroidRuntime:E > build/agent-evidence/runtime.log
 if grep -F 'FATAL EXCEPTION' build/agent-evidence/runtime.log; then exit 1; fi
