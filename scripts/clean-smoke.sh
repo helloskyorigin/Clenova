@@ -24,7 +24,9 @@ PY
   sleep 1
 }
 dump home
-tap_text build/clean-evidence/home.xml Clean
+tap_text build/clean-evidence/home.xml Tools
+dump tools
+tap_text build/clean-evidence/tools.xml 'Storage cleanup'
 dump clean
 grep -F 'Smart Scan' build/clean-evidence/clean.xml
 tap_text build/clean-evidence/clean.xml 'Smart Scan'
@@ -34,5 +36,9 @@ adb shell input keyevent 4
 sleep 1
 dump clean-return
 grep -F 'Smart Scan' build/clean-evidence/clean-return.xml
+adb shell input keyevent 4
+sleep 1
+dump tools-return
+grep -F 'Tools, selected' build/clean-evidence/tools-return.xml
 adb logcat -d -s AndroidRuntime:E > build/clean-evidence/runtime.log
 if grep -F 'FATAL EXCEPTION' build/clean-evidence/runtime.log; then exit 1; fi

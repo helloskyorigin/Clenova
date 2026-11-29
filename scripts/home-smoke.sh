@@ -53,12 +53,13 @@ adb shell input keyevent 4
 sleep 1
 tools_dump home_after_storage
 verify_home_primary build/home-evidence/home_after_storage.xml
-# Exercise all four dashboard tabs without invoking scans or deletion.
+# Exercise the agent-first 2+1 navigation without invoking scans or deletion.
 verify_nav() {
   python3 - "$1" "$2" <<'PY'
 import sys, re, xml.etree.ElementTree as ET
 nodes=list(ET.parse(sys.argv[1]).iter('node'))
-tabs=('Home','Clean','Agent','Tools')
+tabs=('Home','Tools','Agent')
+assert not any(n.get('content-desc') in ('Clean','Clean, selected') and n.get('clickable')=='true' for n in nodes), 'Legacy Clean tab visible'
 for tab in tabs:
     expected=tab+(', selected' if tab==sys.argv[2] else '')
     matches=[n for n in nodes if n.get('content-desc')==expected and n.get('clickable')=='true']
@@ -70,10 +71,7 @@ for tab in tabs:
 PY
 }
 verify_nav build/home-evidence/home_after_storage.xml Home
-tools_tap build/home-evidence/home_after_storage.xml Clean
-tools_dump nav_clean
-verify_nav build/home-evidence/nav_clean.xml Clean
-tools_tap build/home-evidence/nav_clean.xml Agent
+tools_tap build/home-evidence/home_after_storage.xml Agent
 tools_dump nav_agent
 verify_nav build/home-evidence/nav_agent.xml Agent
 tools_tap build/home-evidence/nav_agent.xml Home

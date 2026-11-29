@@ -818,13 +818,16 @@ public final class MainActivity extends Activity {
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1f));
 
         add(body,txt("Tools",29,INK,700),-1,-2);space(body,4);
-        add(body,txt("Make more of your phone.",13,GRAY,400),-1,-2);space(body,19);
+        add(body,txt("Make more of your phone.",13,GRAY,400),-1,-2);space(body,10);
+        LinearLayout cleanup=card();pad(cleanup,13,2);
+        toolRow(cleanup,"Storage cleanup","","scan",BLUE,PALE,false);
+        add(body,cleanup,-1,-2);space(body,10);
         add(body,txt("PHOTOS & VIDEOS",11,GRAY,600),-1,-2);space(body,8);
         LinearLayout media=card();pad(media,13,3);
         toolRow(media,"Swipe Photos","Keep what matters","tool_swipe",BLUE,PALE,true);
         toolRow(media,"Video Compressor","Reduce video size","video",BLUE,PALE,true);
         toolRow(media,"Photo Compressor","Save space effortlessly","images",BLUE,PALE,false);
-        add(body,media,-1,-2);space(body,18);
+        add(body,media,-1,-2);space(body,10);
         add(body,txt("PHONE UTILITIES",11,GRAY,600),-1,-2);space(body,8);
         LinearLayout utilities=card();pad(utilities,13,3);
         toolRow(utilities,"Contacts Cleaner","","users",dark?0xff55d5ac:0xff139b78,dark?0xff193b34:0xffe7f6f0,true);
@@ -850,6 +853,7 @@ public final class MainActivity extends Activity {
         if(detailed){space(copy,4);add(copy,txt(subtitle,12,GRAY,400),-1,-2);}
         weight(line,copy);gap(line,8);add(line,new Glyph(this,"chevron",GRAY),dp(14),dp(14));
         tap(line,WHITE,12,()->{
+            if(title.equals("Storage cleanup")){agentTaskOrigin=false;showClean();return;}
             if(title.equals("Swipe Photos")){startActivity(new android.content.Intent(this,SwipePhotosActivity.class));return;}
             if(title.equals("Video Compressor")){startActivity(new android.content.Intent(this,VideoCompressorActivity.class));return;}
             if(title.equals("Photo Compressor")){startActivity(new android.content.Intent(this,PhotoCompressorActivity.class));return;}
@@ -3333,7 +3337,7 @@ public final class MainActivity extends Activity {
         if(agentVisible&&agentBusy()){cancelAgentWork();return;}
         if(agentTaskVisible||agentVisible&&activeChat!=null){showHome();return;}
         if(agentVisible){showHome();return;}
-        if(cleanVisible){if(agentTaskOrigin)showAgent();else showHome();return;}
+        if(cleanVisible){if(agentTaskOrigin)showAgent();else showTools();return;}
         super.onBackPressed();
     }
     private void thinRule(LinearLayout parent) {
@@ -3364,11 +3368,10 @@ public final class MainActivity extends Activity {
         }
     }
     private void switchDashboard(int target){
-        if(target==currentDashboard()||requestingScan||agentPermissionPending||downloadsBusy||unusedUninstallPending||dupTrashPending||verifyingCleanup)return;
+        if((target==currentDashboard()&&!(target==NavigationPresentation.TOOLS&&cleanVisible))||requestingScan||agentPermissionPending||downloadsBusy||unusedUninstallPending||dupTrashPending||verifyingCleanup)return;
         // Do not silently cancel an active Agent request when selecting another tab.
         if(agentBusy()){folderToast("Cancel the current task first");return;}
         if(target==NavigationPresentation.HOME)showHome();
-        else if(target==NavigationPresentation.CLEAN){agentTaskOrigin=false;showClean();}
         else if(target==NavigationPresentation.AGENT)showAgent();
         else if(target==NavigationPresentation.TOOLS)showTools();
         animateTabContent();
@@ -3384,18 +3387,22 @@ public final class MainActivity extends Activity {
         LinearLayout outer=row();LinearLayout pill=row();int height=navHeight();
         GradientDrawable shell=round(WHITE,32);shell.setStroke(dp(1),UiPolish.palette(dark).border);pill.setBackground(shell);
         pill.setPadding(dp(4),dp(4),dp(4),dp(4));outer.addView(pill,new LinearLayout.LayoutParams(0,height,1f));
-        String[] labels={"Home","Clean","Agent"};String[] icons={"home","sparkles","bot"};int selected=currentDashboard();
-        for(int i=0;i<labels.length;i++)pill.addView(navItem(labels[i],icons[i],i,selected==i),new LinearLayout.LayoutParams(0,-1,1f));
-        gap(outer,8);LinearLayout tools=navItem("Tools","tools",NavigationPresentation.TOOLS,selected==NavigationPresentation.TOOLS);
-        add(outer,tools,dp(NavigationPresentation.toolsWidth(getResources().getConfiguration().screenWidthDp)),height);return outer;
+        int selected=currentDashboard();
+        pill.addView(navItem("Home","home",NavigationPresentation.HOME,selected==NavigationPresentation.HOME,false),new LinearLayout.LayoutParams(0,-1,1f));
+        pill.addView(navItem("Tools","tools",NavigationPresentation.TOOLS,selected==NavigationPresentation.TOOLS,false),new LinearLayout.LayoutParams(0,-1,1f));
+        gap(outer,8);
+        LinearLayout agent=navItem("Agent","sparkles",NavigationPresentation.AGENT,selected==NavigationPresentation.AGENT,true);
+        add(outer,agent,dp(NavigationPresentation.agentWidth(getResources().getConfiguration().screenWidthDp,getResources().getConfiguration().fontScale)),height);
+        return outer;
     }
-    private LinearLayout navItem(String label,String icon,int target,boolean active) {
+    private LinearLayout navItem(String label,String icon,int target,boolean active,boolean primary) {
         LinearLayout l=column();l.setGravity(Gravity.CENTER);l.setMinimumHeight(dp(NavigationPresentation.TOUCH_TARGET));
-        int tint=active?BLUE:GRAY;
+        int tint=primary?Color.WHITE:active?BLUE:INK;
         add(l,new Glyph(this,icon,tint),dp(23),dp(23));add(l,new View(this),1,dp(3));
-        TextView name=centered(label,11,tint,active?700:500);name.setMaxLines(2);name.setEllipsize(android.text.TextUtils.TruncateAt.END);name.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);add(l,name,-1,-2);
-        tap(l,active?PALE:WHITE,28,()->switchDashboard(target));l.setSelected(active);
-        if(active)l.setOnClickListener(w->{});
+        TextView name=centered(label,11,tint,active||primary?700:500);name.setMaxLines(2);name.setEllipsize(android.text.TextUtils.TruncateAt.END);name.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);add(l,name,-1,-2);
+        tap(l,primary?UiPolish.CTA_BLUE:active?PALE:WHITE,32,()->switchDashboard(target));l.setSelected(active);
+        // A nested cleanup screen belongs to Tools, but tapping Tools returns to its landing.
+        if(active&&!(target==NavigationPresentation.TOOLS&&cleanVisible))l.setOnClickListener(w->{});
         l.setContentDescription(tr(label)+(active?", selected":""));markNavigationRole(l);return l;
     }
 
