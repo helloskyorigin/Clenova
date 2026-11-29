@@ -132,7 +132,7 @@ jobs:
           api-level: 34
           arch: x86_64
           disable-animations: true
-          script: bash scripts/home-smoke.sh && bash scripts/compression-qa.sh && bash scripts/autopilot-smoke.sh && bash scripts/agent-smoke.sh && bash scripts/clean-smoke.sh && bash scripts/home-plan-smoke.sh
+          script: bash scripts/final-tools-qa.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -144,3 +144,4 @@ jobs:
             build/autopilot-evidence/
             build/home-plan-evidence/
             build/compression-evidence/
+            build/tools-final-evidence/

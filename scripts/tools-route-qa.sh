@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+# Isolated CI emulator only. Navigation, permission and empty-state checks; no deletion.
+set -euo pipefail
+[[ "${CI:-}" == true && "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]] || { echo 'CI emulator required' >&2; exit 1; }
+pkg=com.clenova.app
+dir=build/tools-final-evidence
+mkdir -p "$dir"
+source "$(dirname "${BASH_SOURCE[0]}")/onboarding-smoke-helper.sh"
+dump(){
+  adb shell uiautomator dump /sdcard/tools-final.xml >/dev/null
+  adb pull /sdcard/tools-final.xml "$dir/$1.xml" >/dev/null
+  adb exec-out screencap -p > "$dir/$1.png"
+}
+has(){
+  python3 - "$dir/$1.xml" "$2" <<'PY'
+import sys,xml.etree.ElementTree as E
+nodes=list(E.parse(sys.argv[1]).iter('node'))
+assert any(sys.argv[2] in (n.get('text'),n.get('content-desc')) for n in nodes)
+PY
+}
+wait_for(){
+  for i in $(seq 1 20); do
+    dump "$1"
+    if has "$1" "$2" 2>/dev/null; then return 0; fi
+    sleep 1
+  done
+  echo "Missing exact element: $2" >&2
+  cat "$dir/$1.xml" >&2
+  return 1
+}
+tap(){
+  local xy
+  xy=$(python3 - "$dir/$1.xml" "$2" <<'PY'
+import sys,re,xml.etree.ElementTree as E
+for n in E.parse(sys.argv[1]).iter('node'):
+    if sys.argv[2] not in (n.get('text'),n.get('content-desc')) or n.get('enabled')!='true' or n.get('clickable')!='true': continue
+    a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds')))
+    if c>a and d>b:
+        print((a+c)//2,(b+d)//2);break
+else: raise SystemExit('No visible clickable '+sys.argv[2])
+PY
+)
+  adb shell input tap $xy
+}
+check_inner(){
+  python3 - "$dir/$1.xml" "$2" <<'PY'
+import sys,xml.etree.ElementTree as E
+nodes=list(E.parse(sys.argv[1]).iter('node'))
+assert not any(n.get('content-desc')=='Tools, selected' for n in nodes), 'Main bottom navigation leaked into inner tool'
+label=sys.argv[2]
+if label:
+    matches=[n for n in nodes if label in (n.get('text'),n.get('content-desc')) and n.get('clickable')=='true']
+    assert matches and all(n.get('enabled')=='false' for n in matches), 'Empty destructive selection must be disabled'
+PY
+}
+start_tools(){
+  adb shell am force-stop "$pkg"
+  onboarding_start "$1"
+  wait_for "$1-home" 'Review plan'
+  tap "$1-home" Tools
+  wait_for "$1-tools" 'Tools, selected'
+}
+find_tile(){
+  local file="$1" label="$2" width height
+  read -r width height < <(adb shell wm size | tr -d '\r' | tail -1 | sed -E 's/.* ([0-9]+)x([0-9]+)$/\1 \2/')
+  for i in $(seq 1 5); do
+    dump "$file"
+    if has "$file" "$label" 2>/dev/null; then return 0; fi
+    adb shell input swipe "$((width/2))" "$((height*3/4))" "$((width/2))" "$((height/3))" 350
+  done
+  echo "Tool tile unavailable: $label" >&2; return 1
+}
+route(){
+  local key="$1" tile="$2" heading="$3" action="$4" disabled="$5"
+  find_tile "$key-entry" "$tile"
+  tap "$key-entry" "$tile"
+  wait_for "$key-screen" "$action"
+  has "$key-screen" "$heading"
+  check_inner "$key-screen" "$disabled"
+  adb shell input keyevent 4
+  wait_for "$key-return" 'Tools, selected'
+  echo "PASS navigation and safe initial state: $tile" | tee -a "$dir/results.txt"
+}
+adb shell pm grant "$pkg" android.permission.READ_MEDIA_IMAGES
+adb shell pm grant "$pkg" android.permission.READ_MEDIA_VIDEO
+adb shell appops set "$pkg" GET_USAGE_STATS ignore
+start_tools all
+route duplicates 'Duplicates' 'Duplicates' 'Delete' 'Delete'
+route similar 'Similar photos' 'Similar photos' 'Delete' 'Delete'
+route videos 'Large videos' 'Large videos' 'Delete' 'Delete'
+route screenshots 'Screenshots' 'Screenshots' 'Delete' 'Delete'
+route large-files 'Large files' 'Large files' 'Choose files' 'Delete'
+route unused 'Unused apps' 'Unused apps' 'Usage access required' ''
+route swipe 'Swipe photos' 'Swipe Photos' 'No photos available' ''
+route photo 'Photo compressor' 'Photo Compressor' 'Choose photos' 'Continue →'
+route video 'Video compressor' 'Video Compressor' 'Browse files' ''
+route manage 'Manage files' 'Manage Files' 'Search files' 'Delete selected'
+# Denial path: no scan should begin; cancel returns to Tools.
+adb shell am force-stop "$pkg"
+adb shell pm revoke "$pkg" android.permission.READ_MEDIA_IMAGES
+adb shell pm revoke "$pkg" android.permission.READ_MEDIA_VIDEO
+adb shell pm revoke "$pkg" android.permission.READ_MEDIA_VISUAL_USER_SELECTED || true
+start_tools denied
+find_tile denied-entry Duplicates
+tap denied-entry Duplicates
+wait_for denied-dialog 'Media access needed'
+tap denied-dialog Cancel
+wait_for denied-return 'Tools, selected'
+adb shell pm grant "$pkg" android.permission.READ_MEDIA_IMAGES
+adb shell pm grant "$pkg" android.permission.READ_MEDIA_VIDEO
+echo 'PASS media permission cancellation' | tee -a "$dir/results.txt"
