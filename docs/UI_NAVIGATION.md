@@ -40,3 +40,7 @@
 ## Review Plan large videos
 
 - Compact native two-column gallery, real video-only scan, paginated thumbnails, duration, last-modified date, file size, largest/newest/oldest sorting and playback preview. No automatic selection. Keep and Save selection only affect the volatile plan; approval stays disabled. Separate photo and video snapshots preserve saved selections across category visits when access remains valid; aggregate totals use measured selections only. Recreating the Activity discards volatile plan data. Existing standalone video removal workflow unchanged.
+
+## Combined Review Plan approval
+
+- Native bottom sheet opens only for actual saved selections; sample UI cannot authorize cleanup. Shows category counts and bytes, cancellation retains in-memory selections, Android 11+ and combined maximum 100 files. Fresh scoped safety recheck validates all requested items with existing category verifiers; any mismatch or duplicate URI aborts the whole operation. Exactly one native Android Trash request for the verified set, and existing receipt verification records only confirmed items. No recovered bytes claim. Rotation before approval discards unpersisted selection safely. Dedicated progress and completion redesign remain later phases.
