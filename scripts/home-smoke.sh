@@ -187,7 +187,14 @@ adb shell input keyevent 4
 sleep 1
 tools_dump tools_after_large_cancel
 verify_nav build/home-evidence/tools_after_large_cancel.xml Tools
-tools_tap build/home-evidence/tools_after_large_cancel.xml 'Swipe photos'
+tools_tap build/home-evidence/tools_after_large_cancel.xml 'Unused apps'
+tools_dump manual_unused_permission
+grep -F 'Usage access required' build/home-evidence/manual_unused_permission.xml
+adb shell input keyevent 4
+sleep 1
+tools_dump tools_after_unused_cancel
+verify_nav build/home-evidence/tools_after_unused_cancel.xml Tools
+tools_tap build/home-evidence/tools_after_unused_cancel.xml 'Swipe photos'
 tools_dump swipe_entry
 grep -F 'Swipe Photos' build/home-evidence/swipe_entry.xml
 adb shell input keyevent 4
