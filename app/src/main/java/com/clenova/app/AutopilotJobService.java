@@ -44,8 +44,14 @@ public final class AutopilotJobService extends JobService {
             int similar=(eligible&2)!=0?result.groups.get(SmartMediaScan.SIMILAR).size():0;
             int videos=(eligible&4)!=0?result.groups.get(SmartMediaScan.VIDEOS).size():0;
             int count=duplicates+similar+videos;
+            long duplicateBytes=(eligible&1)!=0?result.bytes(SmartMediaScan.DUPLICATES):0;
+            long similarBytes=(eligible&2)!=0?result.bytes(SmartMediaScan.SIMILAR):0;
+            long videoBytes=(eligible&4)!=0?result.bytes(SmartMediaScan.VIDEOS):0;
+            if(!AutopilotPolicy.validEvidence(eligible,count,duplicates,similar,videos,duplicateBytes,similarBytes,videoBytes)){
+                recordFailure(revision,mask,eligible);jobFinished(params,false);return;
+            }
             boolean partial=result.partial||result.limited||eligible!=AutopilotScheduler.requested(prefs)||((eligible&3)!=0&&!result.imagesScanned)||((eligible&4)!=0&&!result.videosScanned);
-            boolean saved=AutopilotScheduler.state(this).edit().remove("failed").putLong("checked",System.currentTimeMillis()).putInt("eligible",eligible).putInt("count",count).putInt("duplicates",duplicates).putInt("similar",similar).putInt("videos",videos).putBoolean("partial",partial).commit();
+            boolean saved=AutopilotScheduler.state(this).edit().remove("failed").putLong("checked",System.currentTimeMillis()).putInt("eligible",eligible).putInt("count",count).putInt("duplicates",duplicates).putInt("similar",similar).putInt("videos",videos).putLong("duplicate_bytes",duplicateBytes).putLong("similar_bytes",similarBytes).putLong("video_bytes",videoBytes).putInt("evidence_version",AutopilotPolicy.EVIDENCE_VERSION).putBoolean("partial",partial).commit();
             if(saved){new ActivityHistory(this).add(null,"autopilot","Autopilot check", (partial?"Partial check · ":"")+count+" category candidates found. No files removed.",0,result.examined,false);if(count>0&&prefs.canNotify(0))notifyReview();else{NotificationManager nm=getSystemService(NotificationManager.class);if(nm!=null)nm.cancel("agent_updates",0);}}
         }else if(result==null)recordFailure(revision,mask,eligible);
         jobFinished(params,false);
@@ -54,7 +60,7 @@ public final class AutopilotJobService extends JobService {
         AppPreferences p=new AppPreferences(this);
         if(p.autopilot()&&p.onboardingComplete()&&mask==ToolAccess.mediaMask(this)
             &&eligible==AutopilotScheduler.eligible(this,p)&&revision.equals(AutopilotScheduler.revision(this))){
-            AutopilotScheduler.state(this).edit().remove("checked").remove("count").remove("duplicates").remove("similar").remove("videos").remove("partial").putInt("eligible",eligible).putLong("failed",System.currentTimeMillis()).commit();
+            AutopilotScheduler.state(this).edit().remove("checked").remove("count").remove("duplicates").remove("similar").remove("videos").remove("duplicate_bytes").remove("similar_bytes").remove("video_bytes").remove("evidence_version").remove("partial").putInt("eligible",eligible).putLong("failed",System.currentTimeMillis()).commit();
             NotificationManager nm=getSystemService(NotificationManager.class);if(nm!=null)nm.cancel("agent_updates",0);
         }
     }

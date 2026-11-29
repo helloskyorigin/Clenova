@@ -29,16 +29,16 @@ final class AutopilotScheduler {
         if(js==null)return false;
         try{
             if(!p.autopilot()||!p.onboardingComplete()||requested(p)==0){
-                if(js.getPendingJob(JOB_ID)!=null)clear(c);
+                if(js.getPendingJob(JOB_ID)!=null||state(c).contains("checked")||state(c).contains("failed"))clear(c);
                 return false;
             }
             int mask=ToolAccess.mediaMask(c);
             if(eligible(c,p)==0){if(js.getPendingJob(JOB_ID)!=null||state(c).contains("checked")||state(c).contains("failed"))clear(c);return false;}
             long interval=AutopilotPolicy.interval(p.scanDays());
             JobInfo old=js.getPendingJob(JOB_ID);
-            if(old!=null&&old.getIntervalMillis()==interval&&state(c).getInt("scheduled_mask",-1)==mask&&old.getExtras().getString("revision","").equals(revision(c))&&!revision(c).isEmpty())return true;
+            if(old!=null&&old.getIntervalMillis()==interval&&state(c).getInt("scheduled_mask",-1)==mask&&state(c).getInt("scheduled_categories",0)==requested(p)&&old.getExtras().getString("revision","").equals(revision(c))&&!revision(c).isEmpty())return true;
             clear(c);
-            String revision=revision(c);if(revision.isEmpty()||!state(c).edit().putInt("scheduled_mask",mask).commit())return false;
+            String revision=revision(c);if(revision.isEmpty()||!state(c).edit().putInt("scheduled_mask",mask).putInt("scheduled_categories",requested(p)).commit())return false;
             android.os.PersistableBundle extras=new android.os.PersistableBundle();extras.putString("revision",revision);
             JobInfo info=new JobInfo.Builder(JOB_ID,new ComponentName(c,AutopilotJobService.class))
                 .setPeriodic(interval,Math.min(interval,6L*60*60*1000))
@@ -51,30 +51,52 @@ final class AutopilotScheduler {
         JobScheduler js=c.getSystemService(JobScheduler.class);
         try{return js!=null&&js.getPendingJob(JOB_ID)!=null;}catch(RuntimeException e){return false;}
     }
+    /** One immutable aggregate snapshot: no URI, name, selection or executable approval. */
+    static final class Evidence {
+        final int eligible,count,duplicates,similar,videos;
+        final long checked,duplicateBytes,similarBytes,videoBytes;
+        final boolean partial;
+        Evidence(int eligible,int count,int duplicates,int similar,int videos,long checked,long duplicateBytes,long similarBytes,long videoBytes,boolean partial){
+            this.eligible=eligible;this.count=count;this.duplicates=duplicates;this.similar=similar;this.videos=videos;this.checked=checked;
+            this.duplicateBytes=duplicateBytes;this.similarBytes=similarBytes;this.videoBytes=videoBytes;this.partial=partial;
+        }
+        int recommendedTask(){return AutopilotPolicy.recommendedTask(eligible,duplicateBytes,similarBytes,videoBytes);}
+    }
+    private static int number(java.util.Map<String,?> m,String key,int fallback){Object value=m.get(key);return value instanceof Integer?(Integer)value:fallback;}
+    private static long time(java.util.Map<String,?> m,String key,long fallback){Object value=m.get(key);return value instanceof Long?(Long)value:fallback;}
+    static Evidence evidence(Context c,AppPreferences p){
+        if(!p.autopilot()||!p.onboardingComplete()||!scheduled(c))return null;
+        java.util.Map<String,?> m=state(c).getAll();
+        int allowed=eligible(c,p),count=number(m,"count",-1),d=number(m,"duplicates",-1),s=number(m,"similar",-1),v=number(m,"videos",-1);
+        long checked=time(m,"checked",0),db=time(m,"duplicate_bytes",-1),sb=time(m,"similar_bytes",-1),vb=time(m,"video_bytes",-1);
+        if(number(m,"evidence_version",0)!=AutopilotPolicy.EVIDENCE_VERSION||number(m,"eligible",0)!=allowed
+            ||number(m,"scheduled_mask",-1)!=ToolAccess.mediaMask(c)||number(m,"scheduled_categories",0)!=requested(p)
+            ||!AutopilotPolicy.fresh(checked,System.currentTimeMillis(),p.scanDays())
+            ||!AutopilotPolicy.validEvidence(allowed,count,d,s,v,db,sb,vb))return null;
+        return new Evidence(allowed,count,d,s,v,checked,db,sb,vb,!Boolean.FALSE.equals(m.get("partial")));
+    }
     static String status(Context c,AppPreferences p){
         if(!p.autopilot())return "Autopilot paused";
         int wanted=requested(p),allowed=eligible(c,p);
         if(wanted==0)return "Choose media discovery in Agent settings";
         if(allowed==0)return "Full media access needed for background checks";
         SharedPreferences s=state(c);
-        long checked=s.getLong("checked",0);
-        if(s.getInt("eligible",0)==allowed&&AutopilotPolicy.fresh(checked,System.currentTimeMillis(),p.scanDays())){
-            String when=java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT).format(new java.util.Date(checked));
-            int count=s.getInt("count",0);
-            return (count>0?count+" review candidates": "No candidates found")
-                +(s.getBoolean("partial",true)?" · Partial check":"")+" · "+when;
+        Evidence evidence=evidence(c,p);
+        if(evidence!=null){
+            String when=java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT).format(new java.util.Date(evidence.checked));
+            return (evidence.count>0?evidence.count+" review candidates": "No candidates found")
+                +(evidence.partial?" · Partial check":"")+" · "+when;
         }
         long failed=s.getLong("failed",0);
         if(s.getInt("eligible",0)==allowed&&AutopilotPolicy.fresh(failed,System.currentTimeMillis(),p.scanDays()))return "Last background check incomplete · Try a manual scan";
         return scheduled(c)?"Background check scheduled · While charging":"Background check not scheduled";
     }
     static String breakdown(Context c,AppPreferences p){
-        SharedPreferences s=state(c);int allowed=eligible(c,p);
-        if(!p.autopilot()||allowed==0||s.getInt("eligible",0)!=allowed||!AutopilotPolicy.fresh(s.getLong("checked",0),System.currentTimeMillis(),p.scanDays()))return "";
+        Evidence e=evidence(c,p);if(e==null)return "";
         java.util.List<String> items=new java.util.ArrayList<>();
-        if((allowed&1)!=0&&s.getInt("duplicates",0)>0)items.add(s.getInt("duplicates",0)+" duplicate copies");
-        if((allowed&2)!=0&&s.getInt("similar",0)>0)items.add(s.getInt("similar",0)+" similar photos");
-        if((allowed&4)!=0&&s.getInt("videos",0)>0)items.add(s.getInt("videos",0)+" large videos");
+        if(e.duplicates>0)items.add(e.duplicates+" duplicate copies");
+        if(e.similar>0)items.add(e.similar+" similar photos");
+        if(e.videos>0)items.add(e.videos+" large videos");
         return String.join(" · ",items);
     }
     private AutopilotScheduler(){}

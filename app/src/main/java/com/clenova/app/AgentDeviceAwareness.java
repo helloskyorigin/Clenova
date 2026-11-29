@@ -68,13 +68,18 @@ final class AgentDeviceAwareness {
         }else if(kind==AgentDevicePolicy.AUTOPILOT){
             boolean enabled=prefs.autopilot();int allowed=AutopilotScheduler.eligible(context,prefs),wanted=AutopilotScheduler.requested(prefs);
             boolean scheduled=enabled&&allowed!=0&&AutopilotScheduler.scheduled(context);
-            android.content.SharedPreferences state=AutopilotScheduler.state(context);
-            long when=state.getLong("checked",0);int count=state.getInt("count",-1);
-            boolean valid=scheduled&&state.getInt("eligible",0)==allowed&&AutopilotPolicy.fresh(when,System.currentTimeMillis(),prefs.scanDays())&&count>=0;
+            AutopilotScheduler.Evidence evidence=AutopilotScheduler.evidence(context,prefs);
             result=tr(lang,"Autopilot: ","Autopilot: ","Autopilot: ","Autopilot : ","Autopilot: ")+
                 (!enabled?tr(lang,"Paused","रुका हुआ","En pausa","En pause","Pausiert"):wanted==0?tr(lang,"No categories selected","कोई श्रेणी चयनित नहीं","Sin categorías","Aucune catégorie","Keine Kategorien"):allowed==0?tr(lang,"Full media access needed","पूरी मीडिया अनुमति चाहिए","Acceso completo necesario","Accès complet nécessaire","Voller Medienzugriff nötig"):scheduled?tr(lang,"Scheduled (not necessarily running now)","शेड्यूल है (अभी चलना ज़रूरी नहीं)","Programado","Planifié","Geplant"):tr(lang,"Not scheduled","शेड्यूल नहीं है","No programado","Non planifié","Nicht geplant"))+
                 "\n"+tr(lang,"Check interval (days): ","जाँच का अंतराल (दिन): ","Intervalo (días): ","Intervalle (jours) : ","Intervall (Tage): ")+prefs.scanDays();
-            if(valid){result+="\n"+tr(lang,"Last recorded category candidates: ","पिछली जाँच के श्रेणीवार विकल्प: ","Candidatos por categoría: ","Candidats par catégorie : ","Kandidaten nach Kategorie: ")+count+(state.getBoolean("partial",true)?" · "+tr(lang,"Partial","आंशिक","Parcial","Partiel","Teilweise"):"")+checked(lang,when);}
+            if(evidence!=null){
+                result+="\n"+tr(lang,"Last recorded category candidates: ","पिछली जाँच के श्रेणीवार विकल्प: ","Candidatos por categoría: ","Candidats par catégorie : ","Kandidaten nach Kategorie: ")+evidence.count+(evidence.partial?" · "+tr(lang,"Partial","आंशिक","Parcial","Partiel","Teilweise"):"")+checked(lang,evidence.checked);
+                if(evidence.duplicates>0)result+="\n"+tr(lang,"Duplicate copies: ","डुप्लिकेट फ़ोटो: ","Copias duplicadas: ","Copies en double : ","Duplikate: ")+evidence.duplicates+" · "+size(evidence.duplicateBytes);
+                if(evidence.similar>0)result+="\n"+tr(lang,"Similar photos: ","मिलती-जुलती फ़ोटो: ","Fotos similares: ","Photos similaires : ","Ähnliche Fotos: ")+evidence.similar+" · "+size(evidence.similarBytes);
+                if(evidence.videos>0)result+="\n"+tr(lang,"Large videos: ","बड़े वीडियो: ","Vídeos grandes: ","Grandes vidéos : ","Große Videos: ")+evidence.videos+" · "+size(evidence.videoBytes);
+                action=evidence.recommendedTask();
+                if(action>=0)result+="\n"+tr(lang,"These are previously observed candidate sizes, not recovered space. I suggest a fresh review of the largest category.","ये पिछली जाँच के फ़ाइल आकार हैं, खाली हुई जगह नहीं। सबसे बड़ी श्रेणी की नई समीक्षा करें।","Son tamaños observados, no espacio liberado. Sugiero revisar de nuevo la categoría mayor.","Ce sont des tailles observées, pas de l’espace libéré. Je suggère de revoir la plus grande catégorie.","Dies sind beobachtete Größen, kein freier Speicher. Prüfe die größte Kategorie erneut.");
+            }
             else result+="\n"+tr(lang,"No fresh background check result is available.","हाल की बैकग्राउंड जाँच उपलब्ध नहीं है।","No hay una comprobación reciente.","Aucun résultat récent.","Kein aktuelles Prüfergebnis.");
             result+="\n"+tr(lang,"Android runs eligible checks while charging. Autopilot never deletes files automatically.","Android चार्जिंग के समय योग्य जाँच चलाता है। Autopilot अपने आप फ़ाइलें नहीं हटाता।","Android realiza comprobaciones durante la carga. No elimina archivos automáticamente.","Android effectue les vérifications pendant la charge. Aucune suppression automatique.","Android prüft beim Laden. Keine automatische Löschung.");
         }else if(kind==AgentDevicePolicy.HISTORY){
