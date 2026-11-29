@@ -27,15 +27,18 @@ dump home
 tap_text build/clean-evidence/home.xml Tools
 dump tools
 tap_text build/clean-evidence/tools.xml 'Manage files'
-dump clean
-grep -F 'Smart Scan' build/clean-evidence/clean.xml
-tap_text build/clean-evidence/clean.xml 'Smart Scan'
-dump permission
-grep -F 'Media access needed' build/clean-evidence/permission.xml
+dump manage-files
+grep -F 'Manage Files' build/clean-evidence/manage-files.xml
+grep -F 'Search files' build/clean-evidence/manage-files.xml
+grep -F 'Browse files +' build/clean-evidence/manage-files.xml
+grep -F 'Delete selected' build/clean-evidence/manage-files.xml
+if grep -F 'Tools, selected' build/clean-evidence/manage-files.xml; then exit 1; fi
+tap_text build/clean-evidence/manage-files.xml 'Browse files +'
+sleep 2
 adb shell input keyevent 4
 sleep 1
-dump clean-return
-grep -F 'Smart Scan' build/clean-evidence/clean-return.xml
+dump manage-return
+grep -F 'Manage Files' build/clean-evidence/manage-return.xml
 adb shell input keyevent 4
 sleep 1
 dump tools-return
