@@ -56,3 +56,7 @@
 ## Device Storage details
 
 - Native Home detail screen with proportional circular storage chart and actual internal data-volume capacity. Photos and videos show accessible primary-volume totals (lower bounds for partial scans); the rest is remaining used storage including apps/system. Visible app count is informational only; no separately measured app bytes are invented or double-counted. Refresh cancels the prior read and starts a fresh bounded local DeviceOverview job. Last checked is the real snapshot timestamp. Agent CTA opens the unified Review Plan, with no scan/deletion until a user selects a category. No app navigation bar; native system status bar retained. Home back restores scroll. Home smoke test updated for the new detail layout, refresh, and no bottom navigation.
+
+## Home QA hardening
+
+- Category-scoped access checks preserve a saved full-access photo selection when video access is granted, and vice versa. Selected access remains subject to fresh identity verification before approval. Recheck photos and videos with the same scoped engines as initial discovery; any mismatch or duplicate URI rejects the combined batch. Approval count constraints are covered by new JVM tests. Added emulator smoke using two disposable exact PNG fixtures: scan, save selection, open combined approval, cancel and verify fixtures still exist. This test does not authorize Android Trash. Real device cleanup and rotation tests remain outstanding.
