@@ -39,7 +39,7 @@ public final class MainActivity extends Activity {
     private int toolsScrollY;
     private int homeScrollY;
     private boolean restoreHomeScroll;
-    private boolean cleanVisible,agentVisible,agentTaskVisible,agentTaskOrigin,agentShortcut,homeReviewOrigin,agentPreferencesFromHome;
+    private boolean cleanVisible,agentVisible,agentTaskVisible,agentTaskOrigin,agentShortcut,homeReviewOrigin,agentPreferencesFromHome,homePlanVisible;
     private String agentCommand="";
     private int agentTask=-1;
     private android.widget.EditText agentInput;
@@ -334,6 +334,7 @@ public final class MainActivity extends Activity {
         if(state!=null && state.getBoolean("protection_visible")){openProtection();return;}
         if(state!=null && state.getBoolean("agent_prefs_visible")){openAgentPreferences();return;}
         if(state!=null && state.getBoolean("settings_visible")){openSettings();if(state.getBoolean("rating_open")){ratingStars=Math.max(0,Math.min(5,state.getInt("rating_stars")));showRatingSheet();}return;}
+        if(state!=null && state.getBoolean("home_plan_visible")){showHomePlan();return;}
         if(state!=null && state.getBoolean("storage_visible")){openStorage();return;}
         if(toolsVisible){showTools();return;}
         if(agentVisible){showAgent();return;}
@@ -367,7 +368,7 @@ public final class MainActivity extends Activity {
         state.putBoolean("media_verification_pending",mediaVerificationPending);state.putBoolean("media_verification_approved",mediaVerificationApproved);
         state.putBoolean("unused_uninstall_pending",unusedUninstallPending);
         state.putString("uninstall_pkg",pendingUninstallPackage);state.putString("uninstall_name",pendingUninstallName);state.putString("uninstall_id",pendingUninstallId);state.putBoolean("cleanup_agent_origin",agentTaskOrigin);
-        state.putBoolean("home_review_origin",homeReviewOrigin);state.putBoolean("tool_scan_pending",requestingScan);state.putBoolean("tool_agent_pending",agentPermissionPending);
+        state.putBoolean("home_plan_visible",homePlanVisible);state.putBoolean("home_review_origin",homeReviewOrigin);state.putBoolean("tool_scan_pending",requestingScan);state.putBoolean("tool_agent_pending",agentPermissionPending);
         state.putInt("tool_scan_route",videoAfterScan?2:dupAfterScan?1:similarAfterScan?3:shotAfterScan?4:0);
         state.putInt("tool_agent_task",agentScanTask);state.putBoolean("tool_agent_origin",agentTaskOrigin);
         state.putInt("clean_scroll_y",cleanScroll==null?cleanScrollY:cleanScroll.getScrollY());
@@ -3329,7 +3330,7 @@ public final class MainActivity extends Activity {
     }
     private void leaveCleanupOutcome(){completionVisible=false;returnFromScan();}
     private void showHome() {
-        homeReviewOrigin=false;agentPreferencesFromHome=false;
+        homePlanVisible=false;homeReviewOrigin=false;agentPreferencesFromHome=false;
         if(!restoreHomeScroll)homeScrollY=0;
         toolsVisible=false;toolsScroll=null;toolsScrollY=0;
         if(agentBusy())cancelAgentWork();agentVisible=false;agentTaskVisible=false;agentTaskOrigin=false;agentShortcut=false;restoreAgentWindow();
@@ -3343,8 +3344,57 @@ public final class MainActivity extends Activity {
     }
     private void openReview() {
         if(requestingScan||runningScan!=null||agentBusy()||downloadsBusy||unusedUninstallPending||dupTrashPending||verifyingCleanup)return;
-        rememberHomeScroll();homeReviewOrigin=true;agentTaskOrigin=false;
-        showClean();requestSmartScan();
+        rememberHomeScroll();showHomePlan();
+    }
+    /** Review Plan face only. No sample item can enter a real cleanup request. */
+    private void showHomePlan(){
+        homePlanVisible=true;homeReviewOrigin=false;agentTaskOrigin=false;
+        final boolean preview=(getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0;
+        LinearLayout root=column();root.setBackgroundColor(BG);
+        root.setPadding(dp(UiKit.gutter(this)),v(8),dp(UiKit.gutter(this)),v(8));
+        add(root,pageHeader("Review plan",tr("Back to Home"),this::returnFromHomeReview,null,null,null),-1,-2);
+        ScrollView scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        LinearLayout body=column();body.setPadding(0,v(14),0,v(14));scroll.addView(body,new ScrollView.LayoutParams(-1,-2));root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1f));
+        String breakdown=AutopilotScheduler.breakdown(this,prefs);
+        LinearLayout by=row();add(by,new Glyph(this,"sparkles",BLUE),dp(19),dp(19));gap(by,8);
+        weight(by,txt(preview||!breakdown.isEmpty()?"Prepared by Agent":"Agent discovery",13,BLUE,600));add(body,by,-1,-2);space(body,10);
+        if(preview){add(body,txt("4.2 GB",44,INK,700),-1,-2);space(body,5);}
+        add(body,txt(preview?"Ready to reclaim.":breakdown.isEmpty()?"Check your phone.":"Review your media.",21,INK,700),-1,-2);space(body,6);
+        add(body,txt(preview?"Review what your Agent recommends removing.":"A fresh scan is needed to verify files and potential savings.",13,GRAY,400),-1,-2);space(body,20);
+        LinearLayout heading=row();weight(heading,txt("Your cleanup plan",17,INK,600));
+        if(preview){TextView edit=txt("Edit",14,BLUE,600);edit.setEnabled(false);add(heading,edit,-2,-2);}
+        add(body,heading,-1,-2);space(body,8);
+        LinearLayout list=card();pad(list,13,5);
+        if(preview){
+            add(list,homePlanRow("copy","Duplicate photos","86 files","920 MB"),-1,-2);thinRule(list);
+            add(list,homePlanRow("images","Similar photos","42 files","480 MB"),-1,-2);thinRule(list);
+            add(list,homePlanRow("video","Large videos","8 files","2.8 GB"),-1,-2);
+        }else{
+            add(list,txt(breakdown.isEmpty()?AutopilotScheduler.status(this,prefs):breakdown,14,INK,500),-1,-2);space(list,7);
+            add(list,txt("No files selected. Savings are not yet verified.",12,GRAY,400),-1,-2);
+        }
+        add(body,list,-1,-2);space(body,14);
+        LinearLayout protection=card(),safe=row();pad(protection,14,12);
+        add(safe,new Glyph(this,"shield",GREEN),dp(26),dp(26));gap(safe,10);
+        LinearLayout copy=column();add(copy,txt(preview?"Protection applied":"Protection rules",15,INK,600),-1,-2);space(copy,4);
+        add(copy,txt(preview?"Protected files are excluded from this plan.":"Protection is checked during fresh cleanup reviews.",12,GRAY,400),-1,-2);weight(safe,copy);add(protection,safe,-1,-2);add(body,protection,-1,-2);
+        thinRule(root);space(root,10);
+        LinearLayout footer=row();LinearLayout metric=column();add(metric,txt("Potential recovery",12,GRAY,400),-1,-2);space(metric,3);
+        add(metric,txt(preview?"4.2 GB":"Not checked",22,INK,700),-1,-2);weight(footer,metric);gap(footer,10);
+        TextView approve=centered(preview?"Review & approve":"Scan to review",15,Color.WHITE,600);approve.setPadding(dp(12),dp(12),dp(12),dp(12));approve.setMinimumHeight(dp(52));
+        if(preview){approve.setBackground(round(BLUE,UiPolish.BUTTON_RADIUS));approve.setEnabled(false);}
+        else tap(approve,BLUE,UiPolish.BUTTON_RADIUS,()->{homePlanVisible=false;homeReviewOrigin=true;showClean();requestSmartScan();});
+        footer.addView(approve,new LinearLayout.LayoutParams(0,-2,1.15f));add(root,footer,-1,-2);space(root,8);
+        LinearLayout assurance=row();assurance.setGravity(Gravity.CENTER);add(assurance,new Glyph(this,"lock",GRAY),dp(13),dp(13));gap(assurance,5);
+        add(assurance,txt("You're always in control.",11,GRAY,400),-2,-2);add(root,assurance,-1,-2);
+        setContentView(root);
+    }
+    private LinearLayout homePlanRow(String icon,String title,String count,String amount){
+        LinearLayout line=row();line.setMinimumHeight(dp(64));line.setPadding(0,dp(8),0,dp(8));
+        FrameLayout mark=new FrameLayout(this);mark.setBackground(round(PALE,12));mark.addView(new Glyph(this,icon,BLUE),new FrameLayout.LayoutParams(dp(23),dp(23),Gravity.CENTER));
+        add(line,mark,dp(42),dp(42));gap(line,10);LinearLayout label=column();add(label,txt(title,14,INK,600),-1,-2);space(label,4);add(label,txt(count,12,GRAY,400),-1,-2);weight(line,label);gap(line,8);
+        LinearLayout value=column();value.setGravity(Gravity.END);add(value,txt(amount,14,INK,600),-2,-2);space(value,3);add(value,txt("Review",11,BLUE,500),-2,-2);
+        add(line,value,-2,-2);gap(line,6);add(line,new Glyph(this,"chevron",GRAY),dp(13),dp(13));return line;
     }
     private void returnFromHomeReview(){restoreHomeScroll=true;showHome();}
     private void returnFromScan(){if(agentTaskOrigin)showAgent();else if(homeReviewOrigin)returnFromHomeReview();else showClean();}
@@ -3357,6 +3407,7 @@ public final class MainActivity extends Activity {
         if(onboardingUnified!=null){onboardingUnified.setActive(false);onboardingUnified=null;showOnboardingIntro();return;}
         if(onboardingIntro!=null){onboardingIntro.setActive(false);onboardingIntro=null;finish();return;}
         if(requestingScan||agentPermissionPending)return;
+        if(homePlanVisible){returnFromHomeReview();return;}
         if(downloadsBusy){if(downloadsSignal!=null)downloadsSignal.cancel();return;}
         if(unusedUninstallPending||dupTrashPending||verifyingCleanup)return;
         if(unusedReview){if(unusedSignal!=null){unusedSignal.cancel();unusedSignal=null;unusedGeneration++;}showUnusedApps();return;}

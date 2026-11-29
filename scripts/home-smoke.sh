@@ -54,12 +54,19 @@ adb shell input keyevent 4
 sleep 1
 tools_dump home_after_storage
 verify_home_primary build/home-evidence/home_after_storage.xml
-# Denied media access must return to the Home that initiated review.
+# Review plan face is a non-destructive preview. Back returns to Home.
 tools_tap build/home-evidence/home_after_storage.xml "Review plan"
-tools_dump home_review_permission
-grep -F "Media access needed" build/home-evidence/home_review_permission.xml
-adb shell input keyevent 4
-sleep 1
+tools_dump home_review_plan
+python3 - <<'PY'
+import xml.etree.ElementTree as ET
+nodes=list(ET.parse('build/home-evidence/home_review_plan.xml').iter('node'))
+texts={n.get('text') for n in nodes}
+for label in ('Review plan','Prepared by Agent','4.2 GB','Your cleanup plan','Duplicate photos','Similar photos','Large videos','Protection applied','Potential recovery','Review & approve'):
+    assert label in texts, 'Missing plan face content: '+label
+assert any(n.get('text')=='Review & approve' and n.get('enabled')=='false' for n in nodes), 'Sample plan must not authorize cleanup'
+assert not any(n.get('content-desc') in ('Home, selected','Tools','Agent') and n.get('clickable')=='true' for n in nodes), 'Unexpected bottom navigation'
+PY
+tools_tap build/home-evidence/home_review_plan.xml "Back to Home"
 tools_dump home_after_storage
 verify_home_primary build/home-evidence/home_after_storage.xml
 # Verify both entry points into Agent preferences and Settings.

@@ -27,3 +27,8 @@
 - Home and Settings share the approved Autopilot screen: native toggle, actual last completed check, conditional next check, schedule, three supported media categories and immutable approval requirement. No simulated timestamp or countdown; Android determines scheduling. Origin-aware Back is preserved. No bottom app navigation on this screen.
 - All eight Activities and launch themes preserve the real Android status bar; status and navigation icon contrast follow the active theme. No artificial battery, clock or network indicator is added.
 - Runtime layout, system inset visibility and scheduling interactions still require emulator and physical-device verification.
+
+## Review Plan face
+
+- Home opens a dedicated native Review Plan screen, with Agent heading, summary, three category rows, protection and fixed recovery/approval footer. Back returns to Home; screen state survives recreation. Native system status bar remains visible.
+- Debug-only sample amounts match the approved Home concept. Edit, category review and approval are intentionally not connected in this UI-only phase; no simulated file can be removed. Release shows only verified background aggregate counts, and offers the existing real foreground scan, not a fabricated plan. Unified review/approval remains a future phase.
