@@ -26,7 +26,7 @@ PY
 dump home
 tap_text build/clean-evidence/home.xml Tools
 dump tools
-tap_text build/clean-evidence/tools.xml 'Storage cleanup'
+tap_text build/clean-evidence/tools.xml 'Manage files'
 dump clean
 grep -F 'Smart Scan' build/clean-evidence/clean.xml
 tap_text build/clean-evidence/clean.xml 'Smart Scan'

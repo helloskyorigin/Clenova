@@ -826,66 +826,47 @@ public final class MainActivity extends Activity {
     }
     private LinearLayout toolsScreen(){
         LinearLayout root=column();root.setBackgroundColor(BG);
-        root.setPadding(dp(UiKit.gutter(this)),v(12),dp(UiKit.gutter(this)),v(10));
-        add(root,header(),-1,-2);space(root,8);
-
-        ScrollView scroll=new ScrollView(this);toolsScroll=scroll;
-        scroll.setVerticalScrollBarEnabled(false);scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        scroll.setClipToPadding(false);
-        LinearLayout body=column();body.setPadding(0,v(4),0,v(8));
-        scroll.addView(body,new ScrollView.LayoutParams(-1,-2));
-        root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1f));
-
-        add(body,txt("Tools",29,INK,700),-1,-2);space(body,4);
-        add(body,txt("Make more of your phone.",13,GRAY,400),-1,-2);space(body,10);
-        LinearLayout cleanup=card();pad(cleanup,13,2);
-        toolRow(cleanup,"Storage cleanup","","scan",BLUE,PALE,false);
-        add(body,cleanup,-1,-2);space(body,10);
-        add(body,txt("PHOTOS & VIDEOS",11,GRAY,600),-1,-2);space(body,8);
-        LinearLayout media=card();pad(media,13,3);
-        toolRow(media,"Swipe Photos","Keep what matters","tool_swipe",BLUE,PALE,true);
-        toolRow(media,"Video Compressor","Reduce video size","video",BLUE,PALE,true);
-        toolRow(media,"Photo Compressor","Save space effortlessly","images",BLUE,PALE,false);
-        add(body,media,-1,-2);space(body,10);
-        add(body,txt("PHONE UTILITIES",11,GRAY,600),-1,-2);space(body,8);
-        LinearLayout utilities=card();pad(utilities,13,3);
-        toolRow(utilities,"Contacts Cleaner","","users",dark?0xff55d5ac:0xff139b78,dark?0xff193b34:0xffe7f6f0,true);
-        toolRow(utilities,"App Manager","","apps",dark?0xffb5a0ff:0xff7657db,dark?0xff302747:0xfff0ebff,true);
-        toolRow(utilities,"Speaker Cleaner","","tool_speaker",BLUE,PALE,true);
-        toolRow(utilities,"Internet Speed Test","","tool_speed",BLUE,PALE,false);
-        add(body,utilities,-1,-2);space(body,14);
-        LinearLayout footer=row();footer.setGravity(Gravity.CENTER);
-        add(footer,new Glyph(this,"shield",GRAY),dp(15),dp(15));gap(footer,5);
-        add(footer,txt("Always in your control.",12,GRAY,400),-2,-2);
-        add(body,footer,-1,-2);
+        root.setPadding(dp(UiKit.gutter(this)),v(8),dp(UiKit.gutter(this)),v(8));
+        LinearLayout top=row();top.setMinimumHeight(dp(48));weight(top,txt("Tools",30,INK,700));
+        add(top,headerControl("settings",tr("Settings"),INK,this::openSettings),dp(48),dp(48));add(root,top,-1,-2);space(root,6);
+        ScrollView scroll=new ScrollView(this);toolsScroll=scroll;scroll.setVerticalScrollBarEnabled(false);scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        LinearLayout body=column();body.setPadding(0,v(4),0,v(8));scroll.addView(body,new ScrollView.LayoutParams(-1,-2));root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1f));
+        add(body,txt("Clean",15,INK,600),-1,-2);space(body,8);
+        toolGrid(body,new String[][]{{"copy","Duplicates"},{"images","Similar photos"},{"video","Large videos"},{"screenshot","Screenshots"},{"folder","Large files"},{"apps","Unused apps"}},new Runnable[]{
+            ()->openExistingCleanTool(0),()->openExistingCleanTool(1),()->openExistingCleanTool(2),()->openExistingCleanTool(3),()->openExistingCleanTool(4),()->openExistingCleanTool(5)});
+        space(body,15);add(body,txt("Optimize",15,INK,600),-1,-2);space(body,8);
+        toolGrid(body,new String[][]{{"tool_swipe","Swipe photos"},{"images","Photo compressor"},{"video","Video compressor"},{"folder","Manage files"}},new Runnable[]{
+            ()->startActivity(new android.content.Intent(this,SwipePhotosActivity.class)),
+            ()->startActivity(new android.content.Intent(this,PhotoCompressorActivity.class)),
+            ()->startActivity(new android.content.Intent(this,VideoCompressorActivity.class)),
+            ()->openExistingCleanTool(6)});
         space(root,6);add(root,navigation(),-1,navHeight());return root;
     }
-    private void toolRow(LinearLayout parent,String title,String subtitle,String glyph,int tint,int iconBg,boolean divider){
-        boolean detailed=!subtitle.isEmpty();
-        LinearLayout line=row();line.setMinimumHeight(dp(detailed?63:54));
-        line.setPadding(0,v(7),0,v(7));
-        int iconSize=dp(detailed?42:38);
-        FrameLayout mark=new FrameLayout(this);mark.setBackground(round(iconBg,11));
-        mark.addView(new Glyph(this,glyph,tint),new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.CENTER));
-        add(line,mark,iconSize,iconSize);gap(line,12);
-        LinearLayout copy=column();add(copy,txt(title,15,INK,600),-1,-2);
-        if(detailed){space(copy,4);add(copy,txt(subtitle,12,GRAY,400),-1,-2);}
-        weight(line,copy);gap(line,8);add(line,new Glyph(this,"chevron",GRAY),dp(14),dp(14));
-        tap(line,WHITE,12,()->{
-            if(title.equals("Storage cleanup")){agentTaskOrigin=false;showClean();return;}
-            if(title.equals("Swipe Photos")){startActivity(new android.content.Intent(this,SwipePhotosActivity.class));return;}
-            if(title.equals("Video Compressor")){startActivity(new android.content.Intent(this,VideoCompressorActivity.class));return;}
-            if(title.equals("Photo Compressor")){startActivity(new android.content.Intent(this,PhotoCompressorActivity.class));return;}
-            if(title.equals("Contacts Cleaner")){startActivity(new android.content.Intent(this,ContactsCleanerActivity.class));return;}
-            if(title.equals("App Manager")){startActivity(new android.content.Intent(this,AppManagerActivity.class));return;}
-            if(title.equals("Speaker Cleaner")){startActivity(new android.content.Intent(this,SpeakerCleanerActivity.class));return;}
-            if(title.equals("Internet Speed Test")){startActivity(new android.content.Intent(this,InternetSpeedActivity.class));return;}
-            privacyDialog().setTitle(tr(title))
-                .setMessage(tr("This tool is not available yet. No action has been performed."))
-                .setPositiveButton(tr("Done"),null).show();
-        });
-        line.setContentDescription(tr(title)+(detailed?", "+tr(subtitle):""));
-        add(parent,line,-1,-2);if(divider)thinRule(parent);
+    private void toolGrid(LinearLayout body,String[][] entries,Runnable[] actions){
+        for(int i=0;i<entries.length;i+=2){
+            if(i>0)space(body,8);LinearLayout tiles=row();tiles.setGravity(Gravity.TOP);
+            for(int j=0;j<2;j++){int n=i+j;if(j>0)gap(tiles,9);
+                LinearLayout tile=column();pad(tile,13,10);tile.setMinimumHeight(dp(78));
+                add(tile,new Glyph(this,entries[n][0],BLUE),dp(25),dp(25));space(tile,7);
+                TextView label=txt(entries[n][1],14,INK,600);add(tile,label,-1,-2);
+                tap(tile,WHITE,15,actions[n]);tile.setContentDescription(tr(entries[n][1]));markNavigationRole(tile);
+                tiles.addView(tile,new LinearLayout.LayoutParams(0,-2,1f));
+            }add(body,tiles,-1,-2);
+        }
+    }
+    // Landing-only phase: retain the working legacy cleanup entry and existing feature internals.
+    private void openExistingCleanTool(int category){
+        if(requestingScan||runningScan!=null||downloadsBusy||unusedUninstallPending||dupTrashPending||verifyingCleanup)return;
+        showClean();
+        switch(category){
+            case 0:openRealDuplicates(false);break;
+            case 1:openRealSimilar(false);break;
+            case 2:openRealVideos(false);break;
+            case 3:openRealScreenshots(false);break;
+            case 4:openLargeFiles();break;
+            case 5:openUnusedApps();break;
+            default:break; // Manage files temporarily opens the existing Clean dashboard.
+        }
     }
 
     private LinearLayout cleanScreen(){

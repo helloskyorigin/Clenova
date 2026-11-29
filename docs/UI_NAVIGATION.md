@@ -60,3 +60,7 @@
 ## Home QA hardening
 
 - Category-scoped access checks preserve a saved full-access photo selection when video access is granted, and vice versa. Selected access remains subject to fresh identity verification before approval. Recheck photos and videos with the same scoped engines as initial discovery; any mismatch or duplicate URI rejects the combined batch. Approval count constraints are covered by new JVM tests. Added emulator smoke using two disposable exact PNG fixtures: scan, save selection, open combined approval, cancel and verify fixtures still exist. This test does not authorize Android Trash. Real device cleanup and rotation tests remain outstanding.
+
+## Compact Tools landing
+
+- Approved face only: two columns, six Clean tiles and four Optimize tiles, short labels, no subtitles or legacy utility rows. Existing floating 2+1 navigation and settings control retained. Tile taps reuse the current media, file, usage and compressor engines/screens; no new inner layout or deletion behavior. Manage files temporarily opens the existing Clean dashboard, keeping Downloads and Unnecessary files reachable until the dedicated inner screen is designed. Contacts Cleaner, App Manager, Speaker Cleaner and Internet Speed Test source remains intact but is hidden from this landing. Home navigation smoke updated to assert the ten tiles and existing compressor routes; legacy hidden utility entry checks no longer run from this face.
