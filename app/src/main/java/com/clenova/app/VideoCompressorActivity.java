@@ -169,7 +169,7 @@ public final class VideoCompressorActivity extends Activity {
         compactPlay=button("▶",0xffffffff,0xb3000000,()->{if(!busy&&source!=null)play(source.uri,false);});compactPlay.setContentDescription(tr("Play original video"));compactPlay.setBackground(shape(0xb3000000,28));
         compactPreview.addView(compactPlay,new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.CENTER));
         TextView time=centered(duration(source.duration),11,0xffffffff,true);time.setBackground(shape(0xb3000000,6));time.setPadding(dp(7),dp(3),dp(7),dp(3));FrameLayout.LayoutParams tp=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.RIGHT);tp.setMargins(dp(8),dp(8),dp(8),dp(8));compactPreview.addView(time,tp);
-        int previewHeight=Math.max(100,Math.min(180,getResources().getConfiguration().screenHeightDp/4));
+        int previewHeight=UiPolish.compressorPreviewHeight(getResources().getConfiguration().screenHeightDp);
         add(b,compactPreview,-1,dp(previewHeight));thumb(image,source.uri,640);gap(b,8);
         LinearLayout details=row(),copy=col();TextView name=text(source.name,14,ink,true);name.setMaxLines(1);name.setEllipsize(android.text.TextUtils.TruncateAt.END);add(copy,name,-1,-2);gap(copy,3);
         add(copy,text(source.width+" × "+source.height+" · "+duration(source.duration),11,gray,false),-1,-2);weight(details,copy);
@@ -209,7 +209,7 @@ public final class VideoCompressorActivity extends Activity {
         compactReduction.setText(after<before?Math.round(100d*(before-after)/Math.max(1,before))+"% "+tr(result?"smaller":"estimated smaller"):tr(result?"Output not smaller":"May not reduce file size"));compactReduction.setTextColor(after<before?green:gray);
         compactHint.setText(tr(result?(saved==null?"Verified output · Not saved yet":"Saved copy verified"):"Estimate only · actual size varies"));
         compactMeta.setText(result?output.meta.width+" × "+output.meta.height+" · "+duration(output.meta.duration)+(output.meta.audio?" · "+tr("Audio included"):""):tr("Target height")+" "+preset.targetHeight(source)+"p");
-        for(int i=0;i<compactQuality.size();i++){TextView chip=compactQuality.get(i);boolean selected=i==preset.ordinal();chip.setBackground(shape(selected?blue:card,12));chip.setTextColor(selected?0xffffffff:ink);chip.setSelected(selected);chip.setEnabled(!result&&!busy);}
+        for(int i=0;i<compactQuality.size();i++){TextView chip=compactQuality.get(i);boolean selected=i==preset.ordinal();chip.setBackground(UiKit.ripple(this,selected?UiPolish.CTA_BLUE:card,12,dark));chip.setTextColor(selected?0xffffffff:ink);chip.setSelected(selected);chip.setEnabled(!result&&!busy);}
         compactChange.setEnabled(!busy);compactPlay.setEnabled(!busy);compactCancel.setVisibility(View.GONE);compactAction.setEnabled(!busy);compactAction.setAlpha(busy?.65f:1f);
         compactAction.setText(tr(!result?"Compress":saved==null?"Download Video":"Compress more"));
         compactExtras.removeAllViews();

@@ -12,14 +12,14 @@ import java.util.*;
 final class FluidCompressOverlay extends FrameLayout {
     private final Energy energy;
     private final View preview;
-    private final boolean aurora;
+    private final boolean aurora,lowMotion;
     private ValueAnimator motion;
     private Runnable completion;
     FluidCompressOverlay(Context c,View target){
         this(c,target,false);
     }
     FluidCompressOverlay(Context c,View target,boolean auroraWaves){
-        super(c);preview=target;aurora=auroraWaves;setClickable(true);setFocusable(true);
+        super(c);preview=target;aurora=auroraWaves;android.app.ActivityManager am=(android.app.ActivityManager)c.getSystemService(Context.ACTIVITY_SERVICE);lowMotion=(am!=null&&am.isLowRamDevice())||Runtime.getRuntime().maxMemory()<=96L*1024*1024;setClickable(false);setFocusable(false);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         energy=new Energy(c);addView(energy,new LayoutParams(-1,-1));
     }
@@ -43,7 +43,7 @@ final class FluidCompressOverlay extends FrameLayout {
         final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);final Rect bounds=new Rect();final RectF target=new RectF();final int[] offset=new int[2];
         final int[] colors={0xff0088ff,0xff35d9ff,0xffa08aff,0xffb5f5ff};
         final float[] radii=new float[72],angles=new float[72],sizes=new float[72];
-        final Path ribbon=new Path(),auroraClip=new Path();
+        final Path ribbon=new Path(),auroraClip=new Path();final Matrix shaderMatrix=new Matrix();final LinearGradient scanGradient=new LinearGradient(-1,0,1,1,new int[]{0x000088ff,0x330088ff,0xa08deeff,0x449e8aff,0x009e8aff},new float[]{0,.33f,.5f,.67f,1},Shader.TileMode.CLAMP);
         final int[] spectrum={0xff1765ff,0xff20edff,0xffa855f7,0xffff63bf,0xff21dfff};
         final RectF edge=new RectF();
         private LinearGradient auroraGradient;private float gradientLeft,gradientRight,gradientTop,gradientBottom;
@@ -53,25 +53,25 @@ final class FluidCompressOverlay extends FrameLayout {
             float w=target.width(),h=target.height();if(w<1||h<1)return;
             if(auroraGradient==null||gradientLeft!=target.left||gradientRight!=target.right||gradientTop!=target.top||gradientBottom!=target.bottom){
                 gradientLeft=target.left;gradientRight=target.right;gradientTop=target.top;gradientBottom=target.bottom;
-                auroraGradient=new LinearGradient(target.left,target.top,target.right,target.bottom,spectrum,null,Shader.TileMode.CLAMP);
+                if(auroraGradient==null)auroraGradient=new LinearGradient(0,0,1,1,spectrum,null,Shader.TileMode.CLAMP);shaderMatrix.setScale(w,h);shaderMatrix.postTranslate(target.left,target.top);auroraGradient.setLocalMatrix(shaderMatrix);
             }
             float turn=phase*6.2831853f,alpha=Math.max(0,Math.min(1,strength));
             canvas.save();auroraClip.reset();auroraClip.addRoundRect(target,dp(16),dp(16),Path.Direction.CW);canvas.clipPath(auroraClip);
             paint.setShader(auroraGradient);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);paint.setStyle(Paint.Style.STROKE);
             for(int j=0;j<5;j++){
                 ribbon.reset();
-                for(int k=0;k<=64;k++){
-                    float u=k/64f,x=target.left+w*u;
+                int steps=UiPolish.waveSteps(lowMotion);for(int k=0;k<=steps;k++){
+                    float u=k/(float)steps,x=target.left+w*u;
                     float y=target.centerY()+(float)Math.sin(u*6.4f-turn+j*.5f)*h*.18f+(float)Math.sin(u*11f+turn+j*.8f)*h*.09f+(j-2)*dp(8);
                     if(k==0)ribbon.moveTo(x,y);else ribbon.lineTo(x,y);
                 }
-                paint.setStrokeWidth(dp(23));paint.setAlpha((int)(alpha*13));canvas.drawPath(ribbon,paint);
+                paint.setStrokeWidth(dp(23));paint.setAlpha((int)(alpha*13));if(!lowMotion)canvas.drawPath(ribbon,paint);
                 paint.setStrokeWidth(dp(10));paint.setAlpha((int)(alpha*35));canvas.drawPath(ribbon,paint);
                 paint.setStrokeWidth(dp(4));paint.setAlpha((int)(alpha*74));canvas.drawPath(ribbon,paint);
                 paint.setStrokeWidth(dp(1.6f));paint.setAlpha((int)(alpha*185));canvas.drawPath(ribbon,paint);
             }
             paint.setShader(null);paint.setStyle(Paint.Style.FILL);
-            for(int i=0;i<42;i++){
+            for(int i=0;i<UiPolish.waveParticles(lowMotion);i++){
                 float angle=angles[i]+turn,rad=.62f+(i%7)*.05f;
                 float px=target.centerX()+(float)Math.cos(angle)*w*.46f*rad,py=target.centerY()+(float)Math.sin(angle)*h*.44f*rad;
                 float twinkle=(float)Math.sin(turn+i);float opacity=alpha*(.35f+.65f*twinkle*twinkle);
@@ -92,11 +92,11 @@ final class FluidCompressOverlay extends FrameLayout {
             // Soft edge glow, never obscure original preview or labels.
             paint.setShader(null);paint.setStyle(Paint.Style.STROKE);
             for(int i=0;i<5;i++){paint.setColor(colors[i%colors.length]);paint.setAlpha((int)(alpha*(38-i*6)));paint.setStrokeWidth(dp(2+i*5));float inset=dp(2+i*2);if(w>2*inset&&h>2*inset)canvas.drawRoundRect(inset,inset,w-inset,h-inset,dp(22),dp(22),paint);}
-            canvas.save();Path clip=new Path();clip.addRoundRect(target,dp(16),dp(16),Path.Direction.CW);canvas.clipPath(clip);
+            canvas.save();auroraClip.reset();auroraClip.addRoundRect(target,dp(16),dp(16),Path.Direction.CW);canvas.clipPath(auroraClip);
             float x=target.left-target.width()*.22f+target.width()*1.44f*phase,band=Math.max(dp(20),target.width()*.20f);
-            paint.setStyle(Paint.Style.FILL);paint.setAlpha(255);paint.setShader(new LinearGradient(x-band,target.top,x+band,target.bottom,new int[]{0x000088ff,0x330088ff,0xa08deeff,0x449e8aff,0x009e8aff},new float[]{0,.33f,.5f,.67f,1},Shader.TileMode.CLAMP));
+            paint.setStyle(Paint.Style.FILL);paint.setAlpha(255);shaderMatrix.setScale(band,Math.max(1,target.height()));shaderMatrix.postTranslate(x,target.top);scanGradient.setLocalMatrix(shaderMatrix);paint.setShader(scanGradient);
             canvas.drawRect(target,paint);paint.setShader(null);canvas.restore();
-            float cx=target.centerX(),cy=target.centerY();for(int i=0;i<radii.length;i++){float a=angles[i]+phase*6.28318f,rad=radii[i]*(1-.25f*pulse);float px=cx+(float)Math.cos(a)*target.width()*.53f*rad,py=cy+(float)Math.sin(a)*target.height()*.57f*rad;
+            float cx=target.centerX(),cy=target.centerY();for(int i=0;i<(lowMotion?36:radii.length);i++){float a=angles[i]+phase*6.28318f,rad=radii[i]*(1-.25f*pulse);float px=cx+(float)Math.cos(a)*target.width()*.53f*rad,py=cy+(float)Math.sin(a)*target.height()*.57f*rad;
                 paint.setColor(colors[i%colors.length]);paint.setAlpha((int)(210*alpha));canvas.drawCircle(px,py,sizes[i],paint);}
             paint.setAlpha(255);paint.setShader(null);
         }

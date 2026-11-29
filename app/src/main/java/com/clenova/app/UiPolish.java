@@ -39,5 +39,14 @@ final class UiPolish {
     }
     private static double linear(int value){double v=value/255d;return v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4);}
     static double contrast(int a,int b){double x=luminance(a),y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);}
+    static boolean compactHeight(int heightDp,float fontScale){return heightDp<620||fontScale>=1.3f;}
+    static int compressorPreviewHeight(int heightDp){return Math.max(88,Math.min(180,heightDp/4));}
+    static int cleanParticlesPerRow(boolean pixels,boolean low,int rows){
+        if(rows<=0)return 0;
+        int cap=low?(pixels?192:144):(pixels?560:480);
+        return Math.max(1,Math.min(low?(pixels?32:12):(pixels?88:24),cap/rows));
+    }
+    static int waveSteps(boolean low){return low?32:64;}
+    static int waveParticles(boolean low){return low?22:42;}
     private UiPolish(){}
 }

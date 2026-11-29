@@ -21,5 +21,14 @@ public final class UiPolishTest {
         check(UiPolish.fontWeight(500)==500);check(UiPolish.fontWeight(650)==700);check(UiPolish.fontWeight(100)==400);
         check(UiPolish.ICON_TARGET>=48);check(UiPolish.FAST_MOTION_MS<UiPolish.STANDARD_MOTION_MS);
         System.out.println("UI foundation: "+count+" assertions passed");
+        if(!UiPolish.compactHeight(500,1f)||!UiPolish.compactHeight(800,1.5f)||UiPolish.compactHeight(800,1f))throw new AssertionError("compact layout");
+        if(UiPolish.compressorPreviewHeight(300)!=88||UiPolish.compressorPreviewHeight(900)!=180)throw new AssertionError("preview bounds");
+        for(boolean pixel:new boolean[]{false,true})for(boolean low:new boolean[]{false,true})for(int rows=1;rows<=24;rows++){
+            int limit=low?(pixel?192:144):(pixel?560:480);
+            int per=UiPolish.cleanParticlesPerRow(pixel,low,rows);
+            if(per<1||per*rows>limit)throw new AssertionError("particle budget");
+        }
+        if(UiPolish.waveSteps(true)>=UiPolish.waveSteps(false)||UiPolish.waveParticles(true)>=UiPolish.waveParticles(false))throw new AssertionError("low RAM effect");
+        if(UiPolish.contrast(0xffffffff,UiPolish.CTA_BLUE)<4.5)throw new AssertionError("selected quality contrast");
     }
 }

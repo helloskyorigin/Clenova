@@ -139,7 +139,7 @@ public final class SwipePhotosActivity extends Activity {
     private void render(){
         if(destroyed||loading||approvedPending||verifying)return;clearFluid();reviewing=false;imageEpoch++;if(previewTask!=null)previewTask.cancel(true);previewReady=false;animating=false;shown=null;
         List<SmartMediaScan.Item> group=group();int done=0;for(SmartMediaScan.Item i:group){if(decisions.containsKey(key(i)))done++;else if(shown==null)shown=i;}
-        LinearLayout l=root();header(l,"Swipe Photos","",true);
+        LinearLayout l=root();header(l,"Swipe Photos","",true);final android.content.res.Configuration cfg=getResources().getConfiguration();final boolean compact=UiPolish.compactHeight(cfg.screenHeightDp,cfg.fontScale);
         LinearLayout filter=row();TextView m=button(month.equals("All photos")?"Camera Roll  ▾":month+"  ▾",ink,card,this::pickMonth);weight(filter,m);gap(filter,8);add(filter,label(Math.min(done+1,group.size())+" / "+group.size(),13,muted,true),-2,-2);add(l,filter,-1,dp(42));gap(l,6);
         ProgressBar progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setMax(Math.max(1,group.size()));progress.setProgress(done);progress.setProgressTintList(android.content.res.ColorStateList.valueOf(blue));add(l,progress,-1,dp(5));gap(l,10);
         LinearLayout metrics=row();metric(metrics,countDecision(REMOVE),"Trash",red);gap(metrics,9);metric(metrics,countDecision(KEEP),"Kept",green);add(l,metrics,-1,-2);gap(l,10);
@@ -149,7 +149,7 @@ public final class SwipePhotosActivity extends Activity {
             LinearLayout empty=col();empty.setGravity(Gravity.CENTER);TextView t=label(group.isEmpty()?"No photos available":"All photos reviewed",23,ink,true);t.setGravity(Gravity.CENTER);add(empty,t,-1,-2);gap(empty,10);
             TextView detail=label(group.isEmpty()?"Try another month or change photo access.":"Choose another month or refresh your gallery.",14,muted,false);detail.setGravity(Gravity.CENTER);add(empty,detail,-1,-2);
             gap(empty,12);add(empty,button("Choose month",blue,card,this::pickMonth),-1,dp(45));gap(empty,8);add(empty,button("Refresh gallery",blue,card,this::load),-1,dp(45));
-            l.addView(empty,new LinearLayout.LayoutParams(-1,0,1));
+            if(compact)add(l,empty,-1,-2);else l.addView(empty,new LinearLayout.LayoutParams(-1,0,1));
         }else{
             final SmartMediaScan.Item current=shown;
             FrameLayout stack=new FrameLayout(this);stack.setClipChildren(false);stack.setClipToPadding(false);
@@ -159,15 +159,15 @@ public final class SwipePhotosActivity extends Activity {
             photoStatus=label("Loading photo…",15,muted,true);photoStatus.setGravity(Gravity.CENTER);photoCard.addView(photoStatus,new FrameLayout.LayoutParams(-1,-1));
             swipeHint=label("",17,0xffffffff,true);swipeHint.setGravity(Gravity.CENTER);swipeHint.setPadding(dp(16),dp(8),dp(16),dp(8));swipeHint.setVisibility(View.GONE);
             FrameLayout.LayoutParams hintParams=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);hintParams.topMargin=dp(18);photoCard.addView(swipeHint,hintParams);
-            l.addView(stack,new LinearLayout.LayoutParams(-1,0,1));gap(l,6);
+            if(compact)add(l,stack,-1,dp(Math.max(160,Math.min(280,cfg.screenHeightDp/2))));else l.addView(stack,new LinearLayout.LayoutParams(-1,0,1));gap(l,6);
             LinearLayout info=row();LinearLayout copy=col();TextView name=label(current.name,14,ink,true);name.setMaxLines(1);name.setEllipsize(android.text.TextUtils.TruncateAt.END);add(copy,name,-1,-2);gap(copy,3);add(copy,label(size(current.bytes)+" · "+date(current)+(eligible(current)?"":" · Protected / read-only"),11,muted,false),-1,-2);weight(info,copy);TextView zoom=button("⤢",blue,card,()->showPreview(current));zoom.setContentDescription(tr("Expand photo"));add(info,zoom,dp(44),dp(44));add(l,info,-1,dp(48));gap(l,5);
-            controls=row();controls.setGravity(Gravity.CENTER);removeButton=decisionControl(controls,"×","Trash",red,dark?0xff482529:0xffffe9ea,REMOVE);gap(controls,28);decisionControl(controls,"▧","Photo",blue,pale,SKIP);gap(controls,28);decisionControl(controls,"✓","Keep",green,dark?0xff173d2a:0xffe4f8ed,KEEP);add(l,controls,-1,-2);
+            controls=row();controls.setGravity(Gravity.CENTER);removeButton=decisionControl(controls,"×","Trash",red,dark?0xff482529:0xffffe9ea,REMOVE);gap(controls,cfg.screenWidthDp<360?16:28);decisionControl(controls,"▧","Photo",blue,pale,SKIP);gap(controls,cfg.screenWidthDp<360?16:28);decisionControl(controls,"✓","Keep",green,dark?0xff173d2a:0xffe4f8ed,KEEP);add(l,controls,-1,-2);
             removeButton.setEnabled(false);removeButton.setAlpha(.35f);
             photo.setOnClickListener(v->{if(previewReady&&!animating)showPreview(current);});photo.setFocusable(true);photo.setOnTouchListener((v,event)->gesture(event,current));
             gap(l,7);LinearLayout hints=row();TextView left=label("← Swipe left",11,muted,false),right=label("Swipe right →",11,muted,false);weight(hints,left);right.setGravity(Gravity.END);weight(hints,right);add(l,hints,-1,-2);
         }
         if(!undo.isEmpty()){gap(l,4);TextView u=button("Undo keep",blue,card,this::undoLast);add(l,u,-1,dp(40));}
-        setContentView(l);if(shown!=null){if(entering&&android.animation.ValueAnimator.areAnimatorsEnabled()){photoCard.setScaleX(.95f);photoCard.setScaleY(.95f);photoCard.setAlpha(.65f);photoCard.animate().scaleX(1).scaleY(1).alpha(1).setDuration(190).start();}entering=false;loadPhoto(shown);}
+        if(compact){ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(bg);scroll.setVerticalScrollBarEnabled(false);scroll.addView(l,new ScrollView.LayoutParams(-1,-2));setContentView(scroll);}else setContentView(l);if(shown!=null){if(entering&&android.animation.ValueAnimator.areAnimatorsEnabled()){photoCard.setScaleX(.95f);photoCard.setScaleY(.95f);photoCard.setAlpha(.65f);photoCard.animate().scaleX(1).scaleY(1).alpha(1).setDuration(190).start();}entering=false;loadPhoto(shown);}
     }
     private void metric(LinearLayout parent,int count,String title,int color){
         LinearLayout tile=col();tile.setGravity(Gravity.CENTER);tile.setPadding(dp(8),dp(8),dp(8),dp(8));tile.setBackground(rounded(card,16));add(tile,label(Integer.toString(count),20,color,true),-2,-2);gap(tile,3);add(tile,label(title,12,muted,false),-2,-2);parent.addView(tile,new LinearLayout.LayoutParams(0,-2,1));
