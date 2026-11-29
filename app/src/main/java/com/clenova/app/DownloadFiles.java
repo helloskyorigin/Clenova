@@ -21,10 +21,11 @@ final class DownloadFiles {
             this.uri=uri;this.id=id;this.name=name;this.mime=mime;this.bytes=bytes;this.modified=modified;this.flags=flags;this.type=type;this.verifiedLocation=verifiedLocation;this.protectedItem=protectedItem;this.canDelete=canDelete;
         }
     }
-    private final Context context;private final ContentResolver resolver;private final AppPreferences prefs;private final ProtectedFiles files;private final ProtectedFolders folders;private final boolean largeMode,clutterMode;
+    private final Context context;private final ContentResolver resolver;private final AppPreferences prefs;private final ProtectedFiles files;private final ProtectedFolders folders;private final boolean largeMode,clutterMode,manageMode;
     DownloadFiles(Context c,AppPreferences p,ProtectedFiles f,ProtectedFolders d){this(c,p,f,d,false);}
     DownloadFiles(Context c,AppPreferences p,ProtectedFiles f,ProtectedFolders d,boolean large){this(c,p,f,d,large,false);}
-    DownloadFiles(Context c,AppPreferences p,ProtectedFiles f,ProtectedFolders d,boolean large,boolean clutter){context=c;resolver=c.getContentResolver();prefs=p;files=f;folders=d;largeMode=large;clutterMode=clutter;}
+    DownloadFiles(Context c,AppPreferences p,ProtectedFiles f,ProtectedFolders d,boolean large,boolean clutter){this(c,p,f,d,large,clutter,false);}
+    DownloadFiles(Context c,AppPreferences p,ProtectedFiles f,ProtectedFolders d,boolean large,boolean clutter,boolean manage){context=c;resolver=c.getContentResolver();prefs=p;files=f;folders=d;largeMode=large;clutterMode=clutter;manageMode=manage;}
     static int type(String name,String mime){
         String n=name.toLowerCase(Locale.ROOT),m=mime.toLowerCase(Locale.ROOT);
         if(n.endsWith(".apk")||m.equals("application/vnd.android.package-archive"))return APK;
@@ -51,7 +52,7 @@ final class DownloadFiles {
     }
     // Scan only a folder explicitly granted by the system picker; no automatic whole-device traversal.
     List<Uri> largeFolderUris(Uri tree,CancellationSignal signal){
-        List<Uri> result=new ArrayList<>();if((!largeMode&&!clutterMode)||tree==null||!EXTERNAL.equals(tree.getAuthority())||!DocumentsContract.isTreeUri(tree))return result;
+        List<Uri> result=new ArrayList<>();if((!largeMode&&!clutterMode&&!manageMode)||tree==null||!EXTERNAL.equals(tree.getAuthority())||!DocumentsContract.isTreeUri(tree))return result;
         String root=DocumentsContract.getTreeDocumentId(tree);
         if(root==null||root.endsWith(":")||root.substring(root.indexOf(':')+1).toLowerCase(Locale.ROOT).startsWith("android"))return result;
         ArrayDeque<String> dirs=new ArrayDeque<>();Set<String> seen=new HashSet<>();dirs.add(root);int inspected=0;
@@ -64,7 +65,7 @@ final class DownloadFiles {
                     signal.throwIfCanceled();String id=c.getString(0),mime=c.getString(1);
                     if(id==null||!id.startsWith(root+"/")||!externalPath(id))continue;
                     if(DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)){if(dirs.size()<200)dirs.add(id);}
-                    else if(clutterMode?ClutterRules.category(c.getString(3),mime)>=0:!c.isNull(2)&&c.getLong(2)>=LARGE_MIN)result.add(DocumentsContract.buildDocumentUriUsingTree(tree,id));
+                    else if(manageMode||(clutterMode?ClutterRules.category(c.getString(3),mime)>=0:!c.isNull(2)&&c.getLong(2)>=LARGE_MIN))result.add(DocumentsContract.buildDocumentUriUsingTree(tree,id));
                 }
             }catch(android.os.OperationCanceledException e){throw e;}catch(RuntimeException ignored){}
         }return result;
@@ -74,7 +75,7 @@ final class DownloadFiles {
         if(uri==null||!"content".equals(uri.getScheme())||!DocumentsContract.isDocumentUri(context,uri))return null;
         String authority=uri.getAuthority();if(!EXTERNAL.equals(authority)&&!DOWNLOADS.equals(authority))return null;
         String id;try{id=DocumentsContract.getDocumentId(uri);}catch(RuntimeException e){return null;}
-        boolean verified=EXTERNAL.equals(authority)&&(largeMode||clutterMode?externalPath(id):externalDownload(id));
+        boolean verified=EXTERNAL.equals(authority)&&(largeMode||clutterMode||manageMode?externalPath(id):externalDownload(id));
         if(EXTERNAL.equals(authority)&&!verified)return null;
         if(!granted(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION))return null;
         String[] cols={"_display_name","mime_type","_size","last_modified","flags"};
@@ -82,7 +83,7 @@ final class DownloadFiles {
             if(c==null||!c.moveToFirst())return null;
             String name=c.getString(0),mime=c.getString(1);if(name==null||mime==null||DocumentsContract.Document.MIME_TYPE_DIR.equals(mime))return null;
             long bytes=c.isNull(2)?-1:c.getLong(2),modified=c.isNull(3)?-1:c.getLong(3),flags=c.isNull(4)?0:c.getLong(4);
-            if(largeMode&&bytes<LARGE_MIN)return null;
+            if(largeMode&&!manageMode&&bytes<LARGE_MIN)return null;
             int type=type(name,mime),clutter=ClutterRules.category(name,mime);if(clutterMode&&clutter<0)return null;boolean protectedItem=files.excludes(uri);
             // Resolve known external-storage paths; unknown aliases fail closed.
             for(ProtectedFiles.Entry e:files.entries()){
@@ -101,7 +102,7 @@ final class DownloadFiles {
             // Opaque downloads provider IDs and media are review-only. No removal via ambiguous aliases.
             boolean delete=verified&&!protectedItem&&!media&&bytes>=0&&modified>0
                 &&(type!=OTHER||clutterMode&&clutter==ClutterRules.TEMP)
-                &&(!largeMode||(!DocumentsContract.isTreeUri(uri)&&safeRemovalPath(id)&&type!=OTHER))
+                &&(!(largeMode||manageMode)||(!DocumentsContract.isTreeUri(uri)&&safeRemovalPath(id)&&type!=OTHER))
                 &&(!clutterMode||(!DocumentsContract.isTreeUri(uri)&&externalDownload(id)&&ClutterRules.removalType(clutter)))
                 &&(flags&DocumentsContract.Document.FLAG_SUPPORTS_DELETE)!=0
                 &&(flags&DocumentsContract.Document.FLAG_VIRTUAL_DOCUMENT)==0
