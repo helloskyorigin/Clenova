@@ -31,6 +31,7 @@ public final class VideoCompressorActivity extends Activity {
     private final List<Future<?>> thumbnailJobs=new ArrayList<>();
     private final Map<String,String> galleryVersions=new HashMap<>();
     private AppPreferences prefs;private ActivityHistory history;private CleanupReceipt cleanupReceipt;
+    private int verifiedSessionCopies;
     private int bg,card,ink,gray,blue,pale,green,red,phase=GALLERY,page,sort,epoch,thumbEpoch;
     private boolean dark,busy,limited,encoding,destroyed,foreground,trashPending,sourceRemoved,loadingGallery,accessPending,refreshGallery;
     private String error="",sourceVersion="";
@@ -62,6 +63,8 @@ public final class VideoCompressorActivity extends Activity {
     }};
     @Override public void onCreate(Bundle state){
         super.onCreate(state);prefs=new AppPreferences(this);history=new ActivityHistory(this);
+        verifiedSessionCopies=state==null?0:AgentActionReceipt.validCount(state.getInt(AgentActionReceipt.SAVED_COPIES));
+        publishAgentReceipt();
         dark=UiKit.dark(this,prefs.appearance());
         UiPolish.Palette palette=UiPolish.palette(dark);bg=palette.background;card=palette.card;ink=palette.ink;gray=palette.muted;
         blue=palette.accent;pale=palette.tint;green=palette.success;red=palette.danger;
@@ -73,7 +76,11 @@ public final class VideoCompressorActivity extends Activity {
         if(trashPending){status("Waiting for Android approval");return;}
         loadGallery();if(state!=null&&state.getBoolean("unsaved_work"))toast("Unsaved compression session reset. Original video and saved copies are safe.");
     }
-    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putBoolean("trash_pending",trashPending);b.putBoolean("unsaved_work",phase==ENCODING||phase==RESULT&&saved==null);if(cleanupReceipt!=null)b.putBundle("cleanup_receipt",cleanupReceipt.save());}
+    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt(AgentActionReceipt.SAVED_COPIES,verifiedSessionCopies);b.putBoolean("trash_pending",trashPending);b.putBoolean("unsaved_work",phase==ENCODING||phase==RESULT&&saved==null);if(cleanupReceipt!=null)b.putBundle("cleanup_receipt",cleanupReceipt.save());}
+    private void publishAgentReceipt(){
+        if(verifiedSessionCopies>0)setResult(RESULT_OK,new Intent().putExtra(AgentActionReceipt.SAVED_COPIES,verifiedSessionCopies));
+        else setResult(RESULT_CANCELED);
+    }
     private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private String tr(String s){return AppStrings.translate(prefs.language(),s);}
     private GradientDrawable shape(int color,int radius){return UiKit.shape(this,color,radius);}
@@ -267,7 +274,7 @@ public final class VideoCompressorActivity extends Activity {
         if(busy||output==null||saved!=null)return;busy=true;saveProgress();final int token=++epoch;final VideoCompressionEngine.Output result=output;final String filename=VideoCompressionEngine.filename(source);
         work=io.submit(()->{try{Uri uri;if(destination==null)uri=VideoCompressionEngine.saveGallery(this,result,filename);else{VideoCompressionEngine.verifyNewDestination(this,source.uri,destination);VideoCompressionEngine.copy(this,result,destination);uri=destination;}
             long before=source.bytes;boolean logged=history.add(null,"compression","Video compressed","Saved copy · "+size(before)+" → "+size(result.meta.bytes),0,1,false);
-            runOnUiThread(()->{if(destroyed||token!=epoch)return;busy=false;saved=uri;savedLocal=destination==null;outputReviewed=false;showResult();if(!logged)toast("Video saved, but history could not be recorded");});
+            runOnUiThread(()->{if(destroyed||token!=epoch)return;verifiedSessionCopies=AgentActionReceipt.add(verifiedSessionCopies,1);publishAgentReceipt();busy=false;saved=uri;savedLocal=destination==null;outputReviewed=false;showResult();if(!logged)toast("Video saved, but history could not be recorded");});
         }catch(Exception e){runOnUiThread(()->{if(destroyed||token!=epoch)return;busy=false;showResult();dialog().setTitle("Could not save video").setMessage(destination==null?"The copy could not be published. Your original is safe.":"The selected provider could not verify the copy. It may contain an incomplete file; check the destination. Your original is safe.").setPositiveButton("Done",null).show();});}});
     }
     private void play(Uri uri,boolean compressed){

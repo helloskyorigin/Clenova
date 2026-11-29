@@ -95,7 +95,9 @@ public final class MainActivity extends Activity {
     private android.os.CancellationSignal downloadsSignal;
     private android.app.Dialog downloadSheet;
     private SmartMediaScan runningScan;
-    private static final int REQUEST_DUP_TRASH=97, REQUEST_SIMILAR_TRASH=98, REQUEST_VIDEO_TRASH=99, REQUEST_SCREENSHOT_TRASH=100, REQUEST_HOME_PLAN_TRASH=101;
+    private static final int REQUEST_DUP_TRASH=97, REQUEST_SIMILAR_TRASH=98, REQUEST_VIDEO_TRASH=99, REQUEST_SCREENSHOT_TRASH=100, REQUEST_HOME_PLAN_TRASH=105;
+    private static final int REQUEST_AGENT_COMPRESS=106;
+    private String agentCompressionChat="";
     private boolean realShotVisible,realShotReview,realShotPreview,shotAfterScan,shotFromResults;
     private int shotPage,shotFilter,shotSort;
     private final java.util.Set<String> shotSelected=new java.util.LinkedHashSet<>(),shotKeep=new java.util.HashSet<>();
@@ -321,6 +323,7 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
         prefs=new AppPreferences(this);
         agentChats=new AgentChatStore(this);activeChat=agentChats.current();
+        if(state!=null)agentCompressionChat=state.getString("agent_compression_chat","");
         protectedFolders=new ProtectedFolders(this);
         protectedFiles=new ProtectedFiles(this);
         history=new ActivityHistory(this);
@@ -378,6 +381,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onSaveInstanceState(Bundle state){
         super.onSaveInstanceState(state);
+        state.putString("agent_compression_chat",agentCompressionChat);
         state.putBoolean("onboarding_intro_visible",onboardingIntro!=null||(launchSplash!=null&&!prefs.onboardingComplete()));
         state.putBoolean("onboarding_unified_visible",onboardingUnified!=null);
         state.putBoolean("onboarding_autopilot_visible",onboardingAutopilot!=null);
@@ -660,7 +664,7 @@ public final class MainActivity extends Activity {
     private void clearAgentSession(){
         agentSessionHandler.removeCallbacks(agentExpiry);cancelAgentDeviceJob();
         if(agentScan!=null){agentScan.cancel();agentScan=null;}agentCloudBusy=false;agentGeneration++;cancelRelayRequest();agentPermissionPending=false;
-        agentLiveResult=null;agentResultChat="";agentVerifiedSuccess=false;if(agentVisible&&!agentTaskOrigin)scanResult=null;agentTaskVisible=false;
+        agentLiveResult=null;agentResultChat="";agentCompressionChat="";agentVerifiedSuccess=false;if(agentVisible&&!agentTaskOrigin)scanResult=null;agentTaskVisible=false;
         if(agentChats!=null&&!agentChats.clear())folderToast("Could not clear saved conversation");
         activeChat=null;
     }
@@ -835,8 +839,10 @@ public final class MainActivity extends Activity {
         if(expireAgentSession()){showAgent();return;}if(agentBusy()||activeChat==null||!agentVisible||settingsVisible||task!=latestAgentProposal()||task<0||task>=AgentActions.TITLES.length)return;
         if(task==AgentActions.PHOTO_COMPRESS||task==AgentActions.VIDEO_COMPRESS){
             // Open the existing copy-only tool; neither a chat reply nor a relay can save or delete a file.
-            try{startActivity(new android.content.Intent(this,task==AgentActions.PHOTO_COMPRESS?PhotoCompressorActivity.class:VideoCompressorActivity.class));}
-            catch(RuntimeException e){folderToast("Compressor unavailable");}
+            try{
+                agentCompressionChat=activeChat.id;
+                startActivityForResult(new android.content.Intent(this,task==AgentActions.PHOTO_COMPRESS?PhotoCompressorActivity.class:VideoCompressorActivity.class),REQUEST_AGENT_COMPRESS);
+            }catch(RuntimeException e){agentCompressionChat="";folderToast("Compressor unavailable");}
             return;
         }
         if(task==0||task==1||task==5||task==6||task==7){
@@ -3701,6 +3707,15 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int requestCode,int resultCode,android.content.Intent data){
         super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode==REQUEST_AGENT_COMPRESS){
+            String chat=agentCompressionChat;agentCompressionChat="";
+            if(!expireAgentSession()&&activeChat!=null&&activeChat.id.equals(chat)){
+                int count=resultCode==RESULT_OK&&data!=null?AgentActionReceipt.validCount(data.getIntExtra(AgentActionReceipt.SAVED_COPIES,0)):0;
+                agentVerifiedSuccess=count>0;appendAgent(false,AgentActionReceipt.summary(count),-1);
+                if(agentVisible)showAgent();
+            }
+            deviceOverview=null;return;
+        }
         if(onboardingAccess!=null&&onboardingAccess.activityResult(requestCode,resultCode,data))return;
         if(handleToolPermission(requestCode))return;
         if(requestCode==REQUEST_APP_UNINSTALL){finishUnusedUninstall(resultCode==RESULT_OK);return;}
@@ -3929,6 +3944,7 @@ public final class MainActivity extends Activity {
         CleanupReceipt.verifyAsync(this,receipt,approved,(examined,total)->{if(status!=null&&verifyingCleanup&&status.isAttachedToWindow())status.setText(tr("Verifying cleaned files")+" · "+examined+" / "+total);},result->{
             mediaVerificationPending=false;cleanupReceipt=null;verifyingCleanup=false;deviceOverview=null;
             if(agentTaskOrigin&&activeChat!=null){agentVerifiedSuccess=result.complete()&&result.count()>0;appendAgent(false,result.detail(),-1);}
+            if(result.count()>0&&!combined&&!fluid)AutopilotScheduler.changed(this,prefs);
             if(combined){homeCleanupState().edit().putBoolean("actual_mode",true).putInt("confirmed",result.count()).putInt("requested",result.requested).apply();
                 // Invalidate old background aggregates and any in-flight discovery revision.
                 AutopilotScheduler.changed(this,prefs);clearHomePhotoPlan();showHomeCleanupCompletion(result);}

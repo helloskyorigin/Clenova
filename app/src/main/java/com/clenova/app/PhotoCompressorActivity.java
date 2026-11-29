@@ -33,6 +33,7 @@ public final class PhotoCompressorActivity extends Activity {
     private final Map<String,String> months=new HashMap<>();
     private List<PhotoCompressionEngine.Source> currentFilter=Collections.emptyList();
     private AppPreferences prefs;private ActivityHistory history;private CleanupReceipt cleanupReceipt;
+    private int verifiedSessionCopies;
     private PhotoCompressionEngine.Preset preset=PhotoCompressionEngine.Preset.BALANCED;
     private PhotoCompressionEngine.Format format=PhotoCompressionEngine.Format.ORIGINAL;
     private SmartMediaScan scanner;private Future<?> task;
@@ -53,6 +54,8 @@ public final class PhotoCompressorActivity extends Activity {
     private final List<TextView> compactQuality=new ArrayList<>();
     @Override public void onCreate(Bundle state){
         super.onCreate(state);prefs=new AppPreferences(this);history=new ActivityHistory(this);
+        verifiedSessionCopies=state==null?0:AgentActionReceipt.validCount(state.getInt(AgentActionReceipt.SAVED_COPIES));
+        publishAgentReceipt();
         dark=UiKit.dark(this,prefs.appearance());
         UiPolish.Palette palette=UiPolish.palette(dark);bg=palette.background;card=palette.card;ink=palette.ink;gray=palette.muted;
         blue=palette.accent;pale=palette.tint;green=palette.success;red=palette.danger;
@@ -62,7 +65,11 @@ public final class PhotoCompressorActivity extends Activity {
         trashPending=state!=null&&state.getBoolean("trash_pending");cleanupReceipt=CleanupReceipt.restore(state==null?null:state.getBundle("cleanup_receipt"));
         if(trashPending){status("Waiting for Android approval");return;}loadGallery();if(state!=null&&state.getBoolean("unsaved_work"))toast("Unsaved compression session reset. Original photos and saved copies are safe.");
     }
-    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putBoolean("trash_pending",trashPending);b.putBoolean("unsaved_work",phase==ENCODING||phase==RESULT&&!unsaved().isEmpty());if(cleanupReceipt!=null)b.putBundle("cleanup_receipt",cleanupReceipt.save());}
+    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt(AgentActionReceipt.SAVED_COPIES,verifiedSessionCopies);b.putBoolean("trash_pending",trashPending);b.putBoolean("unsaved_work",phase==ENCODING||phase==RESULT&&!unsaved().isEmpty());if(cleanupReceipt!=null)b.putBundle("cleanup_receipt",cleanupReceipt.save());}
+    private void publishAgentReceipt(){
+        if(verifiedSessionCopies>0)setResult(RESULT_OK,new Intent().putExtra(AgentActionReceipt.SAVED_COPIES,verifiedSessionCopies));
+        else setResult(RESULT_CANCELED);
+    }
     private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private String tr(String s){return AppStrings.translate(prefs.language(),s);}
     private GradientDrawable shape(int color,int radius){return UiKit.shape(this,color,radius);}
@@ -235,7 +242,7 @@ public final class PhotoCompressorActivity extends Activity {
         if(busy)return;List<PhotoCompressionEngine.Output> batch=unsaved();if(batch.isEmpty())return;busy=true;fluidStatus("Saving and verifying "+batch.size()+" photos…");final int token=++epoch;
         task=io.submit(()->{int success=0,failed=0;long before=0,after=0;
             for(PhotoCompressionEngine.Output o:batch){if(Thread.currentThread().isInterrupted())break;try{Uri uri=PhotoCompressionEngine.save(this,o,tree);o.saved=uri;o.gallerySaved=tree==null;success++;before+=o.source.bytes;after+=o.bytes;}catch(Exception e){failed++;}}
-            boolean logged=success==0||history.add(null,"photo_compression","Photos compressed","Saved "+success+" copies · "+size(before)+" → "+size(after),0,success,false);final int ok=success,bad=failed;runOnUiThread(()->{if(destroyed||token!=epoch)return;busy=false;clearFluid();phase=RESULT;bindCompact(true);fluidNotice(ok+" saved"+(bad>0?" · "+bad+" not saved":"")+(!logged?" · History unavailable":""));});
+            boolean logged=success==0||history.add(null,"photo_compression","Photos compressed","Saved "+success+" copies · "+size(before)+" → "+size(after),0,success,false);final int ok=success,bad=failed;runOnUiThread(()->{if(destroyed||token!=epoch)return;verifiedSessionCopies=AgentActionReceipt.add(verifiedSessionCopies,ok);publishAgentReceipt();busy=false;clearFluid();phase=RESULT;bindCompact(true);fluidNotice(ok+" saved"+(bad>0?" · "+bad+" not saved":"")+(!logged?" · History unavailable":""));});
         });
     }
     private List<PhotoCompressionEngine.Output> eligibleOutputs(){List<PhotoCompressionEngine.Output> list=new ArrayList<>();if(Build.VERSION.SDK_INT<30)return list;for(PhotoCompressionEngine.Output o:outputs){SmartMediaScan.Item i=o.source.original;if(o.saved!=null&&o.gallerySaved&&!o.trashed&&o.bytes<o.source.bytes&&i!=null&&!i.protectedItem&&!o.source.version.isEmpty())list.add(o);}return list;}

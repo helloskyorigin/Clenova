@@ -68,6 +68,9 @@ jobs:
         run: |
           javac -d /tmp/clenova-tests app/src/main/java/com/clenova/app/AgentActions.java tests/AgentActionsTest.java
           java -cp /tmp/clenova-tests com.clenova.app.AgentActionsTest
+          javac -d /tmp/clenova-tests app/src/main/java/com/clenova/app/AgentActionReceipt.java tests/AgentActionReceiptTest.java
+          java -cp /tmp/clenova-tests com.clenova.app.AgentActionReceiptTest
+          python3 scripts/check-main-request-codes.py
       - name: Verify onboarding presentation policy
         run: |
           javac -d /tmp/clenova-tests app/src/main/java/com/clenova/app/OnboardingPolicy.java tests/OnboardingPolicyTest.java
