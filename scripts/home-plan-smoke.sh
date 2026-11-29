@@ -80,3 +80,78 @@ grep -F '1 selected' build/home-plan-evidence/cancelled.xml
 adb shell test -f "$fixture/clenova-qa-a.png"
 adb shell test -f "$fixture/clenova-qa-b.png"
 echo 'Real duplicate scan, selection, summary and cancellation passed'
+# Destructive verification is restricted to CI's emulator and the two disposable fixtures.
+# Never select all: select only the exact fixture identified as removable by the app.
+if [[ "${CI:-}" != true || "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" != 1 ]]; then
+  echo 'Skipping destructive fixture check outside CI emulator'
+  exit 0
+fi
+adb shell input keyevent 4
+wait_label home_after_cancel 'Review plan'
+tap home_after_cancel Tools
+wait_label tools 'Duplicates'
+tap tools 'Duplicates'
+wait_label manual_duplicates 'clenova-qa-b.png'
+# Read the exact locked and selectable fixture identities, regardless of MediaStore ordering.
+mapfile -t fixture_roles < <(python3 - build/home-plan-evidence/manual_duplicates.xml <<'PY'
+import sys, xml.etree.ElementTree as E
+nodes=list(E.parse(sys.argv[1]).iter('node'))
+roles={}
+for name in ('clenova-qa-a.png','clenova-qa-b.png'):
+    for n in nodes:
+        label=n.get('content-desc','')
+        if label==name+', Protected':
+            roles['keep']=name
+        elif label==name+', Not selected' and n.get('clickable')=='true':
+            roles['remove']=name
+assert len(roles)==2 and roles['keep']!=roles['remove'], 'Fixture retained-copy protection missing'
+print(roles['keep'])
+print(roles['remove'])
+PY
+)
+[[ "${#fixture_roles[@]}" -eq 2 ]]
+keep="${fixture_roles[0]}"
+remove="${fixture_roles[1]}"
+[[ "$keep" =~ ^clenova-qa-[ab]\.png$ && "$remove" =~ ^clenova-qa-[ab]\.png$ && "$keep" != "$remove" ]]
+adb shell test -f "$fixture/$keep"
+adb shell test -f "$fixture/$remove"
+tap manual_duplicates "$remove, Not selected"
+wait_label manual_selected '1 selected'
+tap manual_selected Delete
+# Confirm only an Android system MediaProvider consent button, never an in-app lookalike.
+consent=""
+for attempt in $(seq 1 25); do
+  dump manual_android_consent
+  consent=$(python3 - build/home-plan-evidence/manual_android_consent.xml <<'PY'
+import sys,re,xml.etree.ElementTree as E
+for n in E.parse(sys.argv[1]).iter('node'):
+    pkg=n.get('package','')
+    label=n.get('text','').strip().lower()
+    if not (pkg.startswith('com.android.providers.media') or pkg.startswith('com.google.android.providers.media')):
+        continue
+    if label not in ('move to trash','trash','move to bin','move') or n.get('clickable')!='true' or n.get('enabled')!='true':
+        continue
+    a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds')))
+    if c>a and d>b:
+        print((a+c)//2,(b+d)//2)
+        break
+PY
+)
+  [[ -n "$consent" ]] && break
+  sleep 1
+done
+[[ -n "$consent" ]] || { echo 'Native Trash consent button not found; no deletion authorized' >&2; exit 1; }
+adb shell input tap $consent
+# The retained fixture must remain present; the selected original must disappear
+# from its original location and be represented by a real Android Trash file.
+for attempt in $(seq 1 25); do
+  adb shell test -f "$fixture/$keep"
+  if ! adb shell test -f "$fixture/$remove"; then break; fi
+  sleep 1
+done
+adb shell test -f "$fixture/$keep"
+if adb shell test -f "$fixture/$remove"; then echo 'Selected fixture still present' >&2; exit 1; fi
+adb shell ls -a "$fixture" | grep -F ".trashed-" | grep -F "$remove"
+wait_label manual_after_trash 'No removable duplicates found'
+echo 'Manual duplicate native Trash and retained fixture verified'
+
