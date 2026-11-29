@@ -165,7 +165,14 @@ adb shell input keyevent 4
 sleep 1
 tools_dump tools_after_similar_cancel
 verify_nav build/home-evidence/tools_after_similar_cancel.xml Tools
-tools_tap build/home-evidence/tools_after_similar_cancel.xml 'Swipe photos'
+tools_tap build/home-evidence/tools_after_similar_cancel.xml 'Large videos'
+tools_dump manual_videos_permission
+grep -F 'Media access needed' build/home-evidence/manual_videos_permission.xml
+adb shell input keyevent 4
+sleep 1
+tools_dump tools_after_video_cancel
+verify_nav build/home-evidence/tools_after_video_cancel.xml Tools
+tools_tap build/home-evidence/tools_after_video_cancel.xml 'Swipe photos'
 tools_dump swipe_entry
 grep -F 'Swipe Photos' build/home-evidence/swipe_entry.xml
 adb shell input keyevent 4

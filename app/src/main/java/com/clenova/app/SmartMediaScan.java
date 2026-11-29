@@ -59,7 +59,7 @@ final class SmartMediaScan {
         return c.checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE)==android.content.pm.PackageManager.PERMISSION_GRANTED;
     }
     Result runVideos(Progress progress){
-        Result r=new Result();List<Item> all=new ArrayList<>();r.videosScanned=hasVideoAccess(context);r.limited=true;
+        Result r=new Result();List<Item> all=new ArrayList<>();r.videosScanned=hasVideoAccess(context);r.limited=!r.videosScanned||(Build.VERSION.SDK_INT>=33&&!granted(android.Manifest.permission.READ_MEDIA_VIDEO));
         progress.update(0,0,0);if(r.videosScanned)read(false,all,r);r.examined=all.size();int done=0;
         for(Item i:all){check();i.protectedItem=explicitlyProtected(i)||(favorite&&!Boolean.FALSE.equals(i.favorite))||(recent&&(i.modified<=0||i.modified>=now-ProtectionPolicy.RECENT_WINDOW_MS));
             if(i.protectedItem)r.protectedCount++;else if(i.bytes>=LARGE_VIDEO)r.groups.get(VIDEOS).add(i);

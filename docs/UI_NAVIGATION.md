@@ -72,3 +72,7 @@
 ## Manual Similar Photos (Tools)
 
 - Compact three-column equal-size thumbnails, white group cards, locked Best Shot, compare via existing preview, manual individual selection only, measured selected bytes, fixed Delete action. Uses existing similarity engine and fresh identity/protection/retained-best verification, Android Trash consent, verified receipt completion and return to Tools. No intermediate app approval. No automatic selection or permanent deletion. Refresh rescans and clears selections. Home plan and Agent review unaffected. Permission cancellation smoke added; full manual similarity fixture and Android Trash verification remain device QA tasks.
+
+## Manual Large Videos (Tools)
+
+- Two-column compact real-media thumbnail gallery, measured candidate bytes/count, real duration and MIME labels, accessible independent selection, Largest/Newest/Oldest sorting, video preview, refresh and fixed Delete action. Uses scoped video scan (100 MiB minimum), saved protection rules, fresh VideoApproval verification and Android Trash request; receipt-based completion reports videos and returns to Tools. No separate app approval page. No mock videos or permanent deletion. Cancellation retains selections in the current activity. Home Agent video selection screen remains unchanged. Android below 11 is read-only. Added permission-cancel smoke route; real-video playback/Trash device tests still pending.
