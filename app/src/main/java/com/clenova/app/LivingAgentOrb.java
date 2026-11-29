@@ -1,0 +1,99 @@
+package com.clenova.app;
+
+import android.animation.ValueAnimator;
+import android.app.ActivityManager;
+import android.content.Context;
+import android.graphics.*;
+import android.os.SystemClock;
+import android.view.View;
+import android.view.animation.LinearInterpolator;
+
+/** CLENOVA's living energy core. All work states are supplied by the real Agent.
+ * No background work, no simulated progress, and no per-frame object allocation. */
+final class LivingAgentOrb extends View {
+    private static final int N=6;
+    private static final int[][] PALETTE={
+        {0xffd9ffff,0xff35c9ff,0xff1767f6,0xff3830b8},
+        {0xffedddff,0xffaa85ff,0xff6d44e9,0xff4026a4},
+        {0xffd5ffff,0xff3de6f4,0xff138dbf,0xff1854bd},
+        {0xffd8faff,0xff6caaff,0xff4059ea,0xff35309d},
+        {0xffd9ffff,0xff57bbff,0xff2375e4,0xff3049a7},
+        {0xffd9fff2,0xff6cebb9,0xff1baa83,0xff18675e}
+    };
+    private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path clip=new Path(),orbit=new Path();
+    private final RectF oval=new RectF();
+    private final Shader[] cores=new Shader[N],halos=new Shader[N];
+    private final Shader scan=new LinearGradient(0,-10,0,10,new int[]{0x00bbffff,0x92bbffff,0x00bbffff},null,Shader.TileMode.CLAMP);
+    private final Matrix scanMatrix=new Matrix();
+    private final boolean animated,low;
+    private int state,previous;
+    private float blend=1,phase=0,speed;
+    private long last;
+    private ValueAnimator clock;
+    LivingAgentOrb(Context context,int initial,boolean animated){
+        super(context);this.animated=animated;state=previous=AgentOrbState.valid(initial)?initial:AgentOrbState.IDLE;speed=AgentOrbState.SPEED[state];
+        ActivityManager am=(ActivityManager)context.getSystemService(Context.ACTIVITY_SERVICE);
+        low=(am!=null&&am.isLowRamDevice())||Runtime.getRuntime().maxMemory()<=96L*1024*1024;
+        setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        for(int i=0;i<N;i++){
+            cores[i]=new RadialGradient(68,65,66,PALETTE[i],new float[]{0,.27f,.62f,1},Shader.TileMode.CLAMP);
+            int rgb=PALETTE[i][1]&0xffffff;
+            halos[i]=new RadialGradient(80,80,78,new int[]{0x55000000|rgb,0x22000000|rgb,rgb},new float[]{0,.64f,1},Shader.TileMode.CLAMP);
+        }
+    }
+    void setState(int next){
+        if(!AgentOrbState.valid(next)||next==state)return;
+        previous=state;state=next;blend=animated&&ValueAnimator.areAnimatorsEnabled()?0:1;
+        if(blend==1)speed=AgentOrbState.SPEED[state];invalidate();updateClock();
+    }
+    @Override protected void onAttachedToWindow(){super.onAttachedToWindow();updateClock();}
+    @Override protected void onDetachedFromWindow(){stopClock();super.onDetachedFromWindow();}
+    @Override protected void onWindowVisibilityChanged(int visibility){super.onWindowVisibilityChanged(visibility);updateClock();}
+    @Override protected void onVisibilityChanged(View changed,int visibility){super.onVisibilityChanged(changed,visibility);updateClock();}
+    private void updateClock(){
+        if(!animated||!isAttachedToWindow()||!isShown()||getWindowVisibility()!=VISIBLE||!ValueAnimator.areAnimatorsEnabled()){stopClock();blend=1;invalidate();return;}
+        if(clock!=null)return;last=SystemClock.uptimeMillis();
+        clock=ValueAnimator.ofFloat(0,1);clock.setDuration(4000);clock.setRepeatCount(ValueAnimator.INFINITE);clock.setInterpolator(new LinearInterpolator());
+        clock.addUpdateListener(a->{long now=SystemClock.uptimeMillis();float dt=Math.min(.05f,Math.max(0,(now-last)/1000f));if(low&&now-last<30)return;last=now;speed+=(AgentOrbState.SPEED[state]-speed)*Math.min(1,dt*4);phase=(phase+dt*speed)%628.3185f;blend=Math.min(1,blend+dt*2.2f);invalidate();});clock.start();
+    }
+    private void stopClock(){if(clock!=null){clock.removeAllUpdateListeners();clock.cancel();clock=null;}}
+    private static int mix(int a,int b,float t){
+        return Color.rgb(Math.round(Color.red(a)+(Color.red(b)-Color.red(a))*t),Math.round(Color.green(a)+(Color.green(b)-Color.green(a))*t),Math.round(Color.blue(a)+(Color.blue(b)-Color.blue(a))*t));
+    }
+    private void shaderCircle(Canvas c,Shader shader,float r,int alpha){paint.setStyle(Paint.Style.FILL);paint.setShader(shader);paint.setAlpha(alpha);c.drawCircle(80,80,r,paint);paint.setShader(null);paint.setAlpha(255);}
+    @Override protected void onDraw(Canvas c){
+        super.onDraw(c);if(getWidth()==0||getHeight()==0)return;
+        float scale=Math.min(getWidth(),getHeight())/160f;
+        c.save();c.translate((getWidth()-160*scale)/2,(getHeight()-160*scale)/2);c.scale(scale,scale);
+        boolean motion=animated&&ValueAnimator.areAnimatorsEnabled();
+        float p=motion?phase:0,r=51+(motion?1.5f*(float)Math.sin(p*2):0);
+        float t=motion?blend:1;
+        shaderCircle(c,halos[previous],78,255);if(previous!=state)shaderCircle(c,halos[state],78,Math.round(t*255));
+        clip.reset();clip.addCircle(80,80,r,Path.Direction.CW);c.save();c.clipPath(clip);
+        shaderCircle(c,cores[previous],r,255);if(previous!=state)shaderCircle(c,cores[state],r,Math.round(t*255));
+        int light=mix(PALETTE[previous][0],PALETTE[state][0],t);
+        paint.setStyle(Paint.Style.STROKE);paint.setStrokeCap(Paint.Cap.ROUND);paint.setColor(light);
+        int rings=animated?(low?5:8):4;
+        for(int j=0;j<rings;j++){
+            float angle=j*180f/rings+p*13f;
+            float ry=r*(.36f+.10f*(float)Math.sin(p+j));
+            oval.set(80-r*.98f,80-ry,80+r*.98f,80+ry);
+            c.save();c.rotate(angle,80,80);paint.setStrokeWidth(1.8f);paint.setAlpha(32);if(!low&&animated)c.drawOval(oval,paint);paint.setStrokeWidth(.9f);paint.setAlpha((int)(85+80*Math.pow(Math.sin(p+j),2)));c.drawOval(oval,paint);c.restore();
+        }
+        if(state==AgentOrbState.SCANNING){
+            float y=80+(float)Math.sin(p*2)*r;scanMatrix.setTranslate(0,y);scan.setLocalMatrix(scanMatrix);paint.setStyle(Paint.Style.FILL);paint.setShader(scan);paint.setAlpha(Math.round(255*t));c.drawRect(80-r,y-10,80+r,y+10,paint);paint.setShader(null);
+        }
+        c.restore();
+        paint.setStyle(Paint.Style.FILL);paint.setColor(mix(PALETTE[previous][1],PALETTE[state][1],t));
+        int count=animated?(low?18:40):4;
+        for(int i=0;i<count;i++){
+            float angle=i*2.39996f+p*.65f,rad=r+5+(i%7)*2.5f;
+            if(state==AgentOrbState.PLANNING)rad=r+5+(i%7)*2.5f*(1-.65f*(float)Math.pow(Math.sin(p),2));
+            float x=80+(float)Math.cos(angle)*rad,y=80+(float)Math.sin(angle)*rad*.94f;
+            paint.setAlpha((int)(42+130*Math.pow(Math.sin(p+i),2)));c.drawCircle(x,y,.65f+(i%4)*.3f,paint);
+        }
+        if(state==AgentOrbState.COMPLETE){float ripple=motion?(p%1.5f)/1.5f:0;paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.4f);paint.setAlpha((int)(t*145*(1-ripple)));c.drawCircle(80,80,r+5+ripple*15,paint);}
+        paint.setAlpha(255);paint.setShader(null);c.restore();
+    }
+}

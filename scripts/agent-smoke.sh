@@ -26,10 +26,13 @@ dump home
 tap build/agent-evidence/home.xml Agent
 dump welcome
 grep -F 'How can I help?' build/agent-evidence/welcome.xml
-tap build/agent-evidence/welcome.xml 'Review my duplicate photos'
+for label in 'Your personal phone agent.' 'Clean my phone' 'Free up storage' 'Organize my photos' 'Find unused apps' 'Ask your Agent anything...'; do
+  grep -F "$label" build/agent-evidence/welcome.xml >/dev/null
+done
+tap build/agent-evidence/welcome.xml 'Organize my photos'
 dump chat
-grep -F 'Review duplicates' build/agent-evidence/chat.xml
-grep -F 'Ask Agent...' build/agent-evidence/chat.xml
+grep -F 'Review similar photos' build/agent-evidence/chat.xml
+grep -F 'Ask your Agent anything...' build/agent-evidence/chat.xml
 if grep -F 'content-desc="Tools"' build/agent-evidence/chat.xml; then exit 1; fi
 tap build/agent-evidence/chat.xml 'Agent menu'
 dump drawer
@@ -43,7 +46,7 @@ onboarding_start agent-2
 dump relaunched
 tap build/agent-evidence/relaunched.xml Agent
 dump resumed
-grep -F 'Review duplicates' build/agent-evidence/resumed.xml
+grep -F 'Review similar photos' build/agent-evidence/resumed.xml
 tap build/agent-evidence/resumed.xml 'New conversation'
 dump new
 grep -F 'How can I help?' build/agent-evidence/new.xml
@@ -53,6 +56,6 @@ dump cleared_home
 tap build/agent-evidence/cleared_home.xml Agent
 dump cleared
 grep -F 'How can I help?' build/agent-evidence/cleared.xml
-if grep -F 'Review duplicates' build/agent-evidence/cleared.xml; then exit 1; fi
+if grep -F 'Review similar photos' build/agent-evidence/cleared.xml; then exit 1; fi
 adb logcat -d -s AndroidRuntime:E > build/agent-evidence/runtime.log
 if grep -F 'FATAL EXCEPTION' build/agent-evidence/runtime.log; then exit 1; fi

@@ -17,7 +17,7 @@ final class AgentActions {
         if(q.matches("(review|show|organize)( my)? downloads"))return 4;
         if(q.matches("(review|find|show)( my)? large videos"))return 5;
         if(q.matches("(review|find|show)( my)? screenshots"))return 6;
-        if(q.matches("(review|find|show)( my)? similar photos"))return 7;
+        if(q.matches("(review|find|show)( my)? similar photos")||q.matches("organize( my)? photos"))return 7;
         if(q.matches("(review|find|show)( my)? large files"))return 8;
         if(q.matches("(review|find|show)( my)? (unnecessary files|temporary files|junk files)"))return 9;
         if(q.matches("(help me )?(free up( [0-9]+(\\.[0-9]+)? (gb|mb))?( space| storage)?|find space to recover|scan( my)? (phone|storage)|clean( my)? phone)"))return 0;
