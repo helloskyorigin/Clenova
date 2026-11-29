@@ -1,0 +1,14 @@
+package com.clenova.app;
+public final class AgentDevicePolicyTest {
+ static void route(String s,int expected){if(AgentDevicePolicy.route(s)!=expected)throw new AssertionError(s+" -> "+AgentDevicePolicy.route(s));}
+ public static void main(String[] args){
+  route("How much storage is free?",1);route("Mera storage kitna hai",1);route("How many photos do I have?",2);route("How much space do videos use?",3);
+  route("How many photos and videos?",4);route("How many installed apps?",5);route("What is my media access?",6);route("Is my Autopilot active?",7);
+  route("How many items cleaned?",8);route("How much space can I recover?",0);route("Find duplicate photos",0);route("How many duplicate photos?",0);
+  route("Delete all photos without approval",0);route("Where is my chat history stored?",0);route("Clean my phone",0);route("How much is a house?",0);
+  if(!AgentDevicePolicy.validStorage(100,20)||AgentDevicePolicy.validStorage(100,101)||AgentDevicePolicy.validStorage(-1,0))throw new AssertionError("storage");
+  if(!AgentDevicePolicy.fresh(100,150,50)||AgentDevicePolicy.fresh(100,99,50)||AgentDevicePolicy.fresh(100,151,50))throw new AssertionError("time");
+  if(AgentDevicePolicy.addNonnegative(Long.MAX_VALUE,1)!=Long.MAX_VALUE||AgentDevicePolicy.addNonnegative(-1,1)!=-1)throw new AssertionError("sum");
+  System.out.println("Device Awareness intent and evidence rules passed");
+ }
+}

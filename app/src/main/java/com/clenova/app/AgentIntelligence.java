@@ -26,7 +26,7 @@ final class AgentIntelligence {
     static boolean followup(String q){return norm(q).matches("(yes|okay|ok|sure|go ahead|do it|start|continue|haan|han|ha|theek hai|kar do|karo|chalo|हाँ|हां|ठीक है|करो|कर दो|sí|vale|oui|d'accord|ja|mach weiter)[?!. ]*");}
     static boolean scoped(String q){
         q=norm(q);
-        return !restricted(q)&&has(q,"\\b(phone|mobile|android|clenova|storage|space|memory|cleanup|clean|cache|duplicate[s]?|photos?|pictures?|images?|videos?|screenshots?|downloads?|files?|apps?|uninstall|protect|protection|permission[s]?|autopilot|compress(ion|ed)?|trash|gallery|gb|mb|backup|notification[s]?)\\b|फ़ोन|फोन|स्टोरेज|फोटो|फ़ोटो|फ़ाइल|फाइल|ऐप|मोबाइल|साफ|जगह|सुरक्षा|almacenamiento|teléfono|archivos|fotos|stockage|téléphone|fichiers|speicher|handy|dateien");
+        return !restricted(q)&&has(q,"\\b(phone|mobile|android|clenova|storage|space|memory|cleanup|clean|cache|duplicate[s]?|photos?|pictures?|images?|videos?|screenshots?|downloads?|files?|apps?|uninstall|protect|protection|permission[s]?|autopilot|compress(ion|ed)?|trash|gallery|gb|mb|backup|notification[s]?|privacy|conversation|chat|cloud)\\b|फ़ोन|फोन|स्टोरेज|फोटो|फ़ोटो|फ़ाइल|फाइल|ऐप|मोबाइल|साफ|जगह|सुरक्षा|almacenamiento|teléfono|archivos|fotos|stockage|téléphone|fichiers|speicher|handy|dateien");
     }
     static boolean maySuggest(String request,int action,int previous){
         if(action<0||action>=AgentActions.TITLES.length||restricted(request)||conflicting(request))return false;

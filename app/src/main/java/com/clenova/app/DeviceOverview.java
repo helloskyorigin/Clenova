@@ -70,6 +70,15 @@ final class DeviceOverview {
         result.mediaAccess=access();result.limited=!"Allowed".equals(result.mediaAccess);
         readStorage(result);result.checked=System.currentTimeMillis();result.finished=true;publish(progress,5,result);return new Snapshot(result);
     }
+    /** On-demand Agent query: read only the requested inventory, not the Home dashboard. */
+    Snapshot runForAgent(boolean photos,boolean videos,boolean apps){
+        check();Snapshot result=new Snapshot();int mask=accessMask();String before=access();
+        if(photos)result.photos=readMedia(true);
+        if(videos)result.videos=readMedia(false);
+        if(apps)result.apps=launcherCount();
+        check();if(mask!=accessMask()||!before.equals(access())){result.photos=Media.unavailable();result.videos=Media.unavailable();}
+        result.checked=System.currentTimeMillis();result.finished=true;return result;
+    }
     private void publish(Progress callback,int stage,Snapshot snapshot){check();callback.update(stage,new Snapshot(snapshot));}
     private void readStorage(Snapshot s){
         try{StatFs stat=new StatFs(Environment.getDataDirectory().getAbsolutePath());long total=stat.getTotalBytes(),free=stat.getAvailableBytes();if(total>0&&free>=0&&free<=total){s.total=total;s.free=free;return;}}catch(RuntimeException ignored){}
