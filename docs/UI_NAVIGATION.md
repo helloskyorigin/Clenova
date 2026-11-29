@@ -12,3 +12,5 @@
 
 - Native Home header, compact Autopilot status, one prominent recommendation card, compact device storage and the existing 2+1 navigation.
 - Debuggable builds show the approved sample figures for visual review; no development label is shown in the app. Release builds show actual storage and fresh background candidate counts only, never the sample figures. Review opens a fresh real scan and retains existing consent flows. Full agent plan generation is not implemented in this UI sprint.
+
+- Home QA follow-up: compact vertical rhythm, wrapping approval disclosure, and origin-aware review cancellation/permission denial/error/cleanup return. Review-origin state survives Android recreation during permission handling. Smoke test exercises permission cancellation back to Home.

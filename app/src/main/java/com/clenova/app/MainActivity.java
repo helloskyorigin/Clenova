@@ -39,7 +39,7 @@ public final class MainActivity extends Activity {
     private int toolsScrollY;
     private int homeScrollY;
     private boolean restoreHomeScroll;
-    private boolean cleanVisible,agentVisible,agentTaskVisible,agentTaskOrigin,agentShortcut;
+    private boolean cleanVisible,agentVisible,agentTaskVisible,agentTaskOrigin,agentShortcut,homeReviewOrigin;
     private String agentCommand="";
     private int agentTask=-1;
     private android.widget.EditText agentInput;
@@ -300,7 +300,7 @@ public final class MainActivity extends Activity {
         protectedFiles=new ProtectedFiles(this);
         history=new ActivityHistory(this);
         devicePermissions=new DevicePermissions(this);
-        if(state!=null){toolsVisible=state.getBoolean("tools_visible");toolsScrollY=state.getInt("tools_scroll_y");homeScrollY=NavigationPresentation.scroll(state.getInt("home_scroll_y"));restoreHomeScroll=!state.getBoolean("tools_visible")&&!state.getBoolean("agent_visible")&&!state.getBoolean("clean_visible");agentVisible=state.getBoolean("agent_visible");agentShortcut=state.getBoolean("agent_shortcut");largeFilesMode=state.getBoolean("large_files_mode");clutterMode=state.getBoolean("clutter_mode");dupTrashPending=state.getBoolean("dup_trash_pending");cleanVisible=state.getBoolean("clean_visible");cleanScrollY=state.getInt("clean_scroll_y");historyFilter=state.getInt("history_filter");historyDetailId=state.getString("history_detail_id");historyScrollY=state.getInt("history_scroll_y");}
+        if(state!=null){homeReviewOrigin=state.getBoolean("home_review_origin");toolsVisible=state.getBoolean("tools_visible");toolsScrollY=state.getInt("tools_scroll_y");homeScrollY=NavigationPresentation.scroll(state.getInt("home_scroll_y"));restoreHomeScroll=!state.getBoolean("tools_visible")&&!state.getBoolean("agent_visible")&&!state.getBoolean("clean_visible");agentVisible=state.getBoolean("agent_visible");agentShortcut=state.getBoolean("agent_shortcut");largeFilesMode=state.getBoolean("large_files_mode");clutterMode=state.getBoolean("clutter_mode");dupTrashPending=state.getBoolean("dup_trash_pending");cleanVisible=state.getBoolean("clean_visible");cleanScrollY=state.getInt("clean_scroll_y");historyFilter=state.getInt("history_filter");historyDetailId=state.getString("history_detail_id");historyScrollY=state.getInt("history_scroll_y");}
         applyPalette();
         density = getResources().getDisplayMetrics().density;
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,
@@ -372,7 +372,7 @@ public final class MainActivity extends Activity {
         state.putBoolean("media_verification_pending",mediaVerificationPending);state.putBoolean("media_verification_approved",mediaVerificationApproved);
         state.putBoolean("unused_uninstall_pending",unusedUninstallPending);
         state.putString("uninstall_pkg",pendingUninstallPackage);state.putString("uninstall_name",pendingUninstallName);state.putString("uninstall_id",pendingUninstallId);state.putBoolean("cleanup_agent_origin",agentTaskOrigin);
-        state.putBoolean("tool_scan_pending",requestingScan);state.putBoolean("tool_agent_pending",agentPermissionPending);
+        state.putBoolean("home_review_origin",homeReviewOrigin);state.putBoolean("tool_scan_pending",requestingScan);state.putBoolean("tool_agent_pending",agentPermissionPending);
         state.putInt("tool_scan_route",videoAfterScan?2:dupAfterScan?1:similarAfterScan?3:shotAfterScan?4:0);
         state.putInt("tool_agent_task",agentScanTask);state.putBoolean("tool_agent_origin",agentTaskOrigin);
         state.putInt("clean_scroll_y",cleanScroll==null?cleanScrollY:cleanScroll.getScrollY());
@@ -506,9 +506,9 @@ public final class MainActivity extends Activity {
         HomeDashboard(){
             super(MainActivity.this);setOrientation(VERTICAL);setBackgroundColor(BG);
             int gutter=dp(UiKit.gutter(MainActivity.this));
-            setPadding(gutter,v(10),gutter,v(8));
+            setPadding(gutter,v(8),gutter,v(8));
             LinearLayout top=row();top.setMinimumHeight(dp(48));weight(top,txt("Home",30,INK,700));
-            add(top,headerControl("settings",tr("Settings"),INK,MainActivity.this::openSettings),dp(48),dp(48));add(this,top,-1,-2);space(this,10);
+            add(top,headerControl("settings",tr("Settings"),INK,MainActivity.this::openSettings),dp(48),dp(48));add(this,top,-1,-2);space(this,6);
             ScrollView scroll=new ScrollView(MainActivity.this);scroll.setFillViewport(false);scroll.setVerticalScrollBarEnabled(false);scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
             LinearLayout body=column();body.setPadding(0,v(2),0,v(8));scroll.addView(body,new ScrollView.LayoutParams(-1,-2));
             addView(scroll,new LinearLayout.LayoutParams(-1,0,1f));
@@ -520,23 +520,23 @@ public final class MainActivity extends Activity {
             mode=centered("",12,GREEN,600);mode.setPadding(dp(10),dp(5),dp(10),dp(5));add(autopilot,mode,-2,-2);gap(autopilot,7);
             add(autopilot,new Glyph(MainActivity.this,"chevron",GRAY),dp(14),dp(14));
             tap(autopilot,BG,14,()->{rememberHomeScroll();openAgentPreferences();});autopilot.setContentDescription(tr("Autopilot settings"));
-            add(body,autopilot,-1,-2);space(body,14);
+            add(body,autopilot,-1,-2);space(body,10);
 
-            LinearLayout plan=card();pad(plan,16,16);
+            LinearLayout plan=card();pad(plan,16,12);
             LinearLayout planTop=row();planState=txt("",13,GRAY,500);weight(planTop,planState);
-            add(planTop,new Glyph(MainActivity.this,"sparkles",BLUE),dp(22),dp(22));add(plan,planTop,-1,-2);space(plan,12);
+            add(planTop,new Glyph(MainActivity.this,"sparkles",BLUE),dp(22),dp(22));add(plan,planTop,-1,-2);space(plan,8);
             amountRow=row();amountRow.setGravity(Gravity.BOTTOM);amount=txt("",46,INK,700);unit=txt("GB",22,GRAY,500);
             add(amountRow,amount,-2,-2);gap(amountRow,6);unit.setPadding(0,0,0,dp(5));add(amountRow,unit,-2,-2);add(plan,amountRow,-1,-2);
             headline=txt("Reclaim your space.",20,INK,700);add(plan,headline,-1,-2);space(plan,5);
-            detail=txt("",13,GRAY,400);add(plan,detail,-1,-2);space(plan,12);
-            categories=column();categories.setBackground(round(BG,14));pad(categories,12,8);
+            detail=txt("",13,GRAY,400);add(plan,detail,-1,-2);space(plan,8);
+            categories=column();categories.setBackground(round(BG,14));pad(categories,12,4);
             photos=category(categories,"images","Photos");thinRule(categories);videos=category(categories,"video","Videos");
-            add(plan,categories,-1,-2);space(plan,12);
-            action=homeAction(plan,"Review plan",true,()->{showClean();requestSmartScan();});
+            add(plan,categories,-1,-2);space(plan,8);
+            action=homeAction(plan,"Review plan",true,MainActivity.this::openReview);
             space(plan,9);LinearLayout privacy=row();privacy.setGravity(Gravity.CENTER);
             add(privacy,new Glyph(MainActivity.this,"lock",GRAY),dp(13),dp(13));gap(privacy,5);
-            add(privacy,txt("Nothing removed without your approval.",11,GRAY,400),-2,-2);add(plan,privacy,-1,-2);
-            add(body,plan,-1,-2);space(body,16);
+            TextView assurance=txt("Nothing removed without your approval.",11,GRAY,400);assurance.setGravity(Gravity.CENTER);weight(privacy,assurance);add(plan,privacy,-1,-2);
+            add(body,plan,-1,-2);space(body,10);
 
             LinearLayout storage=column();pad(storage,2,4);LinearLayout storageHeader=row();
             weight(storageHeader,txt("Device storage",15,INK,600));add(storageHeader,new Glyph(MainActivity.this,"chevron",GRAY),dp(14),dp(14));
@@ -642,6 +642,7 @@ public final class MainActivity extends Activity {
         scheduleAgentExpiry();
     }
     private void showAgent(){
+        homeReviewOrigin=false;
         toolsVisible=false;toolsScroll=null;toolsScrollY=0;
         expireAgentSession();scheduleAgentExpiry();
         if(runningScan!=null){runningScan.cancel();runningScan=null;}
@@ -808,6 +809,7 @@ public final class MainActivity extends Activity {
     // Phase 38: landing interface only. No utility actions or permissions are requested.
     private void showTools(){
         if(agentBusy())return;
+        homeReviewOrigin=false;
         restoreAgentWindow();
         agentVisible=false;agentTaskVisible=false;agentTaskOrigin=false;agentShortcut=false;
         cleanVisible=false;cleanScroll=null;cleanScrollY=0;
@@ -953,9 +955,9 @@ public final class MainActivity extends Activity {
         if(ToolAccess.has(this,scope)){startSmartScan();return;}
         privacyDialog().setTitle(tr("Media access needed"))
             .setMessage(tr(scope==ToolAccess.PHOTOS?"Allow access to photos to use this tool.":scope==ToolAccess.VIDEOS?"Allow access to videos to use this tool.":"Smart Scan reads only the photos and videos you allow. Nothing is deleted."))
-            .setNegativeButton(tr("Cancel"),(d,w)->{clearScanRequest();if(agentTaskOrigin)showAgent();}).setOnCancelListener(d->clearScanRequest())
+            .setNegativeButton(tr("Cancel"),(d,w)->{clearScanRequest();if(agentTaskOrigin||homeReviewOrigin)returnFromScan();}).setOnCancelListener(d->{clearScanRequest();if(homeReviewOrigin)returnFromHomeReview();})
             .setPositiveButton(tr(ToolAccess.action(this,scope)),(d,w)->{if(requestingScan||runningScan!=null)return;requestingScan=true;
-                if(!ToolAccess.launch(this,scope,REQUEST_SCAN_MEDIA)){clearScanRequest();folderToast("Could not open access settings");}}).show();
+                if(!ToolAccess.launch(this,scope,REQUEST_SCAN_MEDIA)){clearScanRequest();folderToast("Could not open access settings");if(homeReviewOrigin)returnFromHomeReview();}}).show();
     }
     private boolean handleToolPermission(int code){
         if(code==REQUEST_AGENT_MEDIA){
@@ -965,7 +967,7 @@ public final class MainActivity extends Activity {
         if(code==REQUEST_SCAN_MEDIA){
             if(!requestingScan)return true;requestingScan=false;
             if(ToolAccess.has(this,scanScope()))startSmartScan();
-            else{clearScanRequest();folderToast("Media access not granted. You can try again anytime.");if(agentTaskOrigin)showAgent();}
+            else{clearScanRequest();folderToast("Media access not granted. You can try again anytime.");if(agentTaskOrigin||homeReviewOrigin)returnFromScan();}
             return true;
         }return false;
     }
@@ -1014,12 +1016,12 @@ public final class MainActivity extends Activity {
                     scanResult=result;
                     if(result.examined>0||result.imagesScanned||result.videosScanned)recordHistory(null,"scan","Media scan finished",(result.limited||result.partial?"Partial coverage · ":"")+"Accessible media checked. No files removed.",0,result.examined,false);
                     java.util.Arrays.fill(scanSelected,false);if(dupAfterScan){dupAfterScan=false;showRealDuplicates();}else if(similarAfterScan){similarAfterScan=false;showRealSimilar();}else if(videoAfterScan){videoAfterScan=false;showRealVideos();}else if(shotAfterScan){shotAfterScan=false;showRealScreenshots();}else showScanResults();});
-            }catch(Exception e){runOnUiThread(()->{if(runningScan!=job||isFinishing()||isDestroyed())return;runningScan=null;showClean();folderToast("Scan could not finish");});}
+            }catch(Exception e){runOnUiThread(()->{if(runningScan!=job||isFinishing()||isDestroyed())return;runningScan=null;returnFromScan();folderToast("Scan could not finish");});}
         },"Clenova-media-scan").start();
     }
     private void cancelSmartScan(){
         if(runningScan!=null){runningScan.cancel();runningScan=null;}
-        scanVisible=false;scanReviewVisible=false;if(agentTaskOrigin)showAgent();else showClean();
+        scanVisible=false;scanReviewVisible=false;returnFromScan();
     }
     private void showScanResults(){
         if(scanResult==null){showClean();return;}
@@ -3295,10 +3297,11 @@ public final class MainActivity extends Activity {
         if(bytes>0){space(result,10);add(result,txt("Original file size · "+scanBytes(bytes),14,INK,500),-1,-2);}
         space(result,8);add(result,txt("Actual available storage is refreshed on Home. No recovery amount is assumed.",12,GRAY,400),-1,-2);add(body,result,-1,-2);
         if(!logged){space(body,12);add(body,txt("Activity could not be saved.",12,GRAY,400),-1,-2);}
-        scanButton(root,"Back to Home",true,this::showHome);space(root,8);scanButton(root,agentTaskOrigin?"Back to Agent":"Continue cleaning",false,this::leaveCleanupOutcome);setContentView(root);
+        scanButton(root,"Back to Home",true,this::showHome);space(root,8);scanButton(root,agentTaskOrigin?"Back to Agent":homeReviewOrigin?"Back to recommendation":"Continue cleaning",false,this::leaveCleanupOutcome);setContentView(root);
     }
-    private void leaveCleanupOutcome(){completionVisible=false;if(agentTaskOrigin)showAgent();else showClean();}
+    private void leaveCleanupOutcome(){completionVisible=false;returnFromScan();}
     private void showHome() {
+        homeReviewOrigin=false;
         if(!restoreHomeScroll)homeScrollY=0;
         toolsVisible=false;toolsScroll=null;toolsScrollY=0;
         if(agentBusy())cancelAgentWork();agentVisible=false;agentTaskVisible=false;agentTaskOrigin=false;agentShortcut=false;restoreAgentWindow();
@@ -3311,8 +3314,12 @@ public final class MainActivity extends Activity {
         setContentView(home());
     }
     private void openReview() {
+        if(requestingScan||runningScan!=null||agentBusy()||downloadsBusy||unusedUninstallPending||dupTrashPending||verifyingCleanup)return;
+        rememberHomeScroll();homeReviewOrigin=true;agentTaskOrigin=false;
         showClean();requestSmartScan();
     }
+    private void returnFromHomeReview(){restoreHomeScroll=true;showHome();}
+    private void returnFromScan(){if(agentTaskOrigin)showAgent();else if(homeReviewOrigin)returnFromHomeReview();else showClean();}
     @Override public void onBackPressed() {
         if(launchSplash!=null){splashHandler.removeCallbacks(finishSplash);launchSplash=null;finish();return;}
         if(preparingPhone!=null){overviewHandler.removeCallbacks(finishPreparation);cancelOverview();preparingPhone=null;preparationReady=false;deviceOverview=null;showAgentSetup(false,prefs.autopilot());return;}
@@ -3353,7 +3360,7 @@ public final class MainActivity extends Activity {
         if(agentVisible&&agentBusy()){cancelAgentWork();return;}
         if(agentTaskVisible||agentVisible&&activeChat!=null){showHome();return;}
         if(agentVisible){showHome();return;}
-        if(cleanVisible){if(agentTaskOrigin)showAgent();else showTools();return;}
+        if(cleanVisible){if(agentTaskOrigin)showAgent();else if(homeReviewOrigin)returnFromHomeReview();else showTools();return;}
         super.onBackPressed();
     }
     private void thinRule(LinearLayout parent) {

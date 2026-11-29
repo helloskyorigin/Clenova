@@ -54,6 +54,14 @@ adb shell input keyevent 4
 sleep 1
 tools_dump home_after_storage
 verify_home_primary build/home-evidence/home_after_storage.xml
+# Denied media access must return to the Home that initiated review.
+tools_tap build/home-evidence/home_after_storage.xml "Review plan"
+tools_dump home_review_permission
+grep -F "Media access needed" build/home-evidence/home_review_permission.xml
+adb shell input keyevent 4
+sleep 1
+tools_dump home_after_storage
+verify_home_primary build/home-evidence/home_after_storage.xml
 # Exercise the agent-first 2+1 navigation without invoking scans or deletion.
 verify_nav() {
   python3 - "$1" "$2" <<'PY'
