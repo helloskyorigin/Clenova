@@ -39,7 +39,7 @@ public final class MainActivity extends Activity {
     private int toolsScrollY;
     private int homeScrollY;
     private boolean restoreHomeScroll;
-    private boolean cleanVisible,agentVisible,agentTaskVisible,agentTaskOrigin,agentShortcut,homeReviewOrigin;
+    private boolean cleanVisible,agentVisible,agentTaskVisible,agentTaskOrigin,agentShortcut,homeReviewOrigin,agentPreferencesFromHome;
     private String agentCommand="";
     private int agentTask=-1;
     private android.widget.EditText agentInput;
@@ -300,7 +300,7 @@ public final class MainActivity extends Activity {
         protectedFiles=new ProtectedFiles(this);
         history=new ActivityHistory(this);
         devicePermissions=new DevicePermissions(this);
-        if(state!=null){homeReviewOrigin=state.getBoolean("home_review_origin");toolsVisible=state.getBoolean("tools_visible");toolsScrollY=state.getInt("tools_scroll_y");homeScrollY=NavigationPresentation.scroll(state.getInt("home_scroll_y"));restoreHomeScroll=!state.getBoolean("tools_visible")&&!state.getBoolean("agent_visible")&&!state.getBoolean("clean_visible");agentVisible=state.getBoolean("agent_visible");agentShortcut=state.getBoolean("agent_shortcut");largeFilesMode=state.getBoolean("large_files_mode");clutterMode=state.getBoolean("clutter_mode");dupTrashPending=state.getBoolean("dup_trash_pending");cleanVisible=state.getBoolean("clean_visible");cleanScrollY=state.getInt("clean_scroll_y");historyFilter=state.getInt("history_filter");historyDetailId=state.getString("history_detail_id");historyScrollY=state.getInt("history_scroll_y");}
+        if(state!=null){homeReviewOrigin=state.getBoolean("home_review_origin");agentPreferencesFromHome=state.getBoolean("agent_prefs_from_home");toolsVisible=state.getBoolean("tools_visible");toolsScrollY=state.getInt("tools_scroll_y");homeScrollY=NavigationPresentation.scroll(state.getInt("home_scroll_y"));restoreHomeScroll=!state.getBoolean("tools_visible")&&!state.getBoolean("agent_visible")&&!state.getBoolean("clean_visible");agentVisible=state.getBoolean("agent_visible");agentShortcut=state.getBoolean("agent_shortcut");largeFilesMode=state.getBoolean("large_files_mode");clutterMode=state.getBoolean("clutter_mode");dupTrashPending=state.getBoolean("dup_trash_pending");cleanVisible=state.getBoolean("clean_visible");cleanScrollY=state.getInt("clean_scroll_y");historyFilter=state.getInt("history_filter");historyDetailId=state.getString("history_detail_id");historyScrollY=state.getInt("history_scroll_y");}
         applyPalette();
         density = getResources().getDisplayMetrics().density;
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,
@@ -379,7 +379,7 @@ public final class MainActivity extends Activity {
         state.putBoolean("settings_visible",settingsVisible);
         state.putBoolean("rating_open",ratingDialog!=null&&ratingDialog.isShowing());
         state.putInt("rating_stars",ratingStars);
-        state.putBoolean("agent_prefs_visible",agentPrefsVisible);
+        state.putBoolean("agent_prefs_visible",agentPrefsVisible);state.putBoolean("agent_prefs_from_home",agentPreferencesFromHome);
         state.putBoolean("protection_visible",protectionVisible);
         state.putBoolean("folders_visible",foldersVisible);
         state.putBoolean("files_visible",filesVisible);
@@ -519,7 +519,7 @@ public final class MainActivity extends Activity {
             status=txt("",12,GRAY,400);add(autoCopy,status,-1,-2);weight(autopilot,autoCopy);gap(autopilot,8);
             mode=centered("",12,GREEN,600);mode.setPadding(dp(10),dp(5),dp(10),dp(5));add(autopilot,mode,-2,-2);gap(autopilot,7);
             add(autopilot,new Glyph(MainActivity.this,"chevron",GRAY),dp(14),dp(14));
-            tap(autopilot,BG,14,()->{rememberHomeScroll();openAgentPreferences();});autopilot.setContentDescription(tr("Autopilot settings"));
+            tap(autopilot,BG,14,()->{rememberHomeScroll();agentPreferencesFromHome=true;openAgentPreferences();});autopilot.setContentDescription(tr("Autopilot settings"));
             add(body,autopilot,-1,-2);space(body,10);
 
             LinearLayout plan=card();pad(plan,16,12);
@@ -1896,6 +1896,7 @@ public final class MainActivity extends Activity {
         add(l,headerControl("settings",tr("Settings"),INK,this::openSettings),dp(48),dp(48));return l;
     }
     private void openSettings(){
+        agentPreferencesFromHome=false;
         rememberHomeScroll();restoreAgentWindow();
         if(agentVisible&&agentShortcut){agentShortcut=false;scanResult=null;agentLiveResult=null;agentResultChat="";showAgent();return;}
         scanResult=null; // protection rules may change in settings; re-scan before recommending again.
@@ -2011,7 +2012,7 @@ public final class MainActivity extends Activity {
                     prefs.setNotification(index,checked);
                     if(checked && android.os.Build.VERSION.SDK_INT>=33 &&
                         checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
-                        popup.dismiss();requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},91);
+                        popup.dismiss();manageNotificationAccess();
                     }
                 });
                 add(option,toggle,-2,dp(44));add(menu,option,-1,dp(48));
@@ -2019,8 +2020,7 @@ public final class MainActivity extends Activity {
             add(menu,txt("Agent updates notify you about scheduled media review candidates.",12,GRAY,400),-1,-2);
             if(!prefs.systemNotificationsAllowed()){
                 TextView settings=centered("Enable in Android settings",12,BLUE,600);
-                tap(settings,WHITE,8,()->{popup.dismiss();android.content.Intent intent=new android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS);
-                    intent.putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName());startActivity(intent);});
+                tap(settings,WHITE,8,()->{popup.dismiss();openNotificationSettings();});
                 add(menu,settings,-1,dp(42));
             }
         }
@@ -2028,7 +2028,7 @@ public final class MainActivity extends Activity {
         popup.showAsDropDown(anchor,0,-anchor.getHeight(),Gravity.END);
         animatePreferenceMenu(menu);
     }
-    private void animatePreferenceMenu(View menu){if(!ValueAnimator.areAnimatorsEnabled())return;menu.setAlpha(0f);menu.setScaleX(.97f);menu.setScaleY(.97f);menu.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(UiPolish.FAST_MOTION_MS).start();}
+    private void animatePreferenceMenu(View menu){if(!navigationMotion())return;menu.setAlpha(0f);menu.setScaleX(.97f);menu.setScaleY(.97f);menu.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(UiPolish.FAST_MOTION_MS).start();}
     private LinearLayout preferenceOption(String icon,String value,boolean selected){
         LinearLayout line=row();line.setPadding(dp(9),0,dp(9),0);
         if(icon!=null){add(line,new Glyph(this,icon,INK),dp(20),dp(20));gap(line,10);}
@@ -2050,6 +2050,9 @@ public final class MainActivity extends Activity {
     }
     private void openAgentPreferences(){
         settingsVisible=true;agentPrefsVisible=true;setContentView(agentPreferencesScreen());
+    }
+    private void leaveAgentPreferences(){
+        if(agentPreferencesFromHome){agentPreferencesFromHome=false;restoreHomeScroll=true;showHome();}else openSettings();
     }
     @Override protected void onPause(){splashHandler.removeCallbacks(finishSplash);if(onboardingIntro!=null)onboardingIntro.setActive(false);if(onboardingUnified!=null)onboardingUnified.setActive(false);if(onboardingAutopilot!=null)onboardingAutopilot.setActive(false);if(onboardingAgent!=null)onboardingAgent.setActive(false);
         overviewForeground=false;stopOverviewObserver();overviewHandler.removeCallbacks(finishPreparation);cancelOverview();deviceOverview=null;preparationReady=false;super.onPause();}
@@ -2188,6 +2191,7 @@ public final class MainActivity extends Activity {
         }
     }
     private void openPlayRating(android.app.Dialog dialog){
+        if(PUBLIC_LISTING_URL.isEmpty()){folderToast("Google Play ratings will be available after launch.");return;}
         String id=getPackageName();
         android.content.Intent market=new android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse("market://details?id="+id));
         market.setPackage("com.android.vending");
@@ -2225,7 +2229,7 @@ public final class MainActivity extends Activity {
         LinearLayout intro=card();add(intro,txt("A smarter phone experience.",19,INK,700),-1,-2);space(intro,9);
         TextView message=txt("Clenova is built to make phone management effortless, intelligent and personal. Less clutter, more space, and complete control over what matters to you.",14,GRAY,400);
         message.setLineSpacing(dp(4),1f);add(intro,message,-1,-2);
-        if(PUBLIC_LISTING_URL.isEmpty()){space(intro,9);add(intro,txt("Development build · Media scans and cleanup reviews use accessible device data. You approve every removal.",12,GRAY,400),-1,-2);}
+        space(intro,9);add(intro,txt("Media scans and cleanup reviews use accessible device data. You approve every removal.",12,GRAY,400),-1,-2);
         add(body,intro,-1,-2);space(body,15);
         LinearLayout principles=card();pad(principles,14,5);
         add(principles,aboutPrinciple("shield","Privacy by design"),-1,-2);thinRule(principles);
@@ -2233,7 +2237,7 @@ public final class MainActivity extends Activity {
         add(principles,aboutPrinciple("fingerprint","Always in your control"),-1,-2);
         add(body,principles,-1,-2);space(body,18);
         LinearLayout actions=card();pad(actions,13,4);
-        add(actions,aboutAction("refresh","Check for updates",PUBLIC_LISTING_URL.isEmpty()?"Preview build":null,this::checkClenovaUpdates),-1,-2);thinRule(actions);
+        add(actions,aboutAction("refresh","Check for updates",PUBLIC_LISTING_URL.isEmpty()?"Available after launch":null,this::checkClenovaUpdates),-1,-2);thinRule(actions);
         add(actions,aboutAction("share","Share Clenova",null,this::shareClenova),-1,-2);thinRule(actions);
         add(actions,aboutAction("mail","Contact us",null,this::openSupportEmail),-1,-2);
         add(body,actions,-1,-2);space(body,24);
@@ -2256,7 +2260,7 @@ public final class MainActivity extends Activity {
     private void checkClenovaUpdates(){
         if(PUBLIC_LISTING_URL.isEmpty()){
             privacyDialog().setTitle(tr("Check for updates"))
-                .setMessage(tr("Clenova is currently a preview. Public updates will be available after launch.")+"\n\n"+tr("Version")+" "+supportAppVersion())
+                .setMessage(tr("Public updates will be available after launch.")+"\n\n"+tr("Version")+" "+supportAppVersion())
                 .setPositiveButton(tr("Done"),null).show();return;
         }
         try{startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(PUBLIC_LISTING_URL)));}
@@ -2264,7 +2268,7 @@ public final class MainActivity extends Activity {
     }
     private void shareClenova(){
         String message="Clenova — Your phone. On autopilot.\nBy Skyorigin.";
-        if(PUBLIC_LISTING_URL.isEmpty())message+="\n"+tr("Currently in preview. Public download is not available yet.");
+        if(PUBLIC_LISTING_URL.isEmpty())message+="\n"+tr("Public download is not available yet.");
         else message+="\n"+PUBLIC_LISTING_URL;
         android.content.Intent share=new android.content.Intent(android.content.Intent.ACTION_SEND);
         share.setType("text/plain");share.putExtra(android.content.Intent.EXTRA_TEXT,message);
@@ -2691,7 +2695,8 @@ public final class MainActivity extends Activity {
         LinearLayout copy=column();add(copy,txt("Your privacy comes first.",15,INK,600),-1,-2);space(copy,6);
         add(copy,txt("Access never means permission to delete. Every cleanup requires your approval.",12,GRAY,400),-1,-2);
         weight(privacy,copy);add(body,privacy,-1,-2);space(body,16);
-        add(body,centered("No background scanning or automatic deletion is active.",11,GRAY,400),-1,-2);
+        add(body,centered(AutopilotScheduler.status(this,prefs),12,GRAY,400),-1,-2);space(body,5);
+        add(body,centered("Background checks are read-only. Automatic deletion is never enabled.",11,GRAY,400),-1,-2);
         space(root,6);
         LinearLayout button=row();button.setGravity(Gravity.CENTER);
         add(button,new Glyph(this,"settings",Color.WHITE),dp(20),dp(20));gap(button,8);
@@ -2741,7 +2746,7 @@ public final class MainActivity extends Activity {
     private void openBackgroundInfo(){
         new AlertDialog.Builder(this,dark?android.R.style.Theme_Material_Dialog_Alert:android.R.style.Theme_Material_Light_Dialog_Alert)
             .setTitle(tr("Background activity"))
-            .setMessage(tr("Android controls background restrictions. Automatic scans are not active in this build."))
+            .setMessage(tr("Android controls background restrictions. When enabled, Autopilot checks accessible media while charging, subject to Android scheduling and media access. It never removes files.")+"\n\n"+tr(AutopilotScheduler.status(this,prefs)))
             .setNegativeButton(tr("Cancel"),null).setPositiveButton(tr("Open Android settings"),(d,w)->openAndroidAppSettings()).show();
     }
 
@@ -2961,7 +2966,7 @@ public final class MainActivity extends Activity {
         add(safety,new Glyph(this,"lock",GREEN),dp(17),dp(17));gap(safety,7);
         add(safety,txt("Your approval is always required.",12,GRAY,400),-2,-2);add(body,safety,-1,-2);
         space(body,10);
-        add(body,centered("Preview mode · Protection preferences saved",11,GRAY,400),-1,-2);
+        add(body,centered("Protection preferences are used by supported cleanup reviews.",11,GRAY,400),-1,-2);
         return root;
     }
     private LinearLayout protectionLink(String icon,String name,String description){
@@ -3014,7 +3019,7 @@ public final class MainActivity extends Activity {
             add(line,new Glyph(this,"shield",GREEN),dp(20),dp(20));
             FrameLayout more=new FrameLayout(this);more.addView(new Glyph(this,"more",GRAY),new FrameLayout.LayoutParams(dp(20),dp(20),Gravity.CENTER));
             more.setContentDescription(tr("Folder options")+", "+entry.name);tap(more,WHITE,20,()->showFolderMenu(more,entry));
-            add(line,more,dp(40),dp(44));add(list,line,-1,-2);
+            add(line,more,dp(48),dp(48));add(list,line,-1,-2);
             if(i<entries.size()-1)thinRule(list);
         }
         add(body,list,-1,-2);space(body,19);
@@ -3023,7 +3028,7 @@ public final class MainActivity extends Activity {
         add(addButton,txt("Add folder",16,Color.WHITE,600),-2,-2);
         tap(addButton,BLUE,27,this::pickProtectedFolder);add(body,addButton,-1,dp(52));space(body,17);
         add(body,centered("Subfolders are included in each exclusion.",12,GRAY,400),-1,-2);space(body,8);
-        add(body,centered("Saved exclusions · Cleanup engine not active",11,GRAY,400),-1,-2);
+        add(body,centered("Saved exclusions apply to supported cleanup reviews.",11,GRAY,400),-1,-2);
         return root;
     }
     private void openProtectedFiles(){
@@ -3064,7 +3069,7 @@ public final class MainActivity extends Activity {
             add(line,new Glyph(this,"shield",GREEN),dp(20),dp(20));
             FrameLayout more=new FrameLayout(this);more.addView(new Glyph(this,"more",GRAY),new FrameLayout.LayoutParams(dp(20),dp(20),Gravity.CENTER));
             more.setContentDescription(tr("File options")+", "+entry.name);tap(more,WHITE,20,()->showFileMenu(more,entry));
-            add(line,more,dp(40),dp(44));add(list,line,-1,-2);
+            add(line,more,dp(48),dp(48));add(list,line,-1,-2);
             if(i<entries.size()-1)thinRule(list);
         }
         add(body,list,-1,-2);space(body,19);
@@ -3073,7 +3078,7 @@ public final class MainActivity extends Activity {
         add(addButton,txt("Add files",16,Color.WHITE,600),-2,-2);
         tap(addButton,BLUE,27,this::pickProtectedFiles);add(body,addButton,-1,dp(52));space(body,17);
         add(body,centered("Excluded from supported cleanup reviews.",12,GRAY,400),-1,-2);space(body,8);
-        add(body,centered("Saved exclusions · Cleanup engine not active",11,GRAY,400),-1,-2);
+        add(body,centered("Saved exclusions apply to supported cleanup reviews.",11,GRAY,400),-1,-2);
         return root;
     }
     private void pickProtectedFiles(){
@@ -3168,7 +3173,7 @@ public final class MainActivity extends Activity {
 
     private LinearLayout agentPreferencesScreen(){
         LinearLayout root=column();root.setBackgroundColor(BG);root.setPadding(dp(UiKit.gutter(this)),v(12),dp(UiKit.gutter(this)),v(12));
-        add(root,pageHeader("Agent preferences","Back to Settings",this::openSettings,null,null,null),-1,-2);
+        add(root,pageHeader("Agent preferences",tr(agentPreferencesFromHome?"Back to Home":"Back to Settings"),this::leaveAgentPreferences,null,null,null),-1,-2);
         ScrollView scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         LinearLayout body=column();body.setPadding(0,v(18),0,v(12));
         scroll.addView(body,new ScrollView.LayoutParams(-1,-2));root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1f));
@@ -3199,7 +3204,8 @@ public final class MainActivity extends Activity {
             add(discover,agentToggle(icons[i],names[i],null,prefs.discovery(i),value->prefs.setDiscovery(index,value)),-1,-2);
             if(i<names.length-1)thinRule(discover);
         }
-        add(body,discover,-1,-2);space(body,20);
+        add(body,discover,-1,-2);space(body,6);
+        add(body,txt("Unnecessary files require manual review; they are not scanned by Autopilot.",12,GRAY,400),-1,-2);space(body,16);
         add(body,txt("Safety",14,GRAY,500),-1,-2);space(body,9);
         LinearLayout safety=card(),line=row();add(line,new Glyph(this,"shield",GREEN),dp(24),dp(24));gap(line,12);
         LinearLayout text=column();add(text,txt("Approval required",15,INK,600),-1,-2);space(text,5);
@@ -3220,7 +3226,7 @@ public final class MainActivity extends Activity {
         toggle.setShowText(false);toggle.setChecked(initial);toggle.setContentDescription(tr(name));
         toggle.setThumbTintList(ColorStateList.valueOf(Color.WHITE));
         toggle.setTrackTintList(new ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{BLUE,GRAY}));
-        toggle.setOnCheckedChangeListener((button,checked)->change.accept(checked));add(line,toggle,-2,dp(44));
+        toggle.setOnCheckedChangeListener((button,checked)->change.accept(checked));add(line,toggle,-2,dp(48));
         line.setOnClickListener(view->toggle.setChecked(!toggle.isChecked()));return line;
     }
     private String scanLabel(int days){return days==3?"Every 3 days":days==7?"Weekly":"Daily";}
@@ -3301,7 +3307,7 @@ public final class MainActivity extends Activity {
     }
     private void leaveCleanupOutcome(){completionVisible=false;returnFromScan();}
     private void showHome() {
-        homeReviewOrigin=false;
+        homeReviewOrigin=false;agentPreferencesFromHome=false;
         if(!restoreHomeScroll)homeScrollY=0;
         toolsVisible=false;toolsScroll=null;toolsScrollY=0;
         if(agentBusy())cancelAgentWork();agentVisible=false;agentTaskVisible=false;agentTaskOrigin=false;agentShortcut=false;restoreAgentWindow();
@@ -3353,7 +3359,8 @@ public final class MainActivity extends Activity {
         if(historyVisible&&historyDetailId!=null){openHistory();return;}
         if(historyVisible){openSettings();return;}
         if(filesVisible || foldersVisible){openProtection();return;}
-        if(protectionVisible || agentPrefsVisible){openSettings();return;}
+        if(agentPrefsVisible){leaveAgentPreferences();return;}
+        if(protectionVisible){openSettings();return;}
         if(settingsVisible || storageVisible){returnToDashboard();return;}
         if(completionVisible){leaveCleanupOutcome();return;}
         if(toolsVisible){showHome();return;}

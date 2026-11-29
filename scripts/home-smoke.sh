@@ -62,6 +62,22 @@ adb shell input keyevent 4
 sleep 1
 tools_dump home_after_storage
 verify_home_primary build/home-evidence/home_after_storage.xml
+# Verify both entry points into Agent preferences and Settings.
+tools_tap build/home-evidence/home_after_storage.xml "Autopilot settings"
+tools_dump home_autopilot
+grep -F "Agent preferences" build/home-evidence/home_autopilot.xml
+tools_tap build/home-evidence/home_autopilot.xml "Back to Home"
+tools_dump home_after_autopilot
+verify_home_primary build/home-evidence/home_after_autopilot.xml
+tools_tap build/home-evidence/home_after_autopilot.xml Settings
+tools_dump settings_main
+tools_tap build/home-evidence/settings_main.xml "Agent preferences"
+tools_dump settings_autopilot
+tools_tap build/home-evidence/settings_autopilot.xml "Back to Settings"
+tools_dump settings_return
+tools_tap build/home-evidence/settings_return.xml "Back to Home"
+tools_dump home_after_storage
+verify_home_primary build/home-evidence/home_after_storage.xml
 # Exercise the agent-first 2+1 navigation without invoking scans or deletion.
 verify_nav() {
   python3 - "$1" "$2" <<'PY'

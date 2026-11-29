@@ -14,3 +14,10 @@
 - Debuggable builds show the approved sample figures for visual review; no development label is shown in the app. Release builds show actual storage and fresh background candidate counts only, never the sample figures. Review opens a fresh real scan and retains existing consent flows. Full agent plan generation is not implemented in this UI sprint.
 
 - Home QA follow-up: compact vertical rhythm, wrapping approval disclosure, and origin-aware review cancellation/permission denial/error/cleanup return. Review-origin state survives Android recreation during permission handling. Smoke test exercises permission cancellation back to Home.
+
+## Settings QA
+
+- Preserve existing Settings groups and sub-screens. Home Autopilot entry returns directly to Home; Settings entry returns to Settings. Origin survives recreation.
+- Display scheduler-derived background status, correct obsolete protection messages, keep explicit approval and manual file scope. Notification requests use the shared permission route, and preference motion respects accessibility.
+- Rating and updates remain publication-gated; no invented listing link. Offline legal documents remain identified as preview terms/policy until reviewed for production.
+- Emulator smoke asserts both Autopilot entry/back routes. Physical-device, full Settings interaction and large-font verification remain required.
