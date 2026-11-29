@@ -501,7 +501,7 @@ public final class MainActivity extends Activity {
     }
     /** Native Home concept. Sample figures are restricted to debuggable builds. */
     private final class HomeDashboard extends LinearLayout {
-        private final boolean preview=(getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0;
+        private final boolean preview=(getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0&&!homeCleanupState().getBoolean("actual_mode",false);
         private final TextView status,mode,planState,amount,unit,headline,detail,photos,videos,action,used,total,free,lastChecked;
         private final LinearLayout categories,storageFigures,amountRow;
         private final android.widget.ProgressBar usage;
@@ -578,11 +578,11 @@ public final class MainActivity extends Activity {
                 lastChecked.setText(tr("Last checked 12 minutes ago"));
             }else{
                 String breakdown=AutopilotScheduler.breakdown(MainActivity.this,prefs);
-                boolean hasCandidates=!breakdown.isEmpty();
-                planState.setText(tr(hasCandidates?"Ready for review":"Agent recommendation"));
+                boolean hasCandidates=!breakdown.isEmpty();android.content.SharedPreferences cleanup=homeCleanupState();int confirmed=cleanup.getInt("confirmed",0),requested=cleanup.getInt("requested",0);boolean lastCleanup=requested>0&&!hasCandidates;
+                planState.setText(tr(hasCandidates?"Ready for review":lastCleanup?"Last cleanup":"Agent recommendation"));
                 amountRow.setVisibility(GONE);categories.setVisibility(GONE);
-                headline.setText(tr(hasCandidates?"Review your media":"Reclaim your space."));
-                detail.setText(tr(hasCandidates?breakdown:"Start a fresh check to find files you may no longer need."));
+                headline.setText(tr(hasCandidates?"Review your media":lastCleanup?(confirmed==requested?"Cleanup complete":confirmed>0?"Cleanup partially verified":"Cleanup not verified"):"Reclaim your space."));
+                detail.setText(lastCleanup?confirmed+" / "+requested+" "+tr("files confirmed in Android Trash"):tr(hasCandidates?breakdown:"Start a fresh check to find files you may no longer need."));
                 action.setText(tr(hasCandidates?"Review plan":"Check my phone"));action.setContentDescription(action.getText());
                 used.setText(known?DeviceOverview.format(data.used()):tr(data.finished?"Unavailable":"Checking…"));
                 total.setText(known?"/ "+DeviceOverview.format(data.total):"");free.setText(known?DeviceOverview.format(data.free)+" "+tr("free"):"");
@@ -3336,9 +3336,38 @@ public final class MainActivity extends Activity {
         CleanupReceipt.verifyAsync(this,receipt,approved,(examined,total)->{if(status!=null&&verifyingCleanup&&status.isAttachedToWindow())status.setText(tr("Verifying cleaned files")+" · "+examined+" / "+total);},result->{
             mediaVerificationPending=false;cleanupReceipt=null;verifyingCleanup=false;deviceOverview=null;
             if(agentTaskOrigin&&activeChat!=null)appendAgent(false,result.detail(),-1);
-            showCleanupOutcome(result.title(),result.detail(),result.count(),result.bytes,result.complete(),result.logged);
+            if(combined){homeCleanupState().edit().putBoolean("actual_mode",true).putInt("confirmed",result.count()).putInt("requested",result.requested).apply();
+                // Invalidate old background aggregates and any in-flight discovery revision.
+                AutopilotScheduler.changed(this,prefs);clearHomePhotoPlan();showHomeCleanupCompletion(result);}
+            else showCleanupOutcome(result.title(),result.detail(),result.count(),result.bytes,result.complete(),result.logged);
         });
     }
+    private android.content.SharedPreferences homeCleanupState(){return getSharedPreferences("clenova_home_cleanup",MODE_PRIVATE);}
+    private void showHomeCleanupCompletion(CleanupReceipt.Result result){
+        completionVisible=true;homePlanVisible=false;scanVisible=false;scanReviewVisible=false;realDupVisible=false;realSimilarVisible=false;realVideoVisible=false;realShotVisible=false;realDupReview=false;realSimilarReview=false;realVideoReview=false;realShotReview=false;
+        LinearLayout root=column();root.setBackgroundColor(BG);root.setPadding(dp(UiKit.gutter(this)),v(12),dp(UiKit.gutter(this)),v(14));UiKit.systemBars(getWindow(),BG,dark);
+        add(root,centered(result.title(),17,INK,600),-1,dp(48));LinearLayout body=scanBody(root);space(body,12);
+        boolean complete=result.complete();LinearLayout hero=column();hero.setGravity(Gravity.CENTER_HORIZONTAL);
+        FrameLayout halo=new FrameLayout(this);halo.setBackground(round(PALE,82));FrameLayout inner=new FrameLayout(this);inner.setBackground(round(surface(0xffd5e7ff),64));halo.addView(inner,new FrameLayout.LayoutParams(dp(126),dp(126),Gravity.CENTER));
+        FrameLayout mark=new FrameLayout(this);mark.setBackground(round(complete?BLUE:PALE,50));mark.addView(new Glyph(this,complete?"selected":"shield",complete?Color.WHITE:BLUE),new FrameLayout.LayoutParams(dp(53),dp(53),Gravity.CENTER));inner.addView(mark,new FrameLayout.LayoutParams(dp(94),dp(94),Gravity.CENTER));
+        add(hero,halo,dp(160),dp(160));space(hero,16);add(hero,centered(complete?"All done.":result.count()>0?"Partially verified.":"Cleanup not verified",27,INK,700),-1,-2);space(hero,6);
+        add(hero,centered(result.count()+" / "+result.requested+" "+tr("files confirmed in Android Trash"),13,GRAY,400),-1,-2);space(hero,13);
+        add(hero,centered(scanBytes(result.bytes),38,INK,700),-1,-2);space(hero,4);add(hero,centered("Verified file size in Trash",13,GRAY,400),-1,-2);add(body,hero,-1,-2);space(body,18);
+        LinearLayout summary=card();pad(summary,14,6);
+        String[] names={"Duplicate photos","Similar photos","Large videos"},icons={"copy","images","video"};
+        int mapped=0;for(int count:result.requestedByCategory)mapped+=count;
+        if(mapped==result.requested){for(int i=0;i<3;i++){if(i>0)thinRule(summary);LinearLayout line=row();line.setMinimumHeight(dp(52));add(line,new Glyph(this,icons[i],BLUE),dp(22),dp(22));gap(line,10);weight(line,txt(names[i],14,INK,500));
+            int checked=result.confirmedByCategory[i],expected=result.requestedByCategory[i];add(line,txt(checked+" / "+expected,14,INK,600),-2,-2);gap(line,7);
+            if(expected>0&&checked==expected)add(line,new Glyph(this,"selected",GREEN),dp(18),dp(18));else add(line,new View(this),dp(18),dp(18));add(summary,line,-1,-2);}
+        }else add(summary,txt("Category details unavailable for this cleanup receipt.",13,GRAY,400),-1,-2);
+        add(body,summary,-1,-2);space(body,13);LinearLayout safety=row();add(safety,new Glyph(this,"shield",GREEN),dp(18),dp(18));gap(safety,7);weight(safety,txt("Only approved files were checked.",12,GRAY,500));add(body,safety,-1,-2);space(body,8);
+        add(body,centered("Storage may be freed when Trash is emptied.",12,GRAY,400),-1,-2);
+        if(!complete){space(body,8);add(body,centered("Unverified files are not counted as cleaned.",12,GRAY,400),-1,-2);}
+        if(!result.logged){space(body,8);add(body,centered("Activity could not be saved.",12,GRAY,400),-1,-2);}
+        scanButton(root,"Back to Home",true,this::returnFromHomeCleanup);setContentView(root);
+        if(complete&&(android.os.Build.VERSION.SDK_INT<26||android.animation.ValueAnimator.areAnimatorsEnabled())){mark.setScaleX(.82f);mark.setScaleY(.82f);mark.setAlpha(.8f);mark.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(220).start();}
+    }
+    private void returnFromHomeCleanup(){completionVisible=false;cancelOverview();deviceOverview=null;restoreHomeScroll=false;showHome();}
     /** Post-approval verification only: Android performs the Trash operation, never the animation. */
     private TextView showHomeCleaningProgress(int total){
         LinearLayout root=column();root.setBackgroundColor(BG);root.setPadding(dp(UiKit.gutter(this)),v(12),dp(UiKit.gutter(this)),v(14));
@@ -3400,7 +3429,7 @@ public final class MainActivity extends Activity {
     /** Review Plan face only. No sample item can enter a real cleanup request. */
     private void showHomePlan(){
         homePlanVisible=true;homeReviewOrigin=false;agentTaskOrigin=false;
-        final boolean preview=(getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0;
+        final boolean preview=(getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0&&!homeCleanupState().getBoolean("actual_mode",false);
         LinearLayout root=column();root.setBackgroundColor(BG);
         root.setPadding(dp(UiKit.gutter(this)),v(8),dp(UiKit.gutter(this)),v(8));
         add(root,pageHeader("Review plan",tr("Back to Home"),this::returnFromHomeReview,null,null,null),-1,-2);
@@ -3512,7 +3541,8 @@ public final class MainActivity extends Activity {
             runOnUiThread(()->{if(runningScan!=job||isDestroyed()||isFinishing())return;runningScan=null;homePlanRechecking=false;
                 if(!valid||mask!=ToolAccess.mediaMask(this)||!homePlanAccessValid()){invalidateHomeReview();return;}
                 try{
-                    cleanupReceipt=CleanupReceipt.capture(this,"Agent cleanup plan",approved,items);
+                    java.util.Map<String,Integer> categoryByUri=new java.util.HashMap<>();for(String id:duplicates)categoryByUri.put(id,0);for(String id:similar)categoryByUri.put(id,1);for(String id:video)categoryByUri.put(id,2);
+                    cleanupReceipt=CleanupReceipt.capture(this,"Agent cleanup plan",approved,items,categoryByUri);
                     android.app.PendingIntent pending=android.provider.MediaStore.createTrashRequest(getContentResolver(),approved,true);
                     homeReviewOrigin=true;dupTrashPending=true;startIntentSenderForResult(pending.getIntentSender(),REQUEST_HOME_PLAN_TRASH,null,0,0,0);
                 }catch(Exception e){dupTrashPending=false;cleanupReceipt=null;showHomePlan();folderToast("Could not open Android trash approval");}
