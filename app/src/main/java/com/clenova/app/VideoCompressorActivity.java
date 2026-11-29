@@ -19,7 +19,7 @@ import java.io.*;
 import java.util.*;
 import java.util.concurrent.*;
 
-/** The four approved compressor screens and their real local workflows. */
+/** Local video compression with a compact, in-place settings and result surface. */
 @androidx.annotation.OptIn(markerClass = UnstableApi.class)
 public final class VideoCompressorActivity extends Activity {
     private static final int ACCESS=211, PICK=212, SAVE=213, TRASH=214, PAGE=24;
@@ -44,16 +44,20 @@ public final class VideoCompressorActivity extends Activity {
     private File temp;
     private Transformer transformer;
     private Future<?> work;
-    private ProgressRing ring;
-    private TextView progressLabel;
+    private FrameLayout compactPreview;
+    private FluidCompressOverlay compressFx;
+    private TextView compactOriginal,compactOutput,compactOutputLabel,compactReduction,compactHint,compactAction,compactChange,compactPlay,compactCancel,compactMeta;
+    private ProgressBar compactBar;
+    private LinearLayout compactExtras;
+    private final List<TextView> compactQuality=new ArrayList<>();
+    private boolean compactReady;
     private Dialog previewDialog;
     private VideoView player;
     private final ProgressHolder progressHolder=new ProgressHolder();
     private final Runnable progressTick=new Runnable(){public void run(){
         if(!encoding||transformer==null||destroyed)return;
         int value=transformer.getProgress(progressHolder)==Transformer.PROGRESS_STATE_AVAILABLE?Math.max(0,Math.min(99,progressHolder.progress)):-1;
-        if(ring!=null)ring.setProgress(value);
-        if(progressLabel!=null)progressLabel.setText(value<0?"Preparing video…":"Encoding video · "+value+"%");
+        compressionProgress(value,false);
         handler.postDelayed(this,250);
     }};
     @Override public void onCreate(Bundle state){
@@ -102,7 +106,7 @@ public final class VideoCompressorActivity extends Activity {
     private void cancelThumbs(){thumbEpoch++;for(Future<?> f:thumbnailJobs)f.cancel(true);thumbnailJobs.clear();thumbs.purge();}
     private void thumb(ImageView view,Uri uri,int max){
         final int token=thumbEpoch;
-        thumbnailJobs.add(thumbs.submit(()->{Bitmap b=null;try{if(Build.VERSION.SDK_INT>=29)b=getContentResolver().loadThumbnail(uri,new android.util.Size(max,max),null);else b=VideoCompressionEngine.thumb(this,uri,max).bitmap;}catch(Exception ignored){}
+        thumbnailJobs.add(thumbs.submit(()->{Bitmap b=null;try{if(Build.VERSION.SDK_INT>=29)b=getContentResolver().loadThumbnail(uri,new android.util.Size(max,max),null);else b=VideoCompressionEngine.thumb(this,uri,max).bitmap;}catch(Exception|OutOfMemoryError ignored){}
             final Bitmap result=b;runOnUiThread(()->{if(destroyed||token!=thumbEpoch||!view.isAttachedToWindow()){if(result!=null)result.recycle();return;}if(result!=null)view.setImageBitmap(result);});}));
     }
     private void loadGallery(){
@@ -125,7 +129,7 @@ public final class VideoCompressorActivity extends Activity {
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){super.onRequestPermissionsResult(code,permissions,results);if(code==ACCESS)accessReturned();}
     private void browse(){if(busy)return;Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("video/*");i.addCategory(Intent.CATEGORY_OPENABLE);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);try{startActivityForResult(i,PICK);}catch(ActivityNotFoundException e){toast("No file picker available");}}
     private void showGallery(){
-        if(destroyed)return;phase=GALLERY;cancelThumbs();LinearLayout l=root();header(l,"Video Compressor",true);LinearLayout b=body(l);
+        if(destroyed)return;disposeCompact();phase=GALLERY;cancelThumbs();LinearLayout l=root();header(l,"Video Compressor",true);LinearLayout b=body(l);
         add(b,text("Save more space.",28,ink,true),-1,-2);gap(b,5);add(b,text("Smaller videos. Same memories.",13,gray,false),-1,-2);gap(b,22);
         LinearLayout section=row();weight(section,text("Your videos",19,ink,true));TextView sorting=button(new String[]{"Largest first","Newest first","Longest first"}[sort]+" ▾",blue,card,()->dialog().setTitle("Sort videos").setSingleChoiceItems(new String[]{"Largest first","Newest first","Longest first"},sort,(d,w)->{sort=w;page=0;sortVideos();d.dismiss();showGallery();}).setNegativeButton("Cancel",null).show());add(section,sorting,-2,dp(40));add(b,section,-1,-2);gap(b,10);
         if(!SmartMediaScan.hasVideoAccess(this)){LinearLayout notice=block();add(notice,text("Allow video access",17,ink,true),-1,-2);gap(notice,7);add(notice,text("Choose from your gallery or browse a single file without gallery access.",13,gray,false),-1,-2);primary(notice,ToolAccess.settingsNeeded(this,ToolAccess.VIDEOS)?"Open Android settings":"Allow video access",this::requestAccess);add(b,notice,-1,-2);}
@@ -151,66 +155,115 @@ public final class VideoCompressorActivity extends Activity {
             runOnUiThread(()->{if(destroyed||token!=epoch)return;busy=false;source=value;showSettings();});
         }catch(Exception e){runOnUiThread(()->{if(destroyed||token!=epoch)return;busy=false;source=null;toast("Unable to read this video. Choose another file.");loadGallery();});}});
     }
-    private void showSettings(){
-        if(source==null){loadGallery();return;}phase=SETTINGS;cancelThumbs();LinearLayout l=root();header(l,"Compress video",false);LinearLayout b=body(l);
-        LinearLayout video=block();video.setPadding(dp(12),dp(12),dp(12),dp(12));FrameLayout preview=new FrameLayout(this);preview.setBackground(shape(pale,16));preview.setClipToOutline(true);
-        ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.CENTER_CROP);preview.addView(image,new FrameLayout.LayoutParams(-1,-1));TextView play=button("▶",0xffffffff,0xcc000000,()->play(source.uri,false));FrameLayout.LayoutParams pp=new FrameLayout.LayoutParams(dp(52),dp(52),Gravity.CENTER);preview.addView(play,pp);add(video,preview,-1,dp(168));thumb(image,source.uri,640);gap(video,12);
-        add(video,text(source.name,15,ink,true),-1,-2);gap(video,5);add(video,text(source.width+" × "+source.height+" · "+duration(source.duration),12,gray,false),-1,-2);add(b,video,-1,-2);gap(b,12);
-        LinearLayout estimate=block();LinearLayout sizes=row();LinearLayout before=col();add(before,text("Original",12,gray,false),-1,-2);gap(before,6);add(before,text(size(source.bytes),23,ink,true),-1,-2);weight(sizes,before);add(sizes,text("→",22,gray,false),-2,-2);gap(sizes,12);LinearLayout after=col();after.setGravity(Gravity.END);add(after,text("Estimated size",12,gray,false),-2,-2);gap(after,6);add(after,text("~"+size(preset.estimate(source)),23,blue,true),-2,-2);weight(sizes,after);add(estimate,sizes,-1,-2);gap(estimate,14);bar(estimate,preset.estimate(source),source.bytes,blue);gap(estimate,8);
-        long potential=source.bytes-preset.estimate(source);add(estimate,centered(potential>0?"Estimated reduction: "+size(potential):"This preset may not reduce file size",12,potential>0?green:gray,true),-1,-2);gap(estimate,5);add(estimate,centered("Estimate only · actual size may vary",11,gray,false),-1,-2);add(b,estimate,-1,-2);gap(b,18);
-        add(b,text("Compression quality",19,ink,true),-1,-2);gap(b,8);LinearLayout presets=block();presets.setPadding(dp(8),dp(8),dp(8),dp(8));
-        for(VideoCompressionEngine.Preset p:VideoCompressionEngine.Preset.values()){LinearLayout option=row();option.setPadding(dp(12),dp(10),dp(12),dp(10));option.setBackground(shape(p==preset?pale:card,14));
-            LinearLayout copy=col();add(copy,text(p.label,15,ink,true),-1,-2);gap(copy,4);add(copy,text(p.detail+" · up to "+p.targetHeight(source)+"p",12,gray,false),-1,-2);weight(option,copy);add(option,text(p==preset?"●":"○",22,p==preset?blue:gray,true),-2,-2);option.setFocusable(true);option.setClickable(true);option.setOnClickListener(v->{preset=p;showSettings();});add(presets,option,-1,-2);gap(presets,3);
-        }add(b,presets,-1,-2);primary(l,"Compress video",this::startCompression);foot(l,"Your original video stays safe.");setContentView(l);
+    private void disposeCompact(){
+        stopCompressFx();compactReady=false;compactPreview=null;compactQuality.clear();
     }
-    private void bar(LinearLayout parent,long value,long total,int color){ProgressBar p=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);p.setMax(1000);p.setProgress((int)Math.min(1000,Math.max(0,1000d*value/Math.max(1,total))));p.setProgressTintList(ColorStateList.valueOf(color));add(parent,p,-1,dp(8));}
+    private void stopCompressFx(){if(compressFx!=null){compressFx.dispose();compressFx=null;}}
+    private void showSettings(){
+        if(source==null){loadGallery();return;}
+        disposeCompact();phase=SETTINGS;cancelThumbs();
+        LinearLayout l=root();header(l,"Video Compressor",false);LinearLayout b=body(l);
+        compactPreview=new FrameLayout(this);compactPreview.setBackground(shape(pale,16));compactPreview.setClipToOutline(true);
+        ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);image.setContentDescription(source.name);compactPreview.addView(image,new FrameLayout.LayoutParams(-1,-1));
+        compactPlay=button("▶",0xffffffff,0xb3000000,()->{if(!busy&&source!=null)play(source.uri,false);});compactPlay.setContentDescription(tr("Play original video"));compactPlay.setBackground(shape(0xb3000000,28));
+        compactPreview.addView(compactPlay,new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.CENTER));
+        TextView time=centered(duration(source.duration),11,0xffffffff,true);time.setBackground(shape(0xb3000000,6));time.setPadding(dp(7),dp(3),dp(7),dp(3));FrameLayout.LayoutParams tp=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.RIGHT);tp.setMargins(dp(8),dp(8),dp(8),dp(8));compactPreview.addView(time,tp);
+        int previewHeight=Math.max(100,Math.min(180,getResources().getConfiguration().screenHeightDp/4));
+        add(b,compactPreview,-1,dp(previewHeight));thumb(image,source.uri,640);gap(b,8);
+        LinearLayout details=row(),copy=col();TextView name=text(source.name,14,ink,true);name.setMaxLines(1);name.setEllipsize(android.text.TextUtils.TruncateAt.END);add(copy,name,-1,-2);gap(copy,3);
+        add(copy,text(source.width+" × "+source.height+" · "+duration(source.duration),11,gray,false),-1,-2);weight(details,copy);
+        compactChange=button("Change",blue,card,this::changeVideo);add(details,compactChange,-2,dp(48));add(b,details,-1,-2);gap(b,6);
+        LinearLayout qualityHeader=row();weight(qualityHeader,text("Quality",14,ink,true));add(qualityHeader,text("MP4",12,gray,false),-2,-2);add(b,qualityHeader,-1,-2);gap(b,5);
+        LinearLayout choices=row();String[] shortNames={"High","Balanced","Maximum"};
+        for(VideoCompressionEngine.Preset p:VideoCompressionEngine.Preset.values()){
+            if(p.ordinal()>0)gap(choices,4);
+            TextView chip=button(shortNames[p.ordinal()],ink,card,()->{if(!busy&&phase==SETTINGS){preset=p;bindCompact();}});
+            chip.setTextSize(13);chip.setPadding(dp(4),0,dp(4),0);chip.setContentDescription(tr(p.label)+" · "+p.targetHeight(source)+"p");compactQuality.add(chip);choices.addView(chip,new LinearLayout.LayoutParams(0,dp(48),1));
+        }add(b,choices,-1,-2);gap(b,5);
+        compactMeta=text("",11,gray,false);add(b,compactMeta,-1,-2);gap(b,9);
+        LinearLayout estimate=block(),sizes=row(),left=col(),right=col();add(left,text("Original",12,gray,false),-1,-2);gap(left,4);compactOriginal=text(size(source.bytes),23,ink,true);add(left,compactOriginal,-1,-2);weight(sizes,left);add(sizes,text("→",22,gray,false),-2,-2);gap(sizes,9);right.setGravity(Gravity.END);
+        compactOutputLabel=text("Estimated",12,gray,false);add(right,compactOutputLabel,-2,-2);gap(right,4);compactOutput=text("",23,blue,true);add(right,compactOutput,-2,-2);weight(sizes,right);add(estimate,sizes,-1,-2);gap(estimate,10);
+        compactBar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);compactBar.setMax(1000);compactBar.setProgressTintList(ColorStateList.valueOf(blue));compactBar.setIndeterminateTintList(ColorStateList.valueOf(blue));add(estimate,compactBar,-1,dp(6));gap(estimate,7);
+        compactReduction=centered("",13,gray,true);add(estimate,compactReduction,-1,-2);gap(estimate,4);compactHint=centered("",11,gray,false);add(estimate,compactHint,-1,-2);add(b,estimate,-1,-2);
+        compactExtras=col();add(b,compactExtras,-1,-2);
+        compactCancel=button("Cancel",blue,card,this::confirmCancel);compactCancel.setVisibility(View.GONE);add(l,compactCancel,-1,dp(48));
+        gap(l,10);compactAction=button("Compress",0xffffffff,blue,this::compactAction);add(l,compactAction,-1,dp(51));foot(l,"Original stays safe · Saved copies use additional space");
+        setContentView(l);compactReady=true;bindCompact();
+    }
+    private void changeVideo(){
+        if(busy)return;
+        Runnable change=()->{clearOutput();source=null;original=null;loadGallery();};
+        if(output!=null&&saved==null)dialog().setTitle("Discard unsaved copy?").setMessage("Your original remains unchanged.").setNegativeButton("Stay",null).setPositiveButton("Discard",(d,w)->change.run()).show();else change.run();
+    }
+    private void compactAction(){
+        if(busy)return;
+        if(phase==SETTINGS)startCompression();else if(phase==RESULT){if(saved==null)save();else changeVideo();}
+    }
+    private void bindCompact(){
+        if(!compactReady||source==null)return;
+        boolean result=phase==RESULT&&output!=null;
+        long before=source.bytes,after=result?output.meta.bytes:preset.estimate(source);
+        compactOriginal.setText(size(before));compactOutputLabel.setText(tr(result?"Actual output":"Estimated"));compactOutput.setText((result?"":"~")+size(after));
+        compactBar.setIndeterminate(false);compactBar.setProgress((int)Math.min(1000,1000d*after/Math.max(1,Math.max(before,after))));
+        compactReduction.setText(after<before?Math.round(100d*(before-after)/Math.max(1,before))+"% "+tr(result?"smaller":"estimated smaller"):tr(result?"Output not smaller":"May not reduce file size"));compactReduction.setTextColor(after<before?green:gray);
+        compactHint.setText(tr(result?(saved==null?"Verified output · Not saved yet":"Saved copy verified"):"Estimate only · actual size varies"));
+        compactMeta.setText(result?output.meta.width+" × "+output.meta.height+" · "+duration(output.meta.duration)+(output.meta.audio?" · "+tr("Audio included"):""):tr("Target height")+" "+preset.targetHeight(source)+"p");
+        for(int i=0;i<compactQuality.size();i++){TextView chip=compactQuality.get(i);boolean selected=i==preset.ordinal();chip.setBackground(shape(selected?blue:card,12));chip.setTextColor(selected?0xffffffff:ink);chip.setSelected(selected);chip.setEnabled(!result&&!busy);}
+        compactChange.setEnabled(!busy);compactPlay.setEnabled(!busy);compactCancel.setVisibility(View.GONE);compactAction.setEnabled(!busy);compactAction.setAlpha(busy?.65f:1f);
+        compactAction.setText(tr(!result?"Compress":saved==null?"Save Video":"Compress more"));
+        compactExtras.removeAllViews();
+        if(result){gap(compactExtras,7);LinearLayout actions=row();
+            TextView preview=button("Preview output",blue,card,()->{if(!busy&&output!=null)play(saved==null?Uri.fromFile(output.file):saved,true);});preview.setTextSize(13);actions.addView(preview,new LinearLayout.LayoutParams(0,dp(48),1));gap(actions,6);
+            TextView second=button(saved==null?"Try another":"Share",blue,card,()->{if(busy)return;if(saved!=null)share();else{clearOutput();phase=SETTINGS;bindCompact();}});second.setTextSize(13);actions.addView(second,new LinearLayout.LayoutParams(0,dp(48),1));add(compactExtras,actions,-1,-2);
+        }
+    }
+    private void compressionProgress(int value,boolean verifying){
+        if(!compactReady)return;
+        compactAction.setEnabled(false);compactAction.setAlpha(.75f);compactAction.setText(tr(verifying?"Checking video…":"Compressing…")+(value>=0&&!verifying?" "+value+"%":""));
+        compactOutputLabel.setText(tr(verifying?"Verifying":"Compressing"));compactOutput.setText("—");compactBar.setIndeterminate(value<0||verifying);if(value>=0&&!verifying)compactBar.setProgress(value*10);
+        compactReduction.setText(tr(verifying?"Verifying output":"Processing on your device"));compactReduction.setTextColor(blue);compactHint.setText(tr("Original stays safe"));
+        compactChange.setEnabled(false);compactPlay.setEnabled(false);for(TextView chip:compactQuality)chip.setEnabled(false);compactCancel.setVisibility(View.VISIBLE);compactCancel.setEnabled(true);
+    }
+    private void finishCompression(int token){
+        Runnable done=()->{if(destroyed||token!=epoch)return;stopCompressFx();busy=false;phase=RESULT;bindCompact();};
+        compactCancel.setEnabled(false);
+        if(compressFx!=null)compressFx.finish(done);else done.run();
+    }
+    private void saveProgress(){
+        if(!compactReady)return;
+        compactAction.setEnabled(false);compactAction.setAlpha(.75f);compactAction.setText(tr("Saving…"));compactBar.setIndeterminate(true);compactHint.setText(tr("Saving and verifying copy…"));compactChange.setEnabled(false);compactPlay.setEnabled(false);compactExtras.setVisibility(View.GONE);
+    }
     private void startCompression(){
-        if(busy||source==null||destroyed)return;cancelThumbs();clearOutput();
+        if(busy||source==null||destroyed||!compactReady||phase!=SETTINGS)return;clearOutput();
         long estimate=preset.estimate(source),available=new StatFs(getCacheDir().getAbsolutePath()).getAvailableBytes();
         if(available<Math.max(32L*1024*1024,estimate+16L*1024*1024)){dialog().setTitle("Not enough free space").setMessage("Free up some storage or choose a smaller preset. The original is safe.").setPositiveButton("Done",null).show();return;}
-        busy=true;encoding=true;phase=ENCODING;temp=new File(getCacheDir(),"clenova-compress-"+UUID.randomUUID()+".mp4");final int token=++epoch;final File target=temp;final VideoCompressionEngine.Source input=source;showProgress();
+        busy=true;encoding=true;phase=ENCODING;temp=new File(getCacheDir(),"clenova-compress-"+UUID.randomUUID()+".mp4");final int token=++epoch;final File target=temp;final VideoCompressionEngine.Source input=source;compressionProgress(-1,false);
+        FrameLayout content=findViewById(android.R.id.content);if(content!=null){compressFx=new FluidCompressOverlay(this,compactPreview);compressFx.setClickable(false);compressFx.setFocusable(false);content.addView(compressFx,new FrameLayout.LayoutParams(-1,-1));compressFx.start();}
         try{
             transformer=VideoCompressionEngine.transformer(this,input,preset,new Transformer.Listener(){
-                @Override public void onCompleted(Composition composition,ExportResult result){if(destroyed||token!=epoch)return;encoding=false;transformer=null;handler.removeCallbacks(progressTick);if(ring!=null)ring.setProgress(100);if(progressLabel!=null)progressLabel.setText("Checking compressed video…");
-                    work=io.submit(()->{try{VideoCompressionEngine.Output verified=VideoCompressionEngine.validate(VideoCompressorActivity.this,input,target);runOnUiThread(()->{if(destroyed||token!=epoch){target.delete();return;}busy=false;output=verified;showResult();});}catch(Exception e){runOnUiThread(()->{if(destroyed||token!=epoch)return;failCompression("Output could not be verified. Try another quality.");});}});
+                @Override public void onCompleted(Composition composition,ExportResult result){if(destroyed||token!=epoch)return;encoding=false;transformer=null;handler.removeCallbacks(progressTick);compressionProgress(-1,true);
+                    work=io.submit(()->{try{VideoCompressionEngine.Output verified=VideoCompressionEngine.validate(VideoCompressorActivity.this,input,target);runOnUiThread(()->{if(destroyed||token!=epoch){target.delete();return;}output=verified;finishCompression(token);});}catch(Exception e){runOnUiThread(()->{if(destroyed||token!=epoch)return;failCompression("Output could not be verified. Try another quality.");});}});
                 }
                 @Override public void onError(Composition composition,ExportResult result,ExportException e){if(!destroyed&&token==epoch)failCompression("This video could not be compressed. Try a different quality or video.");}
             });
             transformer.start(VideoCompressionEngine.edited(input,preset),target.getAbsolutePath());handler.post(progressTick);
         }catch(Exception e){failCompression("Could not start video compression on this device.");}
     }
-    private void showProgress(){
-        LinearLayout l=root();header(l,"Compressing video",false);LinearLayout b=body(l);LinearLayout center=col();center.setGravity(Gravity.CENTER);gap(center,20);
-        ring=new ProgressRing();add(center,ring,-1,dp(250));gap(center,12);add(center,centered("Making room.",26,ink,true),-1,-2);gap(center,8);progressLabel=centered("Preparing video…",14,gray,false);add(center,progressLabel,-1,-2);gap(center,7);add(center,centered("Your video is being compressed locally.",13,gray,false),-1,-2);add(b,center,-1,-2);gap(b,24);
-        LinearLayout info=block();add(info,text(source.name,15,ink,true),-1,-2);gap(info,6);add(info,text(preset.label+" · "+size(source.bytes),13,gray,false),-1,-2);add(b,info,-1,-2);
-        gap(l,10);add(l,button("Cancel",ink,card,this::confirmCancel),-1,dp(52));setContentView(l);
-    }
-    private final class ProgressRing extends View{
-        private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);private int progress=-1;
-        ProgressRing(){super(VideoCompressorActivity.this);setContentDescription("Compression progress");}
-        void setProgress(int v){progress=v;setContentDescription(v<0?"Preparing video":v+" percent");invalidate();}
-        @Override protected void onDraw(Canvas canvas){super.onDraw(canvas);float cx=getWidth()/2f,cy=getHeight()/2f,r=Math.max(1,Math.min(cx,cy)-dp(18));p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(10));p.setStrokeCap(Paint.Cap.ROUND);p.setColor(dark?0xff38383c:0xffe2e5eb);canvas.drawCircle(cx,cy,r,p);p.setColor(blue);if(progress>=0)canvas.drawArc(cx-r,cy-r,cx+r,cy+r,-90,360f*progress/100f,false,p);else canvas.drawArc(cx-r,cy-r,cx+r,cy+r,-90,36,false,p);
-            p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.DEFAULT_BOLD);p.setColor(ink);p.setTextSize(dp(44));canvas.drawText(progress<0?"…":progress+"%",cx,cy+dp(15),p);p.setColor(gray);p.setTypeface(Typeface.DEFAULT);p.setTextSize(dp(13));canvas.drawText("Compressing",cx,cy-dp(35),p);}
-    }
-    private void confirmCancel(){if(!busy)return;dialog().setTitle("Cancel compression?").setMessage("The unfinished copy will be discarded. Your original stays safe.").setNegativeButton("Continue",null).setPositiveButton("Cancel compression",(d,w)->{cancelCompression();showSettings();}).show();}
-    private void cancelCompression(){epoch++;handler.removeCallbacks(progressTick);if(transformer!=null){try{transformer.cancel();}catch(RuntimeException ignored){}transformer=null;}if(work!=null)work.cancel(true);busy=false;encoding=false;clearOutput();}
-    private void failCompression(String message){cancelCompression();showSettings();dialog().setTitle("Compression unavailable").setMessage(message).setPositiveButton("Done",null).show();}
+    private void confirmCancel(){if(!busy||phase!=ENCODING)return;dialog().setTitle("Cancel compression?").setMessage("The unfinished copy will be discarded. Your original stays safe.").setNegativeButton("Continue",null).setPositiveButton("Cancel compression",(d,w)->{if(phase==ENCODING&&busy){cancelCompression();phase=SETTINGS;bindCompact();}}).show();}
+    private void cancelCompression(){epoch++;handler.removeCallbacks(progressTick);stopCompressFx();if(transformer!=null){try{transformer.cancel();}catch(RuntimeException ignored){}transformer=null;}if(work!=null)work.cancel(true);busy=false;encoding=false;clearOutput();}
+    private void failCompression(String message){cancelCompression();phase=SETTINGS;bindCompact();dialog().setTitle("Compression unavailable").setMessage(message).setPositiveButton("Done",null).show();}
     private void showResult(){
-        if(output==null){showSettings();return;}phase=RESULT;LinearLayout l=root();header(l,"Compression complete",false);LinearLayout b=body(l);LinearLayout hero=col();hero.setGravity(Gravity.CENTER);gap(hero,8);
-        TextView mark=centered("✓",45,0xffffffff,true);mark.setBackground(shape(0xff34c759,52));add(hero,mark,dp(88),dp(88));gap(hero,15);add(hero,centered(saved==null?"All compressed!":"Compressed video saved",25,ink,true),-1,-2);gap(hero,6);add(hero,centered(saved==null?"Your video is ready to review.":"Your copy is available to open or share.",13,gray,false),-1,-2);add(b,hero,-1,-2);gap(b,20);
-        long delta=source.bytes-output.meta.bytes;LinearLayout stats=block();add(stats,centered(delta>0?"Reduced file size by":"Output file size",13,gray,false),-1,-2);gap(stats,9);add(stats,centered(size(delta>0?delta:output.meta.bytes),36,delta>0?green:ink,true),-1,-2);gap(stats,5);add(stats,centered(delta>0?Math.round(100d*delta/source.bytes)+"% smaller":"Not smaller · try a different preset",13,delta>0?green:gray,false),-1,-2);gap(stats,14);rule(stats);gap(stats,12);sizeRow(stats,"Before",source.bytes,source.bytes,gray);gap(stats,12);sizeRow(stats,"After",output.meta.bytes,Math.max(source.bytes,output.meta.bytes),blue);gap(stats,9);add(stats,text(output.meta.width+" × "+output.meta.height+" · "+duration(output.meta.duration)+(output.meta.audio?" · Audio included":""),12,gray,false),-1,-2);add(b,stats,-1,-2);gap(b,14);
-        if(saved==null){add(b,button("Preview compressed video",blue,card,()->play(Uri.fromFile(output.file),true)),-1,dp(48));gap(b,8);add(b,button("Try another quality",blue,card,()->{clearOutput();showSettings();}),-1,dp(48));primary(l,"Save compressed video",this::save);}
-        else{LinearLayout actions=row();TextView preview=button("Preview",blue,card,()->play(saved,true));actions.addView(preview,new LinearLayout.LayoutParams(0,-1,1));gap(actions,8);actions.addView(button("Share",blue,card,this::share),new LinearLayout.LayoutParams(0,-1,1));add(b,actions,-1,dp(48));gap(b,12);if(savedLocal&&!sourceRemoved&&delta>0&&original!=null&&Build.VERSION.SDK_INT>=30&&!sourceVersion.isEmpty()&&!original.protectedItem){add(b,button("Remove original video",red,card,this::confirmOriginalRemoval),-1,dp(48));foot(b,"Only after reviewing the saved copy and Android approval.");}else foot(b,sourceRemoved?"Android approved the original trash request.":"Original kept. Removal may be unavailable for protected or picker-selected videos.");primary(l,"Done",()->{clearOutput();source=null;original=null;loadGallery();});}
-        foot(l,saved==null?"Saving a separate copy uses additional space.":sourceRemoved?"Android Trash may still occupy storage.":"No storage recovery is claimed while the original remains.");setContentView(l);
+        if(output==null){showSettings();return;}
+        if(!compactReady){showSettings();}
+        phase=RESULT;compactExtras.setVisibility(View.VISIBLE);bindCompact();
     }
-    private void sizeRow(LinearLayout l,String name,long bytes,long max,int tint){LinearLayout r=row();weight(r,text(name,13,gray,false));add(r,text(size(bytes),15,ink,true),-2,-2);add(l,r,-1,-2);gap(l,7);bar(l,bytes,max,tint);}
     private void save(){
         if(busy||output==null||saved!=null)return;
         if(Build.VERSION.SDK_INT>=29){saveTo(null);return;}
         Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("video/mp4");i.addCategory(Intent.CATEGORY_OPENABLE);i.putExtra(Intent.EXTRA_TITLE,VideoCompressionEngine.filename(source));try{startActivityForResult(i,SAVE);}catch(ActivityNotFoundException e){toast("No save destination available");}
     }
     private void saveTo(Uri destination){
-        if(busy||output==null||saved!=null)return;busy=true;status("Saving and verifying compressed copy…");final int token=++epoch;final VideoCompressionEngine.Output result=output;final String filename=VideoCompressionEngine.filename(source);
+        if(busy||output==null||saved!=null)return;busy=true;saveProgress();final int token=++epoch;final VideoCompressionEngine.Output result=output;final String filename=VideoCompressionEngine.filename(source);
         work=io.submit(()->{try{Uri uri;if(destination==null)uri=VideoCompressionEngine.saveGallery(this,result,filename);else{VideoCompressionEngine.verifyNewDestination(this,source.uri,destination);VideoCompressionEngine.copy(this,result,destination);uri=destination;}
             long before=source.bytes;boolean logged=history.add(null,"compression","Video compressed","Saved copy · "+size(before)+" → "+size(result.meta.bytes),0,1,false);
             runOnUiThread(()->{if(destroyed||token!=epoch)return;busy=false;saved=uri;savedLocal=destination==null;outputReviewed=false;showResult();if(!logged)toast("Video saved, but history could not be recorded");});
@@ -241,7 +294,7 @@ public final class VideoCompressorActivity extends Activity {
         }catch(Exception e){runOnUiThread(()->{if(destroyed||token!=epoch)return;busy=false;showResult();toast("Original kept: copy, access or protection changed.");});}});
     }
     private void showHistory(){
-        if(busy)return;phase=HISTORY;cancelThumbs();LinearLayout l=root();header(l,"Compression history",false);LinearLayout b=body(l);int count=0;
+        if(busy)return;disposeCompact();phase=HISTORY;cancelThumbs();LinearLayout l=root();header(l,"Compression history",false);LinearLayout b=body(l);int count=0;
         for(ActivityHistory.Entry entry:history.entries())if("compression".equals(entry.category)){LinearLayout r=block();add(r,text(entry.title,16,ink,true),-1,-2);gap(r,6);add(r,text(entry.detail,13,gray,false),-1,-2);gap(r,5);add(r,text(android.text.format.DateFormat.getMediumDateFormat(this).format(new Date(entry.timestamp)),12,gray,false),-1,-2);add(b,r,-1,-2);gap(b,10);count++;}
         if(count==0){LinearLayout empty=block();add(empty,centered("No compressed videos yet",18,ink,true),-1,-2);gap(empty,8);add(empty,centered("Saved copies will appear in your history.",13,gray,false),-1,-2);add(b,empty,-1,-2);}foot(l,"History records saved copies, not reclaimed storage.");setContentView(l);
     }
@@ -263,6 +316,6 @@ public final class VideoCompressorActivity extends Activity {
         if(refreshGallery&&!accessPending&&!busy&&!trashPending&&phase==GALLERY){refreshGallery=false;loadGallery();}
     }
     @Override protected void onPause(){foreground=false;super.onPause();}
-    @Override protected void onStop(){super.onStop();stopPlayer();if(phase==ENCODING&&busy){cancelCompression();if(!isFinishing()){showSettings();toast("Compression cancelled when the app left the foreground");}}if(phase==GALLERY&&!busy&&!accessPending&&!trashPending){cancelThumbs();if(galleryJob!=null){galleryJob.cancel();galleryJob=null;}epoch++;loadingGallery=false;videos.clear();galleryVersions.clear();refreshGallery=true;}}
-    @Override protected void onDestroy(){destroyed=true;epoch++;cancelThumbs();handler.removeCallbacks(progressTick);if(galleryJob!=null)galleryJob.cancel();if(transformer!=null)try{transformer.cancel();}catch(RuntimeException ignored){}if(work!=null)work.cancel(true);io.shutdownNow();thumbs.shutdownNow();clearOutput();super.onDestroy();}
+    @Override protected void onStop(){super.onStop();stopPlayer();if(phase==ENCODING&&busy){cancelCompression();if(!isFinishing()){phase=SETTINGS;bindCompact();toast("Compression cancelled when the app left the foreground");}}if(phase==GALLERY&&!busy&&!accessPending&&!trashPending){cancelThumbs();if(galleryJob!=null){galleryJob.cancel();galleryJob=null;}epoch++;loadingGallery=false;videos.clear();galleryVersions.clear();refreshGallery=true;}}
+    @Override protected void onDestroy(){destroyed=true;epoch++;disposeCompact();cancelThumbs();handler.removeCallbacks(progressTick);if(galleryJob!=null)galleryJob.cancel();if(transformer!=null)try{transformer.cancel();}catch(RuntimeException ignored){}if(work!=null)work.cancel(true);io.shutdownNow();thumbs.shutdownNow();clearOutput();super.onDestroy();}
 }
