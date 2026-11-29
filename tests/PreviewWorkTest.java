@@ -20,5 +20,11 @@ public final class PreviewWorkTest {
             release.countDown();check(newest.await(2,TimeUnit.SECONDS));
         }finally{release.countDown();p.shutdownNow();}
         System.out.println("PreviewWork: 8 assertions passed");
+        long mb=1024L*1024;
+        if(PreviewWork.previewEdge(1800,64*mb)!=768||PreviewWork.previewEdge(1800,128*mb)!=1024||PreviewWork.previewEdge(256,64*mb)!=256)throw new AssertionError("preview limits");
+        if(PreviewWork.sampleSize(8000,6000,1024)!=8||PreviewWork.sampleSize(512,256,1024)!=1||PreviewWork.sampleSize(Integer.MAX_VALUE,1,768)!=4194304)throw new AssertionError("bounded sample");
+        if(PreviewWork.photoBudget(4000,3000,3200,32*mb,false)||!PreviewWork.photoBudget(1800,1200,1280,48*mb,false))throw new AssertionError("photo budget");
+        if(PreviewWork.storageBudget(32*mb,Long.MAX_VALUE,16*mb)||!PreviewWork.storageBudget(32*mb,16*mb,16*mb)||PreviewWork.storageBudget(15*mb,0,16*mb))throw new AssertionError("storage budget");
+        if(PreviewWork.remainingHeap(100,80,30)!=50)throw new AssertionError("remaining heap");
     }
 }

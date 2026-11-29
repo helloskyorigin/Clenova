@@ -60,9 +60,9 @@ public final class PhotoCompressorActivity extends Activity {
         File[] stale=getCacheDir().listFiles((d,n)->n.startsWith("clenova-photo-"));
         if(stale!=null)for(File f:stale)if(System.currentTimeMillis()-f.lastModified()>24L*60*60*1000)f.delete();
         trashPending=state!=null&&state.getBoolean("trash_pending");cleanupReceipt=CleanupReceipt.restore(state==null?null:state.getBundle("cleanup_receipt"));
-        if(trashPending){status("Waiting for Android approval");return;}loadGallery();
+        if(trashPending){status("Waiting for Android approval");return;}loadGallery();if(state!=null&&state.getBoolean("unsaved_work"))toast("Unsaved compression session reset. Original photos and saved copies are safe.");
     }
-    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putBoolean("trash_pending",trashPending);if(cleanupReceipt!=null)b.putBundle("cleanup_receipt",cleanupReceipt.save());}
+    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putBoolean("trash_pending",trashPending);b.putBoolean("unsaved_work",phase==ENCODING||phase==RESULT&&!unsaved().isEmpty());if(cleanupReceipt!=null)b.putBundle("cleanup_receipt",cleanupReceipt.save());}
     private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private String tr(String s){return AppStrings.translate(prefs.language(),s);}
     private GradientDrawable shape(int color,int radius){return UiKit.shape(this,color,radius);}
@@ -89,10 +89,10 @@ public final class PhotoCompressorActivity extends Activity {
     private String monthOf(PhotoCompressionEngine.Source s){return months.computeIfAbsent(key(s),k->s.original==null?"Picked files":s.original.modified<=0?"Unknown date":new java.text.SimpleDateFormat("MMMM yyyy",Locale.getDefault()).format(new Date(s.original.modified)));}
     private void status(String msg){LinearLayout l=root();header(l,"Photo Compressor",false);LinearLayout c=col();c.setGravity(Gravity.CENTER);ProgressBar p=new ProgressBar(this);add(c,p,dp(42),dp(42));gap(c,15);add(c,center(msg,14,gray,false),-1,-2);l.addView(c,new LinearLayout.LayoutParams(-1,0,1));setContentView(l);}
     private void cancelThumbs(){thumbEpoch++;for(Future<?> f:thumbJobs)f.cancel(true);thumbJobs.clear();thumbnails.purge();}
-    private void thumbnail(ImageView view,Uri uri,int max){final int token=thumbEpoch;
+    private void thumbnail(ImageView view,Uri uri,int requested){final int max=PreviewWork.previewEdge(requested,Runtime.getRuntime().maxMemory());final int token=thumbEpoch;
         thumbJobs.add(thumbnails.submit(()->{Bitmap b=null;try{
             if(Build.VERSION.SDK_INT>=29)b=getContentResolver().loadThumbnail(uri,new android.util.Size(max,max),null);
-            else {BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;try(InputStream in=getContentResolver().openInputStream(uri)){BitmapFactory.decodeStream(in,null,o);}o.inSampleSize=1;while(Math.max(o.outWidth,o.outHeight)/o.inSampleSize>max*2)o.inSampleSize*=2;o.inJustDecodeBounds=false;try(InputStream in=getContentResolver().openInputStream(uri)){b=BitmapFactory.decodeStream(in,null,o);}}
+            else {BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;try(InputStream in=getContentResolver().openInputStream(uri)){BitmapFactory.decodeStream(in,null,o);}if(o.outWidth<=0||o.outHeight<=0)return;o.inSampleSize=PreviewWork.sampleSize(o.outWidth,o.outHeight,max);o.inJustDecodeBounds=false;try(InputStream in=getContentResolver().openInputStream(uri)){b=BitmapFactory.decodeStream(in,null,o);}}
         }catch(Exception|OutOfMemoryError ignored){}final Bitmap result=b;runOnUiThread(()->{if(destroyed||token!=thumbEpoch||!view.isAttachedToWindow()){if(result!=null)result.recycle();return;}if(result!=null)view.setImageBitmap(result);});}));
     }
     private void loadGallery(){
@@ -208,7 +208,7 @@ public final class PhotoCompressorActivity extends Activity {
             for(int index=0;index<input.size();index++){if(Thread.currentThread().isInterrupted())return;PhotoCompressionEngine.Source s=input.get(index);final int pos=index;
                 runOnUiThread(()->{if(!destroyed&&token==epoch)compressProgress(pos);});
                 PhotoCompressionEngine.Output out=null;String errorText=null;
-                try{if(new StatFs(getCacheDir().getAbsolutePath()).getAvailableBytes()<16L*1024*1024)throw new IOException("Not enough free space");out=PhotoCompressionEngine.compress(this,s,q,f);}
+                try{if(!PreviewWork.storageBudget(new StatFs(getCacheDir().getAbsolutePath()).getAvailableBytes(),0,16L*1024*1024))throw new IOException("Not enough free space");out=PhotoCompressionEngine.compress(this,s,q,f);}
                 catch(Exception|OutOfMemoryError e){errorText=e instanceof IOException&&e.getMessage()!=null?e.getMessage():"Unsupported or unreadable photo";}
                 final PhotoCompressionEngine.Output result=out;final String failure=errorText;
                 if(Thread.currentThread().isInterrupted()){if(result!=null)result.file.delete();return;}
@@ -269,6 +269,6 @@ public final class PhotoCompressorActivity extends Activity {
         if(refreshGallery&&!accessPending&&!busy&&!trashPending&&phase==GALLERY){refreshGallery=false;loadGallery();}
     }
     @Override protected void onPause(){foreground=false;super.onPause();}
-    @Override protected void onStop(){super.onStop();if(phase==ENCODING&&busy){cancelBatch();if(!isFinishing()){showSettings();toast("Compression cancelled when the app left the foreground");}}if(phase==GALLERY&&!busy&&!accessPending&&!trashPending){cancelThumbs();if(scanner!=null){scanner.cancel();scanner=null;}epoch++;loading=false;gallery.clear();months.clear();currentFilter=Collections.emptyList();selected.entrySet().removeIf(e->e.getValue().original!=null);refreshGallery=true;}}
+    @Override protected void onStop(){super.onStop();if(phase==ENCODING&&(busy||resultAnimating)){cancelBatch();if(!isFinishing()){showSettings();toast("Compression cancelled when the app left the foreground");}}if(phase==GALLERY&&!busy&&!accessPending&&!trashPending){cancelThumbs();if(scanner!=null){scanner.cancel();scanner=null;}epoch++;loading=false;gallery.clear();months.clear();currentFilter=Collections.emptyList();selected.entrySet().removeIf(e->e.getValue().original!=null);refreshGallery=true;}}
     @Override protected void onDestroy(){destroyed=true;clearFluid();epoch++;cancelThumbs();if(scanner!=null)scanner.cancel();if(task!=null)task.cancel(true);io.shutdownNow();thumbnails.shutdownNow();clearOutputs();super.onDestroy();}
 }

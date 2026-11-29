@@ -124,12 +124,15 @@ for attempt in $(seq 1 25); do
   dump manual_android_consent
   consent=$(python3 - build/home-plan-evidence/manual_android_consent.xml <<'PY'
 import sys,re,xml.etree.ElementTree as E
-for n in E.parse(sys.argv[1]).iter('node'):
+nodes=list(E.parse(sys.argv[1]).iter('node'))
+for n in nodes:
     pkg=n.get('package','')
     label=n.get('text','').strip().lower()
-    if not (pkg.startswith('com.android.providers.media') or pkg.startswith('com.google.android.providers.media')):
+    if pkg not in ('com.android.providers.media','com.android.providers.media.module','com.google.android.providers.media','com.google.android.providers.media.module','com.android.permissioncontroller','com.google.android.permissioncontroller'):
         continue
-    if label not in ('move to trash','trash','move to bin','move') or n.get('clickable')!='true' or n.get('enabled')!='true':
+    if label not in ('move to trash','trash','move to bin','move','allow') or n.get('clickable')!='true' or n.get('enabled')!='true':
+        continue
+    if label=='allow' and not (n.get('resource-id','').endswith(':id/button1') and any(('trash' in x.get('text','').lower() or 'bin' in x.get('text','').lower()) and x.get('package')==pkg for x in nodes)):
         continue
     a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds')))
     if c>a and d>b:
@@ -140,7 +143,7 @@ PY
   [[ -n "$consent" ]] && break
   sleep 1
 done
-[[ -n "$consent" ]] || { echo 'Native Trash consent button not found; no deletion authorized' >&2; exit 1; }
+[[ -n "$consent" ]] || { echo 'Native Trash consent button not found; no deletion authorized' >&2; cat build/home-plan-evidence/manual_android_consent.xml >&2; exit 1; }
 adb shell input tap $consent
 # The retained fixture must remain present; the selected original must disappear
 # from its original location and be represented by a real Android Trash file.

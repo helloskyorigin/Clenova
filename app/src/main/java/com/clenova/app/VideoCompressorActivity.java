@@ -71,9 +71,9 @@ public final class VideoCompressorActivity extends Activity {
         File[] stale=getCacheDir().listFiles((dir,name)->name.startsWith("clenova-compress-")&&name.endsWith(".mp4"));
         if(stale!=null)for(File f:stale)if(System.currentTimeMillis()-f.lastModified()>24L*60*60*1000)f.delete();
         if(trashPending){status("Waiting for Android approval");return;}
-        loadGallery();
+        loadGallery();if(state!=null&&state.getBoolean("unsaved_work"))toast("Unsaved compression session reset. Original video and saved copies are safe.");
     }
-    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putBoolean("trash_pending",trashPending);if(cleanupReceipt!=null)b.putBundle("cleanup_receipt",cleanupReceipt.save());}
+    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putBoolean("trash_pending",trashPending);b.putBoolean("unsaved_work",phase==ENCODING||phase==RESULT&&saved==null);if(cleanupReceipt!=null)b.putBundle("cleanup_receipt",cleanupReceipt.save());}
     private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private String tr(String s){return AppStrings.translate(prefs.language(),s);}
     private GradientDrawable shape(int color,int radius){return UiKit.shape(this,color,radius);}
@@ -104,7 +104,8 @@ public final class VideoCompressorActivity extends Activity {
     private String duration(long ms){if(ms<=0)return "Unknown duration";long s=ms/1000;return s>=3600?String.format(Locale.getDefault(),"%d:%02d:%02d",s/3600,s/60%60,s%60):String.format(Locale.getDefault(),"%02d:%02d",s/60,s%60);}
     private void status(String message){LinearLayout l=root();header(l,"Video Compressor",false);LinearLayout b=col();b.setGravity(Gravity.CENTER);ProgressBar p=new ProgressBar(this);add(b,p,dp(44),dp(44));gap(b,16);add(b,centered(message,15,gray,false),-1,-2);l.addView(b,new LinearLayout.LayoutParams(-1,0,1));setContentView(l);}
     private void cancelThumbs(){thumbEpoch++;for(Future<?> f:thumbnailJobs)f.cancel(true);thumbnailJobs.clear();thumbs.purge();}
-    private void thumb(ImageView view,Uri uri,int max){
+    private void thumb(ImageView view,Uri uri,int requested){
+        final int max=PreviewWork.previewEdge(requested,Runtime.getRuntime().maxMemory());
         final int token=thumbEpoch;
         thumbnailJobs.add(thumbs.submit(()->{Bitmap b=null;try{if(Build.VERSION.SDK_INT>=29)b=getContentResolver().loadThumbnail(uri,new android.util.Size(max,max),null);else b=VideoCompressionEngine.thumb(this,uri,max).bitmap;}catch(Exception|OutOfMemoryError ignored){}
             final Bitmap result=b;runOnUiThread(()->{if(destroyed||token!=thumbEpoch||!view.isAttachedToWindow()){if(result!=null)result.recycle();return;}if(result!=null)view.setImageBitmap(result);});}));
@@ -236,7 +237,7 @@ public final class VideoCompressorActivity extends Activity {
     private void startCompression(){
         if(busy||source==null||destroyed||!compactReady||phase!=SETTINGS)return;clearOutput();
         long estimate=preset.estimate(source),available=new StatFs(getCacheDir().getAbsolutePath()).getAvailableBytes();
-        if(available<Math.max(32L*1024*1024,estimate+16L*1024*1024)){dialog().setTitle("Not enough free space").setMessage("Free up some storage or choose a smaller preset. The original is safe.").setPositiveButton("Done",null).show();return;}
+        if(available<32L*1024*1024||!PreviewWork.storageBudget(available,estimate,16L*1024*1024)){dialog().setTitle("Not enough free space").setMessage("Free up some storage or choose a smaller preset. The original is safe.").setPositiveButton("Done",null).show();return;}
         busy=true;encoding=true;phase=ENCODING;temp=new File(getCacheDir(),"clenova-compress-"+UUID.randomUUID()+".mp4");final int token=++epoch;final File target=temp;final VideoCompressionEngine.Source input=source;final VideoCompressionEngine.Preset chosenPreset=preset;compressionProgress(-1,false);
         FrameLayout content=findViewById(android.R.id.content);if(content!=null){compressFx=new FluidCompressOverlay(this,compactPreview,true);compressFx.setClickable(false);compressFx.setFocusable(false);content.addView(compressFx,new FrameLayout.LayoutParams(-1,-1));compressFx.start();}
         try{

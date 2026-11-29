@@ -1212,9 +1212,10 @@ public final class MainActivity extends Activity {
     @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)dupCache.evictAll();}
     @Override public void onLowMemory(){super.onLowMemory();dupCache.evictAll();}
     private boolean thumbAccess(SmartMediaScan.Item item){return item.image?SmartMediaScan.hasPhotoAccess(this):SmartMediaScan.hasVideoAccess(this);}
-    private void loadDupThumb(android.widget.ImageView image,SmartMediaScan.Item item,int size,int generation){
+    private void loadDupThumb(android.widget.ImageView image,SmartMediaScan.Item item,int requestedSize,int generation){
+        final int size=PreviewWork.previewEdge(requestedSize,Runtime.getRuntime().maxMemory());
         if(generation!=dupThumbGeneration||!thumbAccess(item))return;
-        String key=item.uri.toString()+":"+item.modified+":"+item.bytes+":"+item.generation+":"+size;android.graphics.Bitmap cached=dupCache.get(key);if(cached!=null){image.setImageBitmap(cached);return;}
+        String key=item.uri.toString()+":"+item.storeVersion+":"+item.addedGeneration+":"+item.modified+":"+item.bytes+":"+item.generation+":"+size;android.graphics.Bitmap cached=dupCache.get(key);if(cached!=null){image.setImageBitmap(cached);return;}
         try{dupThumbs.execute(()->{
             if(generation!=dupThumbGeneration||!thumbAccess(item))return;android.graphics.Bitmap bitmap=null;
             try{
@@ -1224,10 +1225,10 @@ public final class MainActivity extends Activity {
                 }else{
                     android.graphics.BitmapFactory.Options opts=new android.graphics.BitmapFactory.Options();opts.inJustDecodeBounds=true;
                     try(java.io.InputStream in=getContentResolver().openInputStream(item.uri)){android.graphics.BitmapFactory.decodeStream(in,null,opts);}
-                    if(opts.outWidth<=0||opts.outHeight<=0)return;int factor=1;while(Math.max(opts.outWidth,opts.outHeight)/factor>size*2)factor*=2;
+                    if(opts.outWidth<=0||opts.outHeight<=0)return;int factor=PreviewWork.sampleSize(opts.outWidth,opts.outHeight,size);
                     opts.inSampleSize=factor;opts.inJustDecodeBounds=false;try(java.io.InputStream in=getContentResolver().openInputStream(item.uri)){bitmap=android.graphics.BitmapFactory.decodeStream(in,null,opts);}
                 }
-            }catch(Exception ignored){}
+            }catch(Exception|OutOfMemoryError ignored){}
             if(bitmap==null)return;final android.graphics.Bitmap loaded=bitmap;
             runOnUiThread(()->{if(generation!=dupThumbGeneration||isDestroyed()||!thumbAccess(item)||!image.isAttachedToWindow()){loaded.recycle();return;}if(loaded.getByteCount()<=dupCache.maxSize()/2)dupCache.put(key,loaded);image.setImageBitmap(loaded);});
         });}catch(java.util.concurrent.RejectedExecutionException ignored){}

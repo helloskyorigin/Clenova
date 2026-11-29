@@ -22,5 +22,25 @@ final class PreviewWork {
     static int cacheBytes(long heapBytes){
         return (int)Math.max(1024*1024,Math.min(12L*1024*1024,heapBytes/16));
     }
+    static int previewEdge(int requested,long heapBytes){
+        return Math.max(1,Math.min(requested,heapBytes<=96L*1024*1024?768:heapBytes<=160L*1024*1024?1024:1800));
+    }
+    static int sampleSize(int width,int height,int edge){
+        if(width<=0||height<=0||edge<=0)throw new IllegalArgumentException("Invalid image bounds");
+        long largest=Math.max(width,height);int sample=1;
+        while((largest+sample-1)/sample>edge&&sample<(1<<30))sample*=2;
+        return sample;
+    }
+    static boolean photoBudget(int width,int height,int edge,long availableHeap,boolean legacy){
+        if(width<=0||height<=0||edge<=0||availableHeap<=0)return false;
+        double ratio=Math.min(1d,edge/(double)Math.max(width,height));
+        long pixels=Math.max(1,Math.round(width*ratio))*Math.max(1,Math.round(height*ratio));
+        // Bounded decoder, optional rotation/alpha flattening and encoder overhead.
+        return pixels<=(availableHeap-8L*1024*1024)/(legacy?32L:12L)&&availableHeap>=8L*1024*1024;
+    }
+    static long remainingHeap(long max,long total,long free){return Math.max(0,max-Math.max(0,total-free));}
+    static boolean storageBudget(long available,long estimated,long reserve){
+        return available>=0&&estimated>=0&&reserve>=0&&available>=reserve&&estimated<=available-reserve;
+    }
     private PreviewWork(){}
 }

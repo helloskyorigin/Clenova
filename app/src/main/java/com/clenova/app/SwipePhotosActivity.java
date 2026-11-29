@@ -175,17 +175,18 @@ public final class SwipePhotosActivity extends Activity {
     private TextView decisionControl(LinearLayout parent,String glyph,String title,int tint,int fill,int action){
         LinearLayout c=col();c.setGravity(Gravity.CENTER);TextView b=button(glyph,tint,fill,()->{if(action==SKIP){if(shown!=null&&previewReady&&!loading&&!animating)showPreview(shown);}else decide(action);});b.setBackground(rounded(fill,40));b.setTextSize(action==SKIP?24:32);b.setContentDescription(tr(title));int size=action==SKIP?44:62;add(c,b,dp(size),dp(size));gap(c,4);add(c,label(title,12,tint,true),-2,-2);add(parent,c,-2,-2);return b;
     }
-    private Bitmap decode(SmartMediaScan.Item item,int max)throws Exception{
+    private Bitmap decode(SmartMediaScan.Item item,int requested)throws Exception{
+        final int max=PreviewWork.previewEdge(requested,Runtime.getRuntime().maxMemory());
         if(Build.VERSION.SDK_INT>=28)return ImageDecoder.decodeBitmap(ImageDecoder.createSource(getContentResolver(),item.uri),(decoder,info,source)->{
             int w=info.getSize().getWidth(),h=info.getSize().getHeight();float scale=Math.min(1f,max/(float)Math.max(w,h));decoder.setTargetSize(Math.max(1,Math.round(w*scale)),Math.max(1,Math.round(h*scale)));decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
         });
         BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;try(InputStream in=getContentResolver().openInputStream(item.uri)){BitmapFactory.decodeStream(in,null,o);}
-        if(o.outWidth<=0||o.outHeight<=0)return null;o.inSampleSize=1;while(Math.max(o.outWidth,o.outHeight)/o.inSampleSize>max)o.inSampleSize*=2;o.inJustDecodeBounds=false;
+        if(o.outWidth<=0||o.outHeight<=0)return null;o.inSampleSize=PreviewWork.sampleSize(o.outWidth,o.outHeight,max);o.inJustDecodeBounds=false;
         try(InputStream in=getContentResolver().openInputStream(item.uri)){return BitmapFactory.decodeStream(in,null,o);}
     }
     private void loadPhoto(SmartMediaScan.Item current){
         final int token=++imageEpoch;
-        previewTask=previews.submit(()->{Bitmap b=null;try{b=decode(current,1400);}catch(Exception ignored){}final Bitmap bitmap=b;
+        previewTask=previews.submit(()->{Bitmap b=null;try{b=decode(current,1400);}catch(Exception|OutOfMemoryError ignored){}final Bitmap bitmap=b;
             runOnUiThread(()->{if(destroyed||token!=imageEpoch||shown!=current||reviewing){if(bitmap!=null)bitmap.recycle();return;}
                 previewReady=bitmap!=null;if(bitmap!=null){photo.setImageBitmap(bitmap);photoStatus.setVisibility(View.GONE);}else photoStatus.setText("Photo unavailable · Skip to continue");
                 boolean enabled=previewReady&&eligible(current);removeButton.setEnabled(enabled);removeButton.setAlpha(enabled?1f:.35f);
@@ -219,7 +220,7 @@ public final class SwipePhotosActivity extends Activity {
         LinearLayout box=col();box.setPadding(dp(12),dp(12),dp(12),dp(12));ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);add(box,image,-1,dp(Math.max(100,Math.min(420,getResources().getConfiguration().screenHeightDp-200))));
         TextView message=label(date(i)+" · "+size(i.bytes),13,muted,false);add(box,message,-1,-2);
         AlertDialog dialog=new AlertDialog.Builder(this,dialogTheme()).setTitle("Photo preview").setView(box).setPositiveButton("Done",null).create();dialog.show();
-        previews.submit(()->{Bitmap b=null;try{b=decode(i,1800);}catch(Exception ignored){}final Bitmap bitmap=b;runOnUiThread(()->{if(!dialog.isShowing()||destroyed){if(bitmap!=null)bitmap.recycle();return;}if(bitmap!=null)image.setImageBitmap(bitmap);else message.setText("Photo unavailable");});});
+        previews.submit(()->{Bitmap b=null;try{b=decode(i,1800);}catch(Exception|OutOfMemoryError ignored){}final Bitmap bitmap=b;runOnUiThread(()->{if(!dialog.isShowing()||destroyed){if(bitmap!=null)bitmap.recycle();return;}if(bitmap!=null)image.setImageBitmap(bitmap);else message.setText("Photo unavailable");});});
     }
     private void approve(SmartMediaScan.Item request){
         if(Build.VERSION.SDK_INT<30||loading||approvedPending||verifying||!SmartMediaScan.hasPhotoAccess(this)||!eligible(request))return;

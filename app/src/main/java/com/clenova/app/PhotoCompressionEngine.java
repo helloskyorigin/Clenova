@@ -107,6 +107,8 @@ final class PhotoCompressionEngine {
         try(InputStream in=open(c,s.uri)){BitmapFactory.decodeStream(in,null,bounds);}
         String actual=bounds.outMimeType;
         if(actual==null||bounds.outWidth<1||bounds.outHeight<1)throw new IOException("Unsupported or damaged photo");
+        Runtime runtime=Runtime.getRuntime();
+        if(!PreviewWork.photoBudget(bounds.outWidth,bounds.outHeight,preset.edge,PreviewWork.remainingHeap(runtime.maxMemory(),runtime.totalMemory(),runtime.freeMemory()),Build.VERSION.SDK_INT<28))throw new IOException("Not enough memory for this quality. Choose a smaller preset.");
         checkAnimation(c,s,actual);String mime=targetMime(actual,format);byte[] inputHash=sourceDigest(c,s);
         File file=File.createTempFile("clenova-photo-",extension(mime),c.getCacheDir());boolean ok=false;Bitmap b=null,flat=null;
         try{
