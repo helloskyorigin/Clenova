@@ -128,6 +128,7 @@ public final class MainActivity extends Activity {
     private int cleanScrollY;
     private boolean completionVisible;
     private boolean mediaVerificationPending,mediaVerificationApproved;
+    private boolean agentSettingsVisible;
     private boolean storageVisible, settingsVisible, agentPrefsVisible, protectionVisible, foldersVisible, filesVisible, historyVisible, permissionsVisible, privacyVisible, helpVisible, feedbackVisible, policyVisible, termsVisible, aboutVisible;
     private ScrollView aboutScroll;
     private int aboutScrollY;
@@ -353,6 +354,7 @@ public final class MainActivity extends Activity {
         if(state!=null && state.getBoolean("folders_visible")){openProtectedFolders();return;}
         if(state!=null && state.getBoolean("protection_visible")){openProtection();return;}
         if(state!=null && state.getBoolean("agent_prefs_visible")){openAgentPreferences();return;}
+        if(state!=null && state.getBoolean("agent_settings_visible")&&agentVisible){openAgentSettings();return;}
         if(state!=null && state.getBoolean("settings_visible")){openSettings();if(state.getBoolean("rating_open")){ratingStars=Math.max(0,Math.min(5,state.getInt("rating_stars")));showRatingSheet();}return;}
         if(state!=null && (state.getBoolean("home_plan_visible")||state.getInt("home_photo_category")!=0)){homePhotoCategory=0;showHomePlan();return;}
         if(state!=null && state.getBoolean("storage_visible")){openStorage();return;}
@@ -395,7 +397,7 @@ public final class MainActivity extends Activity {
         state.putInt("tool_scan_route",videoAfterScan?2:dupAfterScan?1:similarAfterScan?3:shotAfterScan?4:0);
         state.putInt("tool_agent_task",agentScanTask);state.putBoolean("tool_agent_origin",agentTaskOrigin);
         state.putInt("clean_scroll_y",cleanScroll==null?cleanScrollY:cleanScroll.getScrollY());
-        state.putBoolean("settings_visible",settingsVisible);
+        state.putBoolean("settings_visible",settingsVisible);state.putBoolean("agent_settings_visible",agentSettingsVisible&&settingsVisible&&agentVisible);
         state.putBoolean("rating_open",ratingDialog!=null&&ratingDialog.isShowing());
         state.putInt("rating_stars",ratingStars);
         state.putBoolean("agent_prefs_visible",agentPrefsVisible);state.putBoolean("agent_prefs_from_home",agentPreferencesFromHome);
@@ -674,7 +676,7 @@ public final class MainActivity extends Activity {
         stopRealVideo();realShotVisible=false;realShotReview=false;realShotPreview=false;realVideoVisible=false;realVideoReview=false;realVideoPreview=false;
         realSimilarVisible=false;realSimilarReview=false;realDupVisible=false;realDupReview=false;scanVisible=false;scanReviewVisible=false;
         dupAfterScan=false;similarAfterScan=false;videoAfterScan=false;shotAfterScan=false;nextThumbGeneration();
-        settingsVisible=false;agentPrefsVisible=false;historyVisible=false;protectionVisible=false;filesVisible=false;foldersVisible=false;permissionsVisible=false;privacyVisible=false;helpVisible=false;feedbackVisible=false;aboutVisible=false;termsVisible=false;policyVisible=false;
+        settingsVisible=false;agentSettingsVisible=false;agentPrefsVisible=false;historyVisible=false;protectionVisible=false;filesVisible=false;foldersVisible=false;permissionsVisible=false;privacyVisible=false;helpVisible=false;feedbackVisible=false;aboutVisible=false;termsVisible=false;policyVisible=false;
         storageVisible=false;cleanVisible=false;agentVisible=true;agentTaskVisible=activeChat!=null;agentTaskOrigin=false;agentShortcut=false;cleanScroll=null;
         restoreAgentWindow();
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
@@ -786,7 +788,7 @@ public final class MainActivity extends Activity {
         space(layout,24);add(layout,txt("AGENT CONTROLS",11,GRAY,600),-1,-2);space(layout,10);
         add(layout,agentDrawerRow("bolt","Autopilot",false,false,()->{dialog.dismiss();restoreAgentWindow();agentShortcut=true;agentPreferencesFromHome=false;openAgentPreferences();}),-1,-2);space(layout,7);
         add(layout,agentDrawerRow("history","Activity history",false,false,()->{dialog.dismiss();restoreAgentWindow();agentShortcut=true;historyFilter=0;historyScrollY=0;openHistory();}),-1,-2);space(layout,7);
-        add(layout,agentDrawerRow("settings","Agent settings",false,false,()->{dialog.dismiss();restoreAgentWindow();agentShortcut=false;openSettings();}),-1,-2);
+        add(layout,agentDrawerRow("settings","Agent settings",false,false,()->{dialog.dismiss();openAgentSettings();}),-1,-2);
         space(layout,24);add(layout,txt("PRIVACY",11,GRAY,600),-1,-2);space(layout,10);
         add(layout,agentDrawerRow("trash","Clear conversation",false,true,()->{
             dialog.dismiss();
@@ -2306,7 +2308,7 @@ public final class MainActivity extends Activity {
         add(l,headerControl("settings",tr("Settings"),INK,this::openSettings),dp(48),dp(48));return l;
     }
     private void openSettings(){
-        agentPreferencesFromHome=false;
+        agentSettingsVisible=false;agentPreferencesFromHome=false;
         rememberHomeScroll();restoreAgentWindow();
         if(agentVisible&&agentShortcut){agentShortcut=false;scanResult=null;agentLiveResult=null;agentResultChat="";showAgent();return;}
         scanResult=null; // protection rules may change in settings; re-scan before recommending again.
@@ -2314,6 +2316,48 @@ public final class MainActivity extends Activity {
         if(cleanScroll!=null){cleanScrollY=cleanScroll.getScrollY();cleanScroll=null;}
         aboutVisible=false;aboutScroll=null;policyVisible=false;termsVisible=false;policyScroll=null;feedbackVisible=false;helpVisible=false;hideHelpKeyboard();permissionsVisible=false;privacyVisible=false;
         historyDetailId=null;historyScroll=null;historyScrollY=0;historyVisible=false;filesVisible=false;foldersVisible=false;protectionVisible=false;agentPrefsVisible=false;settingsVisible=true;setContentView(settingsScreen());
+    }
+    /** Dedicated Agent settings landing interface. Child screens are a later design phase. */
+    private void openAgentSettings(){
+        if(agentBusy()||!agentVisible)return;
+        restoreAgentWindow();agentShortcut=false;agentPreferencesFromHome=false;
+        // Do not retain a stale cleanup plan across settings navigation.
+        scanResult=null;agentLiveResult=null;agentResultChat="";
+        agentPrefsVisible=false;historyVisible=false;historyDetailId=null;historyScroll=null;
+        protectionVisible=false;foldersVisible=false;filesVisible=false;permissionsVisible=false;privacyVisible=false;
+        helpVisible=false;feedbackVisible=false;aboutVisible=false;policyVisible=false;termsVisible=false;
+        settingsVisible=true;agentSettingsVisible=true;setContentView(agentSettingsScreen());
+    }
+    private LinearLayout agentSettingsScreen(){
+        LinearLayout root=column();root.setBackgroundColor(BG);root.setPadding(dp(UiKit.gutter(this)),v(8),dp(UiKit.gutter(this)),v(8));
+        add(root,pageHeader("Agent settings",tr("Back to Agent"),this::showAgent,null,null,null),-1,-2);
+        ScrollView scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        LinearLayout body=column();body.setPadding(0,v(6),0,v(16));scroll.addView(body,new ScrollView.LayoutParams(-1,-2));root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1f));
+        LinearLayout hero=row();hero.setMinimumHeight(dp(88));hero.setBackground(round(WHITE,20));hero.setPadding(dp(10),dp(8),dp(14),dp(8));
+        add(hero,new LivingAgentOrb(this,AgentOrbState.IDLE,true),dp(82),dp(76));gap(hero,10);
+        LinearLayout identity=column();add(identity,txt("Your Agent",18,INK,700),-1,-2);space(identity,5);
+        add(identity,txt("Intelligence with control.",12,GRAY,400),-1,-2);weight(hero,identity);add(body,hero,-1,-2);space(body,24);
+        add(body,txt("PREFERENCES",11,GRAY,600),-1,-2);space(body,9);
+        add(body,agentSettingsRow("language","Agent language","Choose response language"),-1,-2);space(body,7);
+        add(body,agentSettingsRow("bell","Notifications","Agent updates and alerts"),-1,-2);space(body,22);
+        add(body,txt("SAFETY & ACCESS",11,GRAY,600),-1,-2);space(body,9);
+        add(body,agentSettingsRow("shield","Cleanup protection","Keep important files safe"),-1,-2);space(body,7);
+        add(body,agentSettingsRow("lock","Agent permissions","Manage device access"),-1,-2);space(body,7);
+        add(body,agentSettingsRow("message","Conversation privacy","Temporary local conversations"),-1,-2);space(body,20);
+        LinearLayout safety=row();safety.setBackground(round(0xffe8f6ec,15));safety.setPadding(dp(14),dp(12),dp(14),dp(12));
+        add(safety,new Glyph(this,"shield",GREEN),dp(26),dp(26));gap(safety,12);
+        LinearLayout copy=column();add(copy,txt("You're always in control.",13,GREEN,600),-1,-2);space(copy,4);
+        add(copy,txt("Nothing is removed without approval.",11,INK,400),-1,-2);weight(safety,copy);add(body,safety,-1,-2);
+        return root;
+    }
+    private LinearLayout agentSettingsRow(String icon,String title,String subtitle){
+        LinearLayout line=row();line.setMinimumHeight(dp(58));line.setPadding(dp(11),dp(9),dp(11),dp(9));line.setBackground(round(WHITE,14));
+        FrameLayout mark=new FrameLayout(this);mark.setBackground(round(PALE,11));
+        mark.addView(new Glyph(this,icon,BLUE),new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.CENTER));add(line,mark,dp(37),dp(37));gap(line,12);
+        LinearLayout labels=column();add(labels,txt(title,14,INK,600),-1,-2);space(labels,4);add(labels,txt(subtitle,11,GRAY,400),-1,-2);weight(line,labels);gap(line,8);
+        add(line,new Glyph(this,"chevron",GRAY),dp(14),dp(14));
+        // Visual-only in this sprint: no fake toggle, placeholder destination or side effect.
+        return line;
     }
     private LinearLayout settingsScreen(){
         LinearLayout root=column();root.setBackgroundColor(BG);
@@ -2330,7 +2374,7 @@ public final class MainActivity extends Activity {
         addSettingsGroup(body,"AI Agent",new String[][]{
             {"bot","Agent preferences",""},{"shield","Cleanup protection",""},{"history","Activity history",""}
         });
-        if(agentVisible&&(getApplicationInfo().flags&android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0){scanButton(body,relayToken.isEmpty()?"Connect AI (private test)":"Disconnect AI",false,()->{if(agentBusy())return;if(!relayToken.isEmpty()){relayEndpoint="";relayToken="";folderToast("AI disconnected");openSettings();}else configureAgentRelay();});space(body,12);}
+        if((getApplicationInfo().flags&android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0){scanButton(body,relayToken.isEmpty()?"Connect AI (private test)":"Disconnect AI",false,()->{if(agentBusy())return;if(!relayToken.isEmpty()){relayEndpoint="";relayToken="";folderToast("AI disconnected");openSettings();}else configureAgentRelay();});space(body,12);}
         addSettingsGroup(body,"Privacy & security",new String[][]{
             {"lock","App permissions",""},{"shield","Privacy & data",""}
         });
@@ -4088,6 +4132,7 @@ public final class MainActivity extends Activity {
         if(filesVisible || foldersVisible){openProtection();return;}
         if(agentPrefsVisible){leaveAgentPreferences();return;}
         if(protectionVisible){openSettings();return;}
+        if(agentSettingsVisible&&settingsVisible&&agentVisible){showAgent();return;}
         if(settingsVisible || storageVisible){returnToDashboard();return;}
         if(completionVisible){if(manualDuplicates||manualSimilar||manualVideos||manualShots||manualLargeFiles||manualUnused)showTools();else leaveCleanupOutcome();return;}
         if(toolsVisible){showHome();return;}

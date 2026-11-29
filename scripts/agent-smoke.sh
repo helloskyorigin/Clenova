@@ -89,6 +89,15 @@ dump drawer_settings_entry
 tap build/agent-evidence/drawer_settings_entry.xml 'Agent settings'
 dump drawer_settings
 grep -F 'Back to Agent' build/agent-evidence/drawer_settings.xml
+python3 - build/agent-evidence/drawer_settings.xml <<'PY'
+import sys,xml.etree.ElementTree as E
+nodes=list(E.parse(sys.argv[1]).iter('node'))
+labels={n.get('text') for n in nodes}
+for label in ('Agent settings','Your Agent','Intelligence with control.','PREFERENCES','Agent language','Notifications','SAFETY & ACCESS','Cleanup protection','Agent permissions','Conversation privacy'):
+    assert label in labels,'Missing Agent Settings surface: '+label
+for label in ('Appearance','Autopilot','Activity history','Connect AI (private test)','Disconnect AI','About Clenova'):
+    assert label not in labels,'Unexpected general/developer setting: '+label
+PY
 adb shell input keyevent 4
 sleep 1
 dump settings_return
