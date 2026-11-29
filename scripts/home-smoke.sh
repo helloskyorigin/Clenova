@@ -78,6 +78,12 @@ grep -F "Media access needed" build/home-evidence/home_similar_permission.xml
 adb shell input keyevent 4
 sleep 1
 tools_dump home_review_plan
+tools_tap build/home-evidence/home_review_plan.xml "Large videos"
+tools_dump home_video_permission
+grep -F "Media access needed" build/home-evidence/home_video_permission.xml
+adb shell input keyevent 4
+sleep 1
+tools_dump home_review_plan
 tools_tap build/home-evidence/home_review_plan.xml "Back to Home"
 tools_dump home_after_storage
 verify_home_primary build/home-evidence/home_after_storage.xml

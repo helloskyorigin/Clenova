@@ -36,3 +36,7 @@
 ## Review Plan photo categories
 
 - Duplicate and Similar Photos now open real permission-scoped photo scans and share a foreground photo snapshot. Actual groups, bytes and thumbnails replace sample numbers after a successful scan. Duplicate groups retain protected copies; similar best shots are locked and selection remains manual. Save selection only updates the in-memory plan; Back discards unsaved changes. Rotation/recreation safely discards volatile selections and requires a fresh check. Existing standalone manual tool workflows remain separate. Final plan approval stays disabled until its own phase; no selection can reach a destructive action. Videos remain unimplemented in this flow.
+
+## Review Plan large videos
+
+- Compact native two-column gallery, real video-only scan, paginated thumbnails, duration, last-modified date, file size, largest/newest/oldest sorting and playback preview. No automatic selection. Keep and Save selection only affect the volatile plan; approval stays disabled. Separate photo and video snapshots preserve saved selections across category visits when access remains valid; aggregate totals use measured selections only. Recreating the Activity discards volatile plan data. Existing standalone video removal workflow unchanged.
