@@ -56,6 +56,10 @@ jobs:
           javac -d /tmp/clenova-tests app/src/main/java/com/clenova/app/SmartSheetPolicy.java tests/SmartSheetPolicyTest.java app/src/main/java/com/clenova/app/AgentReplyLanguage.java tests/AgentReplyLanguageTest.java
           java -cp /tmp/clenova-tests com.clenova.app.SmartSheetPolicyTest
           java -cp /tmp/clenova-tests com.clenova.app.AgentReplyLanguageTest
+      - name: Verify Agent intelligence and safe suggestions
+        run: |
+          javac -d /tmp/clenova-tests app/src/main/java/com/clenova/app/AgentActions.java app/src/main/java/com/clenova/app/AgentReplyLanguage.java app/src/main/java/com/clenova/app/AgentIntelligence.java tests/AgentIntelligenceTest.java
+          java -cp /tmp/clenova-tests com.clenova.app.AgentIntelligenceTest
       - name: Verify Agent routing
         run: |
           javac -d /tmp/clenova-tests app/src/main/java/com/clenova/app/AgentActions.java tests/AgentActionsTest.java

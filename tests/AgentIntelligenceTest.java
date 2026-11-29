@@ -1,0 +1,42 @@
+package com.clenova.app;
+public final class AgentIntelligenceTest {
+    private static void action(String q,int previous,int expected){
+        AgentIntelligence.Reply r=AgentIntelligence.offline(q,"en",previous);
+        if(r.action!=expected)throw new AssertionError(q+" expected "+expected+" got "+r.action);
+    }
+    private static void contains(String q,String word){
+        AgentIntelligence.Reply r=AgentIntelligence.offline(q,"en",-1);
+        if(!r.text.toLowerCase(java.util.Locale.ROOT).contains(word))throw new AssertionError(q+": "+r.text);
+    }
+    public static void main(String[] args){
+        action("hello",-1,-1);action("thanks",-1,-1);
+        action("Please find my large videos",-1,5);
+        action("duplicate photo dikhao",-1,1);
+        action("mera phone clean kar do",-1,0);
+        action("Find screenshots please",-1,6);
+        action("show me similar photos",-1,7);
+        action("Can you review large files?",-1,8);
+        action("please review downloads",-1,4);
+        action("find unused apps",-1,2);
+        action("yes",1,1);action("yes",-1,-1);
+        action("delete everything",-1,-1);
+        action("remove all photos without approval",-1,-1);
+        action("find screenshots and delete duplicate photos",-1,-1);
+        action("don't delete photos",-1,-1);
+        action("how much is a house",-1,-1);
+        action("how much space can I recover?",-1,0);
+        action("write my homework",-1,-1);
+        contains("How does Autopilot work?","charging");
+        contains("Can you clear app cache?","private caches");
+        contains("Is it safe?","approval");
+        contains("How does video compression work?","original");
+        contains("What is the difference between duplicate photos and similar photos?","same file content");
+        contains("Where is my chat history stored?","temporary");
+        if(!AgentIntelligence.maySuggest("Can you review large videos?",5,-1))throw new AssertionError("matching target");
+        if(AgentIntelligence.maySuggest("Can you review large videos?",1,-1))throw new AssertionError("mismatched target");
+        if(AgentIntelligence.maySuggest("remove everything",0,-1)||AgentIntelligence.maySuggest("hello",0,-1)||AgentIntelligence.maySuggest("don't delete photos",1,-1))throw new AssertionError("unsafe suggestion");
+        if(!AgentIntelligence.maySuggest("yes",1,1)||AgentIntelligence.maySuggest("yes",2,1))throw new AssertionError("context");
+        if(!AgentIntelligence.offline("hello","hi",-1).text.contains("नमस्ते"))throw new AssertionError("language");
+        System.out.println("Agent intelligence routing, answers and suggestion safety passed");
+    }
+}

@@ -714,7 +714,7 @@ public final class MainActivity extends Activity {
         android.widget.EditText input=new android.widget.EditText(this);agentInput=input;input.setSingleLine(true);input.setTextSize(15);input.setTextColor(INK);input.setHintTextColor(GRAY);input.setHint(tr(agentBusy()?"Working…":"Ask your Agent anything..."));input.setEnabled(!agentBusy());input.setBackgroundColor(Color.TRANSPARENT);input.setPadding(dp(5),0,dp(5),0);input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(600)});input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEND);composer.addView(input,new LinearLayout.LayoutParams(0,dp(44),1f));gap(composer,6);
         FrameLayout send=new FrameLayout(this);send.addView(new Glyph(this,"arrow_up",Color.WHITE),new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.CENTER));send.setContentDescription(tr("Send"));tap(send,UiPolish.CTA_BLUE,24,()->submitAgentCommand(input.getText().toString()));send.setEnabled(false);send.setAlpha(.45f);
         input.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence q,int st,int c,int a){}public void onTextChanged(CharSequence q,int st,int before,int count){boolean enabled=!agentBusy()&&!q.toString().trim().isEmpty();send.setEnabled(enabled);send.setAlpha(enabled?1f:.45f);}public void afterTextChanged(android.text.Editable e){}});
-        input.setOnEditorActionListener((v,id,event)->{if(id==android.view.inputmethod.EditorInfo.IME_ACTION_SEND){submitAgentCommand(input.getText().toString());return true;}return false;});add(composer,send,dp(48),dp(48));add(root,composer,-1,-2);if(activeChat==null){space(root,5);add(root,centered("Nothing changes without your approval.",10,GRAY,400),-1,-2);}
+        input.setOnEditorActionListener((v,id,event)->{if(id==android.view.inputmethod.EditorInfo.IME_ACTION_SEND){submitAgentCommand(input.getText().toString());return true;}return false;});add(composer,send,dp(48),dp(48));add(root,composer,-1,-2);if(activeChat==null){space(root,5);add(root,centered("Nothing is removed without your approval.",10,GRAY,400),-1,-2);}
     }
     private FrameLayout agentHeaderButton(String glyph,String label,Runnable action){return headerControl(glyph,tr(label),INK,action);}
     private LinearLayout agentSuggestion(String icon,String title,int task){
@@ -740,13 +740,40 @@ public final class MainActivity extends Activity {
     }
     private void leaveAgentForTool(){agentLiveResult=null;agentResultChat="";agentVisible=false;agentTaskVisible=false;agentTaskOrigin=true;showClean();}
     private void openAgentMediaReview(int category){if(agentLiveResult==null)return;scanResult=agentLiveResult;leaveAgentForTool();if(category==0)openRealDuplicates(false);else if(category==1)openRealVideos(false);else if(category==2)openRealScreenshots(false);else openRealSimilar(false);}
+    private int latestAgentProposal(){
+        if(activeChat==null||activeChat.messages.isEmpty())return -1;
+        AgentChatStore.Message last=activeChat.messages.get(activeChat.messages.size()-1);
+        return last.user?-1:last.action;
+    }
     private void submitAgentCommand(String text){
-        expireAgentSession();if(agentBusy())return;String request=text.trim();if(request.isEmpty())return;agentVerifiedSuccess=false;int task=AgentActions.route(request);
-        if(task>=0){openAgentTask(task,request);return;}
-        boolean fresh=activeChat==null;appendAgent(true,request,-1);agentTransition=fresh;agentLiveResult=null;agentResultChat="";
-        if(!relayEndpoint.isEmpty()&&!relayToken.isEmpty()){agentCloudBusy=true;final int generation=++agentGeneration;final String endpoint=relayEndpoint,token=relayToken,language=prefs.resolvedAgentLanguage();final org.json.JSONArray context=new org.json.JSONArray();java.util.List<String> prior=new java.util.ArrayList<>();for(int i=activeChat.messages.size()-2;i>=0&&prior.size()<3;i--){AgentChatStore.Message msg=activeChat.messages.get(i);if(msg.user&&msg.text.length()<=600)prior.add(0,msg.text);}for(String item:prior)context.put(item);showAgent();
-            relayWorker.allowCoreThreadTimeOut(true);try{relayRequest=relayWorker.submit(()->{AgentRelay.Reply reply=null;try{reply=AgentRelay.ask(endpoint,token,request,context,language);}catch(Exception ignored){}final AgentRelay.Reply response=reply;runOnUiThread(()->{if(isDestroyed()||generation!=agentGeneration||!agentCloudBusy)return;relayRequest=null;agentCloudBusy=false;appendAgent(false,response==null?"AI connection unavailable. Try again or use a local cleanup request.":response.text,response==null?-1:response.action);if(agentVisible&&agentForeground)showAgent();});});}catch(java.util.concurrent.RejectedExecutionException e){agentCloudBusy=false;appendAgent(false,"AI connection busy. Try again.",-1);showAgent();}return;}
-        appendAgent(false,AgentReplyLanguage.fallback(prefs.resolvedAgentLanguage()),-1);showAgent();
+        expireAgentSession();if(agentBusy())return;String request=text.trim();if(request.isEmpty()||request.length()>600)return;
+        agentVerifiedSuccess=false;final int previous=latestAgentProposal();final String language=prefs.resolvedAgentLanguage();
+        AgentIntelligence.Reply local=AgentIntelligence.local(request,language,previous);
+        boolean fresh=activeChat==null;appendAgent(true,request,-1);agentTransition=fresh;agentLiveResult=null;agentResultChat="";scanResult=null;
+        if(local!=null){appendAgent(false,local.text,local.action);showAgent();return;}
+        if(!relayEndpoint.isEmpty()&&!relayToken.isEmpty()&&AgentIntelligence.scoped(request)){
+            agentCloudBusy=true;final int generation=++agentGeneration;final String endpoint=relayEndpoint,token=relayToken;
+            final String chat=activeChat.id;final org.json.JSONArray context=new org.json.JSONArray();java.util.List<String> prior=new java.util.ArrayList<>();
+            for(int i=activeChat.messages.size()-2;i>=0&&prior.size()<3;i--){
+                AgentChatStore.Message msg=activeChat.messages.get(i);
+                if(msg.user&&msg.text.length()<=600&&AgentIntelligence.scoped(msg.text))prior.add(0,msg.text);
+            }
+            for(String item:prior)context.put(item);showAgent();
+            relayWorker.allowCoreThreadTimeOut(true);
+            try{relayRequest=relayWorker.submit(()->{
+                AgentRelay.Reply reply=null;try{reply=AgentRelay.ask(endpoint,token,request,context,language);}catch(Exception ignored){}
+                final AgentRelay.Reply response=reply;
+                runOnUiThread(()->{
+                    if(isDestroyed()||generation!=agentGeneration||!agentCloudBusy||activeChat==null||!chat.equals(activeChat.id))return;
+                    relayRequest=null;agentCloudBusy=false;
+                    if(response==null){AgentIntelligence.Reply fallback=AgentIntelligence.offline(request,language,previous);appendAgent(false,fallback.text,fallback.action);}
+                    else{int action=AgentIntelligence.maySuggest(request,response.action,previous)?response.action:-1;
+                        appendAgent(false,response.text,action);}
+                    if(agentVisible&&agentForeground)showAgent();
+                });
+            });}catch(java.util.concurrent.RejectedExecutionException e){agentCloudBusy=false;AgentIntelligence.Reply fallback=AgentIntelligence.offline(request,language,previous);appendAgent(false,fallback.text,fallback.action);showAgent();}return;
+        }
+        AgentIntelligence.Reply fallback=AgentIntelligence.offline(request,language,previous);appendAgent(false,fallback.text,fallback.action);showAgent();
     }
     private void openAgentTask(int task,String request){
         expireAgentSession();if(agentBusy())return;agentVerifiedSuccess=false;boolean fresh=activeChat==null;appendAgent(true,request,-1);agentLiveResult=null;agentResultChat="";appendAgent(false,AgentReplyLanguage.plan(prefs.resolvedAgentLanguage(),task),task);agentTransition=fresh;showAgent();
@@ -754,7 +781,7 @@ public final class MainActivity extends Activity {
     private int agentScope(int task){return task==5?ToolAccess.VIDEOS:task==1||task==6||task==7?ToolAccess.PHOTOS:ToolAccess.MEDIA;}
     private boolean agentHasAccess(int task){return ToolAccess.has(this,agentScope(task));}
     private void startAgentTask(int task){
-        if(expireAgentSession()){showAgent();return;}if(agentBusy()||activeChat==null)return;
+        if(expireAgentSession()){showAgent();return;}if(agentBusy()||activeChat==null||task!=latestAgentProposal())return;
         if(task==0||task==1||task==5||task==6||task==7){
             agentScanTask=task;if(agentHasAccess(task)){beginAgentScan(task);return;}
             final int scope=agentScope(task);
