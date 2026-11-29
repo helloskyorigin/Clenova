@@ -6,6 +6,7 @@ android {
         applicationId 'com.clenova.app'
         minSdk 26
         targetSdk 34
+        testInstrumentationRunner 'com.clenova.app.CompressionQaRunner'
         versionCode 1
         versionName '0.1-home-preview'
     }

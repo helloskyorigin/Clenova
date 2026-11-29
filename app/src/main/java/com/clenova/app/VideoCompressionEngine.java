@@ -3,6 +3,8 @@ package com.clenova.app;
 import android.content.*;
 import android.database.Cursor;
 import android.media.MediaMetadataRetriever;
+import android.media.MediaExtractor;
+import android.media.MediaFormat;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.MediaStore;
@@ -25,9 +27,9 @@ final class VideoCompressionEngine {
         SMALL("Maximum compression","Smallest target file",480,1200000,.3);
         final String label,detail;final int height,cap;final double ratio;
         Preset(String l,String d,int h,int c,double r){label=l;detail=d;height=h;cap=c;ratio=r;}
-        int targetHeight(Source s){return Math.max(2,Math.min(s.height,height)/2*2);}
+        int targetHeight(Source s){return CompressionQuality.targetHeight(s.width,s.height,height);}
         int bitrate(Source s){return (int)Math.max(32000,Math.min(cap,Math.min(s.bitrate*.95,s.bitrate*ratio)));}
-        long estimate(Source s){return Math.max(1,Math.round((bitrate(s)+(s.audio?128000:0))*s.duration/8000d*1.03));}
+        long estimate(Source s){return CompressionQuality.estimateBytes(bitrate(s),s.audio,s.duration);}
     }
     static final class Source {
         final Uri uri;final String name;final long bytes,duration,bitrate;final int width,height;final boolean audio;
@@ -78,10 +80,40 @@ final class VideoCompressionEngine {
         Effects effects=new Effects(Collections.emptyList(),Collections.singletonList(Presentation.createForHeight(preset.targetHeight(s))));
         return new EditedMediaItem.Builder(MediaItem.fromUri(s.uri)).setEffects(effects).build();
     }
-    static Output validate(Context c,Source original,File file)throws Exception{
-        Source result=inspect(c,Uri.fromFile(file));
-        if(result.bytes<=0||Math.abs(result.duration-original.duration)>Math.max(1000,Math.min(3000,original.duration/100))||(original.audio&&!result.audio))
-            throw new IOException("Output duration or audio validation failed");
+    static Output validate(Context c,Source original,File file,Preset preset)throws Exception{
+        interrupted();Source result=inspect(c,Uri.fromFile(file));
+        if(!CompressionQuality.videoDimensions(original.width,original.height,result.width,result.height,preset.targetHeight(original))
+            ||!CompressionQuality.durationMatches(original.duration,result.duration)||result.audio!=original.audio)
+            throw new IOException("Output dimensions, duration or audio validation failed");
+        // Validate the container tracks, not just the retriever's top-level metadata.
+        MediaExtractor extractor=new MediaExtractor();
+        boolean video=false,audio=false;
+        try{
+            extractor.setDataSource(file.getAbsolutePath());
+            for(int i=0;i<extractor.getTrackCount();i++){
+                interrupted();MediaFormat format=extractor.getTrackFormat(i);String mime=format.getString(MediaFormat.KEY_MIME);
+                if(!"video/avc".equals(mime)&&!"audio/mp4a-latm".equals(mime))continue;
+                extractor.selectTrack(i);extractor.seekTo(0,MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
+                boolean present=extractor.getSampleTrackIndex()==i&&extractor.getSampleTime()>=0&&(Build.VERSION.SDK_INT<28||extractor.getSampleSize()>0);
+                extractor.unselectTrack(i);
+                if(!present)throw new IOException("Empty output track");
+                if("video/avc".equals(mime))video=true;else audio=true;
+            }
+        }finally{extractor.release();}
+        if(!video||audio!=original.audio)throw new IOException("Missing encoded video or audio track");
+        // Decode bounded frames at the beginning, middle and near the end where supported.
+        MediaMetadataRetriever reader=new MediaMetadataRetriever();
+        try{
+            reader.setDataSource(file.getAbsolutePath());
+            if(Build.VERSION.SDK_INT>=27)for(long ms:new long[]{0,result.duration/2,Math.max(0,result.duration-250)}){
+                interrupted();android.graphics.Bitmap frame=reader.getScaledFrameAtTime(ms*1000L,MediaMetadataRetriever.OPTION_CLOSEST,320,320);
+                if(frame==null)throw new IOException("Encoded frame could not be decoded");frame.recycle();
+            }
+        }finally{reader.release();}
+        // The source is read-only; reject a source which no longer matches its selected metadata.
+        Source fresh=inspect(c,original.uri);
+        if(fresh.bytes!=original.bytes||fresh.duration!=original.duration||fresh.width!=original.width||fresh.height!=original.height||fresh.audio!=original.audio)
+            throw new IOException("Source changed during compression");
         try(InputStream in=new FileInputStream(file)){return new Output(file,result,digest(in));}
     }
     private static void interrupted()throws InterruptedIOException{if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("Cancelled");}
@@ -120,7 +152,7 @@ final class VideoCompressionEngine {
         Uri uri=resolver.insert(MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),values);
         if(uri==null)throw new IOException("Cannot create copy");boolean published=false;
         try{copy(c,output,uri);interrupted();ContentValues ready=new ContentValues();ready.put(MediaStore.MediaColumns.IS_PENDING,0);
-            if(resolver.update(uri,ready,null,null)!=1)throw new IOException("Cannot publish copy");published=true;return uri;
+            if(resolver.update(uri,ready,null,null)!=1)throw new IOException("Cannot publish copy");interrupted();if(!matches(c,uri,output))throw new IOException("Published copy did not verify");published=true;return uri;
         }finally{if(!published)try{resolver.delete(uri,null,null);}catch(RuntimeException ignored){}}
     }
     static String filename(Source source){

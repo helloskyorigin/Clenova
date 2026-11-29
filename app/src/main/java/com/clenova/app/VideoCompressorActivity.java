@@ -237,16 +237,16 @@ public final class VideoCompressorActivity extends Activity {
         if(busy||source==null||destroyed||!compactReady||phase!=SETTINGS)return;clearOutput();
         long estimate=preset.estimate(source),available=new StatFs(getCacheDir().getAbsolutePath()).getAvailableBytes();
         if(available<Math.max(32L*1024*1024,estimate+16L*1024*1024)){dialog().setTitle("Not enough free space").setMessage("Free up some storage or choose a smaller preset. The original is safe.").setPositiveButton("Done",null).show();return;}
-        busy=true;encoding=true;phase=ENCODING;temp=new File(getCacheDir(),"clenova-compress-"+UUID.randomUUID()+".mp4");final int token=++epoch;final File target=temp;final VideoCompressionEngine.Source input=source;compressionProgress(-1,false);
+        busy=true;encoding=true;phase=ENCODING;temp=new File(getCacheDir(),"clenova-compress-"+UUID.randomUUID()+".mp4");final int token=++epoch;final File target=temp;final VideoCompressionEngine.Source input=source;final VideoCompressionEngine.Preset chosenPreset=preset;compressionProgress(-1,false);
         FrameLayout content=findViewById(android.R.id.content);if(content!=null){compressFx=new FluidCompressOverlay(this,compactPreview,true);compressFx.setClickable(false);compressFx.setFocusable(false);content.addView(compressFx,new FrameLayout.LayoutParams(-1,-1));compressFx.start();}
         try{
-            transformer=VideoCompressionEngine.transformer(this,input,preset,new Transformer.Listener(){
+            transformer=VideoCompressionEngine.transformer(this,input,chosenPreset,new Transformer.Listener(){
                 @Override public void onCompleted(Composition composition,ExportResult result){if(destroyed||token!=epoch)return;encoding=false;transformer=null;handler.removeCallbacks(progressTick);compressionProgress(-1,true);
-                    work=io.submit(()->{try{VideoCompressionEngine.Output verified=VideoCompressionEngine.validate(VideoCompressorActivity.this,input,target);runOnUiThread(()->{if(destroyed||token!=epoch){target.delete();return;}output=verified;finishCompression(token);});}catch(Exception e){runOnUiThread(()->{if(destroyed||token!=epoch)return;failCompression("Output could not be verified. Try another quality.");});}});
+                    work=io.submit(()->{try{VideoCompressionEngine.Output verified=VideoCompressionEngine.validate(VideoCompressorActivity.this,input,target,chosenPreset);runOnUiThread(()->{if(destroyed||token!=epoch){target.delete();return;}output=verified;finishCompression(token);});}catch(Exception|OutOfMemoryError e){runOnUiThread(()->{if(destroyed||token!=epoch)return;failCompression("Output could not be verified. Try another quality.");});}});
                 }
                 @Override public void onError(Composition composition,ExportResult result,ExportException e){if(!destroyed&&token==epoch)failCompression("This video could not be compressed. Try a different quality or video.");}
             });
-            transformer.start(VideoCompressionEngine.edited(input,preset),target.getAbsolutePath());handler.post(progressTick);
+            transformer.start(VideoCompressionEngine.edited(input,chosenPreset),target.getAbsolutePath());handler.post(progressTick);
         }catch(Exception e){failCompression("Could not start video compression on this device.");}
     }
     private void confirmCancel(){if(!busy||phase!=ENCODING)return;dialog().setTitle("Cancel compression?").setMessage("The unfinished copy will be discarded. Your original stays safe.").setNegativeButton("Continue",null).setPositiveButton("Cancel compression",(d,w)->{if(phase==ENCODING&&busy){cancelCompression();phase=SETTINGS;bindCompact();}}).show();}

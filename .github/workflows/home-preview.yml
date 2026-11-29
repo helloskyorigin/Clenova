@@ -27,6 +27,10 @@ jobs:
         run: |
           javac -d /tmp/clenova-tests app/src/main/java/com/clenova/app/CleanupSafety.java tests/CleanupSafetyTest.java
           java -cp /tmp/clenova-tests com.clenova.app.CleanupSafetyTest
+      - name: Verify compression quality rules
+        run: |
+          javac -d /tmp/clenova-tests app/src/main/java/com/clenova/app/CompressionQuality.java tests/CompressionQualityTest.java
+          java -cp /tmp/clenova-tests com.clenova.app.CompressionQualityTest
       - name: Verify live Home plan constraints
         run: |
           javac -d /tmp/clenova-tests app/src/main/java/com/clenova/app/HomePlanPolicy.java tests/HomePlanPolicyTest.java
@@ -100,6 +104,11 @@ jobs:
         with:
           name: Clenova-debug
           path: app/build/outputs/apk/debug/app-debug.apk
+      - name: Build compression instrumentation fixture and test APK
+        run: |
+          mkdir -p app/src/androidTest/assets
+          ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=1280x720:rate=24 -f lavfi -i sine=frequency=440:sample_rate=44100 -t 3 -c:v libx264 -threads 2 -b:v 3M -pix_fmt yuv420p -c:a aac -b:a 128k app/src/androidTest/assets/compression_fixture.mp4
+          bash ./gradlew :app:assembleDebugAndroidTest
       - name: Android lint
         run: bash ./gradlew :app:lintDebug
       - uses: actions/upload-artifact@v4
@@ -122,7 +131,7 @@ jobs:
           api-level: 34
           arch: x86_64
           disable-animations: true
-          script: bash scripts/home-smoke.sh && bash scripts/autopilot-smoke.sh && bash scripts/agent-smoke.sh && bash scripts/clean-smoke.sh && bash scripts/home-plan-smoke.sh
+          script: bash scripts/home-smoke.sh && bash scripts/compression-qa.sh && bash scripts/autopilot-smoke.sh && bash scripts/agent-smoke.sh && bash scripts/clean-smoke.sh && bash scripts/home-plan-smoke.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -133,3 +142,4 @@ jobs:
             build/agent-evidence/
             build/autopilot-evidence/
             build/home-plan-evidence/
+            build/compression-evidence/
