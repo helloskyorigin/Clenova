@@ -98,3 +98,7 @@
 ## Swipe Photos — Optimize
 
 - Native single-photo stack, Camera Roll/month filter, real progress and Trash/Kept counters, file name/size/date, expand preview, round Trash/Photo/Keep controls and undo keep. Left swipe initiates one photo's fresh protection recheck and native Android Trash consent directly; no app review page. The card stays present on cancellation. Confirmed URI triggers shared Fluid Clean 2.0 particle animation before next card enters. Right swipe uses green label, rotation and haptic; no delete. Android <11 read-only, protected or unverified media cannot be removed. Each photo requires its own Android confirmation. Refresh/recreation may reset session counts; confirmed items remain in system Trash. Physical gesture and real-trash QA pending.
+
+## Compact Photo Compressor — Optimize
+
+- Existing real gallery/file picker (1–100 photos) leads to one compact preview/quality screen. Original vs explicitly estimated size, three segmented presets, optional format menu, actual verified encoded sizes and same-screen Save Photo(s). Encoding and verified save use shared in-place Fluid Clean overlay; success sweep only after valid output, original thumbnails are not dissolved because originals remain intact. Failed outputs shown in details; retry unsaved copies. No original removal action on the compact screen; originals always remain unchanged. Metadata not preserved; compression estimates not guaranteed. Physical-device output/visual QA remains pending.
