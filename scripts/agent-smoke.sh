@@ -98,6 +98,45 @@ for label in ('Agent settings','Your Agent','Intelligence with control.','PREFER
 for label in ('Appearance','Autopilot','Activity history','Connect AI (private test)','Disconnect AI','About Clenova'):
     assert label not in labels,'Unexpected general/developer setting: '+label
 PY
+tap build/agent-evidence/drawer_settings.xml 'Agent language'
+dump language_sheet
+grep -F 'Choose how your Agent communicates.' build/agent-evidence/language_sheet.xml
+tap build/agent-evidence/language_sheet.xml 'Expand sheet'
+dump language_expanded
+grep -F 'Collapse sheet' build/agent-evidence/language_expanded.xml
+tap build/agent-evidence/language_expanded.xml 'हिन्दी'
+dump language_selected
+adb shell run-as com.clenova.app cat shared_prefs/clenova_preferences.xml | grep -F 'name="agent_response_language">hi<'
+tap build/agent-evidence/language_selected.xml 'English'
+dump language_restored
+adb shell run-as com.clenova.app cat shared_prefs/clenova_preferences.xml | grep -F 'name="agent_response_language">en<'
+tap build/agent-evidence/language_restored.xml 'Collapse sheet'
+dump language_collapsed
+grep -F 'Expand sheet' build/agent-evidence/language_collapsed.xml
+tap build/agent-evidence/language_collapsed.xml 'Close sheet'
+dump sheets_home
+tap build/agent-evidence/sheets_home.xml Notifications
+dump notification_sheet
+grep -F 'Agent updates' build/agent-evidence/notification_sheet.xml
+tap build/agent-evidence/notification_sheet.xml 'Close sheet'
+dump protection_entry
+tap build/agent-evidence/protection_entry.xml 'Cleanup protection'
+dump protection_sheet
+grep -F 'Smart protection' build/agent-evidence/protection_sheet.xml
+grep -F 'Favorite photos' build/agent-evidence/protection_sheet.xml
+tap build/agent-evidence/protection_sheet.xml 'Close sheet'
+dump permission_entry
+tap build/agent-evidence/permission_entry.xml 'Agent permissions'
+dump permissions_sheet
+grep -F 'Photos &amp; videos' build/agent-evidence/permissions_sheet.xml
+tap build/agent-evidence/permissions_sheet.xml 'Close sheet'
+dump privacy_entry
+tap build/agent-evidence/privacy_entry.xml 'Conversation privacy'
+dump privacy_sheet
+grep -F 'Temporary conversation' build/agent-evidence/privacy_sheet.xml
+tap build/agent-evidence/privacy_sheet.xml 'Close sheet'
+dump sheets_done
+grep -F 'Back to Agent' build/agent-evidence/sheets_done.xml
 adb shell input keyevent 4
 sleep 1
 dump settings_return

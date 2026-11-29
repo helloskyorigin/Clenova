@@ -1,0 +1,75 @@
+package com.clenova.app;
+
+import android.app.Activity;
+import android.app.Dialog;
+import android.animation.ValueAnimator;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.view.*;
+import android.widget.*;
+
+/** Single modal layer; underlying Activity content is never replaced. */
+final class AgentSmartSheet extends Dialog {
+    private final Activity activity;
+    private final boolean motion;
+    private final int kind;
+    private final FrameLayout root;
+    private final LinearLayout panel,body;
+    private final ScrollView scroll;
+    private final TextView expand;
+    private final float density;
+    private ValueAnimator animation;
+    private boolean expanded,closing;
+    private float startY;
+    private int startHeight;
+    AgentSmartSheet(Activity activity,int kind,String title,boolean dark,boolean motion,boolean expanded,String expandLabel,String collapseLabel,String closeLabel){
+        super(activity);this.activity=activity;this.kind=kind;this.motion=motion;this.expanded=expanded;density=activity.getResources().getDisplayMetrics().density;
+        requestWindowFeature(Window.FEATURE_NO_TITLE);setCancelable(true);
+        UiPolish.Palette colors=UiPolish.palette(dark);
+        root=new FrameLayout(activity);root.setBackgroundColor(Color.TRANSPARENT);
+        View shade=new View(activity);shade.setBackgroundColor(0x550d1724);shade.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);root.addView(shade,new FrameLayout.LayoutParams(-1,-1));shade.setOnClickListener(v->close());
+        panel=new LinearLayout(activity);panel.setOrientation(LinearLayout.VERTICAL);panel.setClickable(true);
+        GradientDrawable shell=new GradientDrawable();shell.setColor(colors.card);float radius=dp(26);shell.setCornerRadii(new float[]{radius,radius,radius,radius,0,0,0,0});panel.setBackground(shell);panel.setPadding(dp(18),dp(2),dp(18),dp(12));
+        root.addView(panel,new FrameLayout.LayoutParams(-1,0,Gravity.BOTTOM));
+        FrameLayout handle=new FrameLayout(activity);View bar=new View(activity);GradientDrawable barBg=new GradientDrawable();barBg.setColor(colors.muted);barBg.setCornerRadius(dp(4));bar.setBackground(barBg);bar.setAlpha(.5f);handle.addView(bar,new FrameLayout.LayoutParams(dp(38),dp(4),Gravity.CENTER));panel.addView(handle,new LinearLayout.LayoutParams(-1,dp(40)));
+        handle.setContentDescription(expanded?collapseLabel:expandLabel);handle.setFocusable(true);handle.setOnClickListener(v->snap(!this.expanded,true));
+        LinearLayout header=new LinearLayout(activity);header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView heading=new TextView(activity);heading.setText(title);UiKit.typography(heading,19,colors.ink,700);header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
+        expand=control(activity,"⌃",colors);header.addView(expand,new LinearLayout.LayoutParams(dp(48),dp(48)));expand.setOnClickListener(v->snap(!this.expanded,true));
+        TextView close=control(activity,"×",colors);close.setContentDescription(closeLabel);close.setOnClickListener(v->close());header.addView(close,new LinearLayout.LayoutParams(dp(48),dp(48)));panel.addView(header,new LinearLayout.LayoutParams(-1,-2));
+        scroll=new ScrollView(activity);scroll.setFillViewport(false);scroll.setVerticalScrollBarEnabled(false);body=new LinearLayout(activity);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(0,dp(8),0,dp(12));scroll.addView(body,new ScrollView.LayoutParams(-1,-2));panel.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        handle.setOnTouchListener((v,e)->{switch(e.getActionMasked()){
+            case MotionEvent.ACTION_DOWN:cancelAnimation();startY=e.getRawY();startHeight=panel.getHeight();return true;
+            case MotionEvent.ACTION_MOVE:setHeight(Math.max(dp(88),Math.min(fullHeight(),Math.round(startHeight+startY-e.getRawY()))));return true;
+            case MotionEvent.ACTION_UP:
+                float delta=e.getRawY()-startY;if(Math.abs(delta)<dp(8)){v.performClick();return true;}
+                int target=SmartSheetPolicy.target(this.expanded,delta,dp(48));if(target==0)close();else snap(target==2,true);return true;
+            case MotionEvent.ACTION_CANCEL:snap(this.expanded,true);return true;
+            default:return true;
+        }});
+        root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(b-t!=ob-ot&&b>t&&!closing)snap(this.expanded,false);});
+        setContentView(root);
+        Window window=getWindow();if(window!=null){window.setBackgroundDrawableResource(android.R.color.transparent);window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);window.setWindowAnimations(0);window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);}
+        setOnShowListener(d->{Window w=getWindow();if(w!=null)w.setLayout(-1,-1);root.post(()->{if(isShowing()&&!closing){snap(this.expanded,false);if(motion){panel.setTranslationY(panel.getHeight());panel.animate().translationY(0).setDuration(220).start();}}});});
+        updateLabels(expandLabel,collapseLabel,handle);
+        // Update accessibility labels after each size change.
+        expand.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->updateLabels(expandLabel,collapseLabel,handle));
+    }
+    private void updateLabels(String up,String down,View handle){String label=expanded?down:up;handle.setContentDescription(label);expand.setContentDescription(label);expand.setText(expanded?"⌄":"⌃");}
+    private TextView control(Activity a,String label,UiPolish.Palette colors){TextView v=new TextView(a);v.setText(label);UiKit.typography(v,24,colors.muted,500);v.setGravity(Gravity.CENTER);v.setFocusable(true);return v;}
+    private int dp(float n){return Math.round(n*density);}
+    LinearLayout body(){return body;}
+    boolean expanded(){return expanded;}
+    void resetContent(){body.removeAllViews();}
+    private int fullHeight(){return SmartSheetPolicy.full(root.getHeight());}
+    private void setHeight(int h){FrameLayout.LayoutParams p=(FrameLayout.LayoutParams)panel.getLayoutParams();if(p.height!=h){p.height=h;panel.setLayoutParams(p);}}
+    private void cancelAnimation(){if(animation!=null){animation.cancel();animation=null;}}
+    private void snap(boolean full,boolean animate){
+        if(closing||root.getHeight()<=0)return;expanded=full;int end=full?fullHeight():SmartSheetPolicy.initial(kind,root.getHeight());
+        expand.setText(full?"⌄":"⌃");String label=full?"Collapse sheet":"Expand sheet";expand.setContentDescription(label);panel.getChildAt(0).setContentDescription(label);
+        cancelAnimation();if(!motion||!animate){setHeight(end);return;}
+        animation=ValueAnimator.ofInt(panel.getHeight(),end);animation.setDuration(220);animation.setInterpolator(new android.view.animation.DecelerateInterpolator());animation.addUpdateListener(a->setHeight((int)a.getAnimatedValue()));animation.start();
+    }
+    void close(){if(closing)return;closing=true;cancelAnimation();panel.animate().cancel();if(motion&&panel.getHeight()>0)panel.animate().translationY(panel.getHeight()).setDuration(180).withEndAction(()->{if(isShowing())dismiss();}).start();else dismiss();}
+    @Override public void dismiss(){cancelAnimation();panel.animate().cancel();super.dismiss();}
+}

@@ -129,6 +129,11 @@ public final class MainActivity extends Activity {
     private boolean completionVisible;
     private boolean mediaVerificationPending,mediaVerificationApproved;
     private boolean agentSettingsVisible;
+    private AgentSmartSheet agentSmartSheet;
+    private int agentSheetKind=-1;
+    private TextView agentLanguageSubtitle;
+    private boolean sheetPickerPending;
+    private static final String[] AGENT_SHEET_TITLES={"Agent language","Notifications","Cleanup protection","Agent permissions","Conversation privacy"};
     private boolean storageVisible, settingsVisible, agentPrefsVisible, protectionVisible, foldersVisible, filesVisible, historyVisible, permissionsVisible, privacyVisible, helpVisible, feedbackVisible, policyVisible, termsVisible, aboutVisible;
     private ScrollView aboutScroll;
     private int aboutScrollY;
@@ -354,7 +359,7 @@ public final class MainActivity extends Activity {
         if(state!=null && state.getBoolean("folders_visible")){openProtectedFolders();return;}
         if(state!=null && state.getBoolean("protection_visible")){openProtection();return;}
         if(state!=null && state.getBoolean("agent_prefs_visible")){openAgentPreferences();return;}
-        if(state!=null && state.getBoolean("agent_settings_visible")&&agentVisible){openAgentSettings();return;}
+        if(state!=null && state.getBoolean("agent_settings_visible")&&agentVisible){openAgentSettings();int kind=state.getInt("agent_sheet_kind",-1);sheetPickerPending=state.getBoolean("agent_sheet_picker");if(kind>=0&&kind<5)openAgentSmartSheet(kind,state.getBoolean("agent_sheet_expanded"));return;}
         if(state!=null && state.getBoolean("settings_visible")){openSettings();if(state.getBoolean("rating_open")){ratingStars=Math.max(0,Math.min(5,state.getInt("rating_stars")));showRatingSheet();}return;}
         if(state!=null && (state.getBoolean("home_plan_visible")||state.getInt("home_photo_category")!=0)){homePhotoCategory=0;showHomePlan();return;}
         if(state!=null && state.getBoolean("storage_visible")){openStorage();return;}
@@ -397,7 +402,7 @@ public final class MainActivity extends Activity {
         state.putInt("tool_scan_route",videoAfterScan?2:dupAfterScan?1:similarAfterScan?3:shotAfterScan?4:0);
         state.putInt("tool_agent_task",agentScanTask);state.putBoolean("tool_agent_origin",agentTaskOrigin);
         state.putInt("clean_scroll_y",cleanScroll==null?cleanScrollY:cleanScroll.getScrollY());
-        state.putBoolean("settings_visible",settingsVisible);state.putBoolean("agent_settings_visible",agentSettingsVisible&&settingsVisible&&agentVisible);
+        state.putBoolean("settings_visible",settingsVisible);state.putBoolean("agent_settings_visible",agentSettingsVisible&&settingsVisible&&agentVisible);state.putInt("agent_sheet_kind",agentSmartSheet!=null?agentSheetKind:-1);state.putBoolean("agent_sheet_expanded",agentSmartSheet!=null&&agentSmartSheet.expanded());state.putBoolean("agent_sheet_picker",sheetPickerPending);
         state.putBoolean("rating_open",ratingDialog!=null&&ratingDialog.isShowing());
         state.putInt("rating_stars",ratingStars);
         state.putBoolean("agent_prefs_visible",agentPrefsVisible);state.putBoolean("agent_prefs_from_home",agentPreferencesFromHome);
@@ -436,6 +441,7 @@ public final class MainActivity extends Activity {
         else if(scanResult!=null){scanResult=null;if(cleanVisible&&!settingsVisible)showClean();}
     }
     @Override protected void onDestroy(){
+        if(agentSmartSheet!=null)agentSmartSheet.dismiss();agentLanguageSubtitle=null;
         clearFluid();fluidHandler.removeCallbacksAndMessages(null);
         splashHandler.removeCallbacks(finishSplash);launchSplash=null;
         overviewForeground=false;stopOverviewObserver();overviewHandler.removeCallbacks(finishPreparation);cancelOverview();preparingPhone=null;dashboardView=null;deviceOverview=null;
@@ -665,6 +671,7 @@ public final class MainActivity extends Activity {
         scheduleAgentExpiry();
     }
     private void showAgent(){
+        if(agentSmartSheet!=null)agentSmartSheet.dismiss();agentLanguageSubtitle=null;
         homeReviewOrigin=false;
         toolsVisible=false;toolsScroll=null;toolsScrollY=0;
         expireAgentSession();scheduleAgentExpiry();
@@ -737,12 +744,12 @@ public final class MainActivity extends Activity {
         expireAgentSession();if(agentBusy())return;String request=text.trim();if(request.isEmpty())return;agentVerifiedSuccess=false;int task=AgentActions.route(request);
         if(task>=0){openAgentTask(task,request);return;}
         boolean fresh=activeChat==null;appendAgent(true,request,-1);agentTransition=fresh;agentLiveResult=null;agentResultChat="";
-        if(!relayEndpoint.isEmpty()&&!relayToken.isEmpty()){agentCloudBusy=true;final int generation=++agentGeneration;final String endpoint=relayEndpoint,token=relayToken;final org.json.JSONArray context=new org.json.JSONArray();java.util.List<String> prior=new java.util.ArrayList<>();for(int i=activeChat.messages.size()-2;i>=0&&prior.size()<3;i--){AgentChatStore.Message msg=activeChat.messages.get(i);if(msg.user&&msg.text.length()<=600)prior.add(0,msg.text);}for(String item:prior)context.put(item);showAgent();
-            relayWorker.allowCoreThreadTimeOut(true);try{relayRequest=relayWorker.submit(()->{AgentRelay.Reply reply=null;try{reply=AgentRelay.ask(endpoint,token,request,context);}catch(Exception ignored){}final AgentRelay.Reply response=reply;runOnUiThread(()->{if(isDestroyed()||generation!=agentGeneration||!agentCloudBusy)return;relayRequest=null;agentCloudBusy=false;appendAgent(false,response==null?"AI connection unavailable. Try again or use a local cleanup request.":response.text,response==null?-1:response.action);if(agentVisible&&agentForeground)showAgent();});});}catch(java.util.concurrent.RejectedExecutionException e){agentCloudBusy=false;appendAgent(false,"AI connection busy. Try again.",-1);showAgent();}return;}
-        appendAgent(false,"I can help with phone storage, photos, downloads, unused apps and file protection. Other topics aren't supported. Try a supported cleanup request.",-1);showAgent();
+        if(!relayEndpoint.isEmpty()&&!relayToken.isEmpty()){agentCloudBusy=true;final int generation=++agentGeneration;final String endpoint=relayEndpoint,token=relayToken,language=prefs.resolvedAgentLanguage();final org.json.JSONArray context=new org.json.JSONArray();java.util.List<String> prior=new java.util.ArrayList<>();for(int i=activeChat.messages.size()-2;i>=0&&prior.size()<3;i--){AgentChatStore.Message msg=activeChat.messages.get(i);if(msg.user&&msg.text.length()<=600)prior.add(0,msg.text);}for(String item:prior)context.put(item);showAgent();
+            relayWorker.allowCoreThreadTimeOut(true);try{relayRequest=relayWorker.submit(()->{AgentRelay.Reply reply=null;try{reply=AgentRelay.ask(endpoint,token,request,context,language);}catch(Exception ignored){}final AgentRelay.Reply response=reply;runOnUiThread(()->{if(isDestroyed()||generation!=agentGeneration||!agentCloudBusy)return;relayRequest=null;agentCloudBusy=false;appendAgent(false,response==null?"AI connection unavailable. Try again or use a local cleanup request.":response.text,response==null?-1:response.action);if(agentVisible&&agentForeground)showAgent();});});}catch(java.util.concurrent.RejectedExecutionException e){agentCloudBusy=false;appendAgent(false,"AI connection busy. Try again.",-1);showAgent();}return;}
+        appendAgent(false,AgentReplyLanguage.fallback(prefs.resolvedAgentLanguage()),-1);showAgent();
     }
     private void openAgentTask(int task,String request){
-        expireAgentSession();if(agentBusy())return;agentVerifiedSuccess=false;boolean fresh=activeChat==null;appendAgent(true,request,-1);agentLiveResult=null;agentResultChat="";appendAgent(false,AgentActions.DESCRIPTIONS[task]+" Nothing will be removed without your approval.",task);agentTransition=fresh;showAgent();
+        expireAgentSession();if(agentBusy())return;agentVerifiedSuccess=false;boolean fresh=activeChat==null;appendAgent(true,request,-1);agentLiveResult=null;agentResultChat="";appendAgent(false,AgentReplyLanguage.plan(prefs.resolvedAgentLanguage(),task),task);agentTransition=fresh;showAgent();
     }
     private int agentScope(int task){return task==5?ToolAccess.VIDEOS:task==1||task==6||task==7?ToolAccess.PHOTOS:ToolAccess.MEDIA;}
     private boolean agentHasAccess(int task){return ToolAccess.has(this,agentScope(task));}
@@ -766,7 +773,7 @@ public final class MainActivity extends Activity {
         final SmartMediaScan job=new SmartMediaScan(this,prefs,protectedFiles,protectedFolders);agentScan=job;final String chat=activeChat.id;showAgent();
         new Thread(()->{try{SmartMediaScan.Progress callback=(stage,done,total)->{if(done!=total&&done%16!=0)return;runOnUiThread(()->{if(agentScan!=job||isDestroyed()||!agentForeground)return;agentWorkState=AgentOrbState.scanStage(stage);if(agentWorkOrb!=null)agentWorkOrb.setState(agentWorkState);agentStage=tr(new String[]{"Reading media library","Checking exact duplicates","Classifying media","Comparing similar photos"}[stage]);if(agentProgressText!=null)agentProgressText.setText(agentStage+(total>0?" · "+done+" / "+total:""));if(agentProgressBar!=null){agentProgressBar.setIndeterminate(total<=0);if(total>0){agentProgressBar.setMax(total);agentProgressBar.setProgress(done);}}});};
             SmartMediaScan.Result result=task==5?job.runVideos(callback):task==0?job.run(callback):job.runPhotos(callback);
-            runOnUiThread(()->{if(agentScan!=job||isDestroyed()||activeChat==null||!activeChat.id.equals(chat))return;agentScan=null;if(accessAtStart!=ToolAccess.mediaMask(this)||!agentHasAccess(task)){appendAgent(false,"Media access changed. No results are available.",-1);showAgent();return;}agentLiveResult=result;agentResultChat=chat;scanResult=result;if(result.imagesScanned||result.videosScanned)recordHistory(null,"agent_scan","Agent scan finished",(result.partial||result.limited?"Partial coverage · ":"")+"Accessible media checked. No files removed.",0,result.examined,false);appendAgent(false,"Analysis finished. I checked "+result.examined+" accessible media items. "+(result.partial||result.limited?"Results are partial. ":"")+"Review the candidates below. Nothing has been removed.",-1);showAgent();});
+            runOnUiThread(()->{if(agentScan!=job||isDestroyed()||activeChat==null||!activeChat.id.equals(chat))return;agentScan=null;if(accessAtStart!=ToolAccess.mediaMask(this)||!agentHasAccess(task)){appendAgent(false,"Media access changed. No results are available.",-1);showAgent();return;}agentLiveResult=result;agentResultChat=chat;scanResult=result;if(result.imagesScanned||result.videosScanned)recordHistory(null,"agent_scan","Agent scan finished",(result.partial||result.limited?"Partial coverage · ":"")+"Accessible media checked. No files removed.",0,result.examined,false);appendAgent(false,AgentReplyLanguage.scan(prefs.resolvedAgentLanguage(),result.examined,result.partial||result.limited),-1);showAgent();});
         }catch(Exception ex){runOnUiThread(()->{if(agentScan!=job||isDestroyed())return;agentScan=null;appendAgent(false,"Analysis could not finish. No files were removed.",-1);showAgent();});}},"Clenova-agent-scan").start();
     }
     private void cancelAgentWork(){if(agentScan!=null){agentScan.cancel();agentScan=null;appendAgent(false,"Analysis cancelled. Nothing was removed.",-1);}if(agentCloudBusy){agentCloudBusy=false;agentGeneration++;cancelRelayRequest();appendAgent(false,"Request cancelled.",-1);}if(agentVisible&&!isDestroyed())showAgent();}
@@ -2338,7 +2345,7 @@ public final class MainActivity extends Activity {
         LinearLayout identity=column();add(identity,txt("Your Agent",18,INK,700),-1,-2);space(identity,5);
         add(identity,txt("Intelligence with control.",12,GRAY,400),-1,-2);weight(hero,identity);add(body,hero,-1,-2);space(body,24);
         add(body,txt("PREFERENCES",11,GRAY,600),-1,-2);space(body,9);
-        add(body,agentSettingsRow("language","Agent language","Choose response language"),-1,-2);space(body,7);
+        add(body,agentSettingsRow("language","Agent language",AgentReplyLanguage.name(prefs.agentLanguage())),-1,-2);space(body,7);
         add(body,agentSettingsRow("bell","Notifications","Agent updates and alerts"),-1,-2);space(body,22);
         add(body,txt("SAFETY & ACCESS",11,GRAY,600),-1,-2);space(body,9);
         add(body,agentSettingsRow("shield","Cleanup protection","Keep important files safe"),-1,-2);space(body,7);
@@ -2356,8 +2363,94 @@ public final class MainActivity extends Activity {
         mark.addView(new Glyph(this,icon,BLUE),new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.CENTER));add(line,mark,dp(37),dp(37));gap(line,12);
         LinearLayout labels=column();add(labels,txt(title,14,INK,600),-1,-2);space(labels,4);add(labels,txt(subtitle,11,GRAY,400),-1,-2);weight(line,labels);gap(line,8);
         add(line,new Glyph(this,"chevron",GRAY),dp(14),dp(14));
-        // Visual-only in this sprint: no fake toggle, placeholder destination or side effect.
+        int kind=java.util.Arrays.asList(AGENT_SHEET_TITLES).indexOf(title);
+        if(kind==0)agentLanguageSubtitle=(TextView)labels.getChildAt(2);
+        if(kind>=0){tap(line,WHITE,14,()->openAgentSmartSheet(kind,false));line.setContentDescription(tr(title));markNavigationRole(line);}
         return line;
+    }
+    private void openAgentSmartSheet(int kind,boolean expanded){
+        if(!agentSettingsVisible||!settingsVisible||agentBusy()||kind<0||kind>=5||isFinishing()||isDestroyed())return;
+        if(agentSmartSheet!=null)agentSmartSheet.dismiss();
+        AgentSmartSheet sheet=new AgentSmartSheet(this,kind,tr(AGENT_SHEET_TITLES[kind]),dark,navigationMotion(),expanded,tr("Expand sheet"),tr("Collapse sheet"),tr("Close sheet"));
+        agentSmartSheet=sheet;agentSheetKind=kind;
+        sheet.setOnDismissListener(d->{if(agentSmartSheet==sheet){agentSmartSheet=null;agentSheetKind=-1;sheetPickerPending=false;}});
+        refreshAgentSheet();sheet.show();
+    }
+    private void refreshAgentSheet(){
+        if(agentSmartSheet==null||!agentSettingsVisible)return;
+        LinearLayout body=agentSmartSheet.body();agentSmartSheet.resetContent();
+        if(agentSheetKind==0){
+            add(body,txt("Choose how your Agent communicates.",13,GRAY,400),-1,-2);space(body,8);
+            for(int i=0;i<AgentReplyLanguage.CODES.length;i++){
+                String code=AgentReplyLanguage.CODES[i],name=AgentReplyLanguage.NAMES[i];
+                LinearLayout option=preferenceOption(null,name,prefs.agentLanguage().equals(code));
+                tap(option,WHITE,12,()->{if(!prefs.setAgentLanguage(code))folderToast("Could not save response language");if(agentLanguageSubtitle!=null)agentLanguageSubtitle.setText(tr(AgentReplyLanguage.name(prefs.agentLanguage())));refreshAgentSheet();});
+                markNavigationRole(option);add(body,option,-1,dp(48));if(i<AgentReplyLanguage.CODES.length-1)thinRule(body);
+            }
+            space(body,10);add(body,txt("Applies to new Agent plans and connected AI replies. Existing messages and some device receipts keep their original language.",11,GRAY,400),-1,-2);
+        }else if(agentSheetKind==1){
+            add(body,txt("Choose which Agent updates you receive.",13,GRAY,400),-1,-2);space(body,8);
+            LinearLayout line=row();line.setMinimumHeight(dp(56));weight(line,txt("Agent updates",15,INK,600));gap(line,8);
+            android.widget.Switch toggle=autopilotSwitch("Agent updates",prefs.notificationEnabled(0));
+            toggle.setOnCheckedChangeListener((button,checked)->{prefs.setNotification(0,checked);if(checked&&!prefs.systemNotificationsAllowed())manageNotificationAccess();refreshAgentSheet();});
+            add(line,toggle,-2,dp(48));add(body,line,-1,-2);thinRule(body);space(body,10);
+            add(body,txt("Get notified when scheduled discovery finds media review candidates.",12,GRAY,400),-1,-2);space(body,8);
+            add(body,permissionRow("bell","Android notification access","Manage system notification delivery",devicePermissions.snapshot().notifications,this::manageNotificationAccess),-1,-2);
+            space(body,10);add(body,txt("Separate cleanup reminders and storage alerts are not available yet.",12,GRAY,400),-1,-2);
+        }else if(agentSheetKind==2){
+            add(body,txt("Smart protection",13,GRAY,600),-1,-2);space(body,6);
+            String[] names={"Favorite photos","Recent files","Important documents","Best shots"},icons={"heart","clock","document","images"};
+            for(int i=0;i<4;i++){
+                final int index=i;add(body,agentToggle(icons[i],names[i],null,prefs.protection(i),value->{
+                    boolean before=prefs.protection(index);prefs.setProtection(index,value);boolean after=prefs.protection(index);
+                    if(before!=after)recordHistory(null,"protection",after?"Smart protection enabled":"Smart protection disabled",names[index],0,0,false);
+                    if(after!=value)folderToast("Could not update protection");refreshAgentSheet();
+                }),-1,-2);if(i<3)thinRule(body);
+            }
+            space(body,14);add(body,txt("Protected folders",14,INK,600),-1,-2);space(body,6);
+            java.util.List<ProtectedFolders.Entry> folders=protectedFolders.entries();
+            if(folders.isEmpty())add(body,txt("No protected folders yet",12,GRAY,400),-1,-2);
+            for(ProtectedFolders.Entry e:folders)add(body,agentExclusionRow("folder_lock",e.name,e.location,()->confirmAgentExclusion(true,e.uri,e.name)),-1,-2);
+            space(body,8);scanButton(body,"Add folder",false,()->{sheetPickerPending=true;pickProtectedFolder();});space(body,14);
+            add(body,txt("Protected files",14,INK,600),-1,-2);space(body,6);
+            java.util.List<ProtectedFiles.Entry> files=protectedFiles.entries();
+            if(files.isEmpty())add(body,txt("No protected files yet",12,GRAY,400),-1,-2);
+            for(ProtectedFiles.Entry e:files)add(body,agentExclusionRow(e.icon(),e.name,e.typeLabel(),()->confirmAgentExclusion(false,e.key,e.name)),-1,-2);
+            space(body,8);scanButton(body,"Add files",false,()->{sheetPickerPending=true;pickProtectedFiles();});space(body,10);
+            add(body,txt("Protection is used by supported cleanup reviews. Your approval is always required.",12,GREEN,500),-1,-2);
+        }else if(agentSheetKind==3){
+            add(body,txt("Manage device access",13,GRAY,400),-1,-2);space(body,8);
+            DevicePermissions.Snapshot access=devicePermissions.snapshot();
+            add(body,permissionRow("images","Photos & videos","Review media access in Android",access.media,this::openAndroidAppSettings),-1,-2);thinRule(body);
+            add(body,permissionRow("folder","Files & storage","Only files and folders you choose",access.storage,this::openStoragePermissionInfo),-1,-2);thinRule(body);
+            add(body,permissionRow("apps","Usage access","Optional for unused apps",UnusedAppScan.allowed(this)?"Allowed":"Not allowed",this::openUsageSettings),-1,-2);thinRule(body);
+            add(body,permissionRow("bell","Notifications","Agent update delivery",access.notifications,this::manageNotificationAccess),-1,-2);thinRule(body);
+            add(body,permissionRow("clock","Background activity","Android charging and battery conditions",access.background,this::openAndroidAppSettings),-1,-2);
+            space(body,10);add(body,txt("Android controls permissions. Clenova never grants access silently.",12,GRAY,400),-1,-2);
+        }else{
+            LinearLayout info=column();info.setBackground(round(PALE,15));info.setPadding(dp(14),dp(12),dp(14),dp(12));
+            add(info,txt("Temporary conversation",15,BLUE,600),-1,-2);space(info,6);
+            add(info,txt("One active chat. Expires after 24 hours of inactivity when Clenova checks the session.",12,INK,400),-1,-2);add(body,info,-1,-2);space(body,14);
+            add(body,txt("Chat history is stored locally. Connected AI requests and up to three recent user messages may be processed online. No permanent chat archive is created by Clenova.",13,GRAY,400),-1,-2);
+            space(body,12);add(body,txt(activeChat==null?"No active conversation":activeChat.messages.size()+" "+tr("messages in current conversation"),12,GRAY,500),-1,-2);space(body,8);
+            TextView clear=centered("Clear conversation",14,UiPolish.palette(dark).danger,600);clear.setMinHeight(dp(48));
+            if(activeChat!=null)tap(clear,WHITE,12,()->privacyDialog().setTitle(tr("Clear conversation?")).setMessage(tr("This clears your current chat on this device. Your activity history is kept."))
+                .setNegativeButton(tr("Cancel"),null).setPositiveButton(tr("Clear"),(d,w)->{if(!agentBusy()){clearAgentSession();refreshAgentSheet();}}).show());
+            else clear.setAlpha(.5f);add(body,clear,-1,-2);
+        }
+    }
+    private LinearLayout agentExclusionRow(String icon,String name,String sub,Runnable remove){
+        LinearLayout line=row();line.setMinimumHeight(dp(58));line.setPadding(0,dp(6),0,dp(6));add(line,new Glyph(this,icon,BLUE),dp(22),dp(22));gap(line,10);
+        LinearLayout labels=column();TextView title=txt(name,13,INK,600);title.setMaxLines(2);add(labels,title,-1,-2);add(labels,txt(sub,11,GRAY,400),-1,-2);weight(line,labels);
+        add(line,agentHeaderButton("trash","Remove protection",remove),dp(48),dp(48));return line;
+    }
+    private void confirmAgentExclusion(boolean folder,String key,String name){
+        privacyDialog().setTitle(tr("Remove protection")).setMessage(tr("This removes the exclusion, not the file or folder."))
+            .setNegativeButton(tr("Cancel"),null).setPositiveButton(tr("Remove"),(d,w)->{
+                boolean ok=folder?protectedFolders.remove(key):protectedFiles.remove(key);
+                if(ok)recordHistory(null,"protection",folder?"Folder protection removed":"File protection removed",name,0,0,false);else folderToast("Could not update protection");
+                refreshAgentSheet();
+            }).show();
     }
     private LinearLayout settingsScreen(){
         LinearLayout root=column();root.setBackgroundColor(BG);
@@ -2529,12 +2622,14 @@ public final class MainActivity extends Activity {
         if(downloadsOpening){downloadsOpening=false;if(downloadsVisible)refreshDownloads();}
         if(permissionsVisible&&devicePermissions!=null)openAppPermissions();
         if(agentPrefsVisible&&refreshAutopilotScreen!=null)refreshAutopilotScreen.run();
+        if(agentSmartSheet!=null&&(agentSheetKind==1||agentSheetKind==3||agentSheetKind==4))refreshAgentSheet();
     }
     @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] grantResults){
         super.onRequestPermissionsResult(requestCode,permissions,grantResults);
         if(onboardingAccess!=null&&onboardingAccess.permissionResult(requestCode))return;
         if(handleToolPermission(requestCode))return;
         if(requestCode==REQUEST_NOTIFICATION_ACCESS&&permissionsVisible)openAppPermissions();
+        if(requestCode==REQUEST_NOTIFICATION_ACCESS&&agentSmartSheet!=null)refreshAgentSheet();
     }
     private static final String[] RATING_LABELS={"Tap to rate your experience","Very poor","Could be better","It's okay","Pretty good","Love it!"};
     private void showRatingSheet(){
@@ -3493,7 +3588,7 @@ public final class MainActivity extends Activity {
         }
         if(added>0)for(ProtectedFiles.Entry e:protectedFiles.entries())if(!existing.contains(e.key))recordHistory(null,"protection","File protection added",e.name,0,0,false);
         folderToast(failed>0?"Some files could not be saved":added>0?"Files added":"Files already protected");
-        openProtectedFiles();
+        if(agentSettingsVisible&&agentSmartSheet!=null&&agentSheetKind==2)refreshAgentSheet();else openProtectedFiles();
     }
     private void showFileMenu(View anchor,ProtectedFiles.Entry entry){
         if(preferencePopup!=null)preferencePopup.dismiss();
@@ -3534,15 +3629,15 @@ public final class MainActivity extends Activity {
         if(requestCode==REQUEST_SCREENSHOT_TRASH&&manualShots&&resultCode!=RESULT_OK){dupTrashPending=false;cleanupReceipt=null;if(scanResult!=null&&ToolAccess.full(this,ToolAccess.PHOTOS))showRealScreenshots();else{scanResult=null;openRealScreenshots(false);}folderToast("Cleanup cancelled");return;}
         if(requestCode==REQUEST_DUP_TRASH||requestCode==REQUEST_SIMILAR_TRASH||requestCode==REQUEST_VIDEO_TRASH||requestCode==REQUEST_SCREENSHOT_TRASH){finishMediaCleanup(resultCode==RESULT_OK);return;}
         if(requestCode==EXPORT_ACTIVITY_HISTORY){if(resultCode==RESULT_OK&&data!=null&&data.getData()!=null)writeHistoryExport(data.getData());return;}
-        if(requestCode==PICK_PROTECTED_FILES){if(resultCode==RESULT_OK&&data!=null)handleProtectedFiles(data);return;}
-        if(requestCode!=PICK_PROTECTED_FOLDER||resultCode!=RESULT_OK||data==null||data.getData()==null)return;
+        if(requestCode==PICK_PROTECTED_FILES){sheetPickerPending=false;if(resultCode==RESULT_OK&&data!=null)handleProtectedFiles(data);return;}
+        if(requestCode!=PICK_PROTECTED_FOLDER)return;sheetPickerPending=false;if(resultCode!=RESULT_OK||data==null||data.getData()==null)return;
         try{
             java.util.Set<String> existing=new java.util.HashSet<>();for(ProtectedFolders.Entry e:protectedFolders.entries())existing.add(e.uri);
             boolean added=protectedFolders.add(data.getData());
             if(added)for(ProtectedFolders.Entry e:protectedFolders.entries())if(!existing.contains(e.uri))recordHistory(null,"protection","Folder protection added",e.name,0,0,false);
             folderToast(added?"Folder added":"Folder already protected");
         }catch(RuntimeException e){folderToast("Could not save this folder");}
-        openProtectedFolders();
+        if(agentSettingsVisible&&agentSmartSheet!=null&&agentSheetKind==2)refreshAgentSheet();else openProtectedFolders();
     }
     private void folderToast(String message){android.widget.Toast.makeText(this,tr(message),android.widget.Toast.LENGTH_SHORT).show();}
     private void showFolderMenu(View anchor,ProtectedFolders.Entry entry){
