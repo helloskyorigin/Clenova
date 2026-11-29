@@ -32,3 +32,7 @@
 
 - Home opens a dedicated native Review Plan screen, with Agent heading, summary, three category rows, protection and fixed recovery/approval footer. Back returns to Home; screen state survives recreation. Native system status bar remains visible.
 - Debug-only sample amounts match the approved Home concept. Edit, category review and approval are intentionally not connected in this UI-only phase; no simulated file can be removed. Release shows only verified background aggregate counts, and offers the existing real foreground scan, not a fabricated plan. Unified review/approval remains a future phase.
+
+## Review Plan photo categories
+
+- Duplicate and Similar Photos now open real permission-scoped photo scans and share a foreground photo snapshot. Actual groups, bytes and thumbnails replace sample numbers after a successful scan. Duplicate groups retain protected copies; similar best shots are locked and selection remains manual. Save selection only updates the in-memory plan; Back discards unsaved changes. Rotation/recreation safely discards volatile selections and requires a fresh check. Existing standalone manual tool workflows remain separate. Final plan approval stays disabled until its own phase; no selection can reach a destructive action. Videos remain unimplemented in this flow.

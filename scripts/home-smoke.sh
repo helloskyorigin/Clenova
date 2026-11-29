@@ -66,6 +66,18 @@ for label in ('Review plan','Prepared by Agent','4.2 GB','Your cleanup plan','Du
 assert any(n.get('text')=='Review & approve' and n.get('enabled')=='false' for n in nodes), 'Sample plan must not authorize cleanup'
 assert not any(n.get('content-desc') in ('Home, selected','Tools','Agent') and n.get('clickable')=='true' for n in nodes), 'Unexpected bottom navigation'
 PY
+tools_tap build/home-evidence/home_review_plan.xml "Duplicate photos"
+tools_dump home_duplicate_permission
+grep -F "Media access needed" build/home-evidence/home_duplicate_permission.xml
+adb shell input keyevent 4
+sleep 1
+tools_dump home_review_plan
+tools_tap build/home-evidence/home_review_plan.xml "Similar photos"
+tools_dump home_similar_permission
+grep -F "Media access needed" build/home-evidence/home_similar_permission.xml
+adb shell input keyevent 4
+sleep 1
+tools_dump home_review_plan
 tools_tap build/home-evidence/home_review_plan.xml "Back to Home"
 tools_dump home_after_storage
 verify_home_primary build/home-evidence/home_after_storage.xml
