@@ -1267,7 +1267,7 @@ public final class MainActivity extends Activity {
     private void fluidStatus(String message){
         FrameLayout content=findViewById(android.R.id.content);
         if(content==null)return;
-        if(fluidOverlay==null||fluidOverlay.getParent()!=content){clearFluid();fluidOverlay=new FluidCleanOverlay(this);content.addView(fluidOverlay,new FrameLayout.LayoutParams(-1,-1));}
+        if(fluidOverlay==null||fluidOverlay.getParent()!=content){clearFluid();fluidOverlay=new FluidCleanOverlay(this,manualManageFiles);content.addView(fluidOverlay,new FrameLayout.LayoutParams(-1,-1));}
         fluidHandler.removeCallbacksAndMessages(null);fluidOverlay.setClickable(true);fluidOverlay.setFocusable(true);fluidOverlay.status(tr(message));
     }
     private void fluidSuccess(java.util.Set<String> ids,String message,Runnable next){
