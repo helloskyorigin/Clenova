@@ -76,3 +76,7 @@
 ## Manual Large Videos (Tools)
 
 - Two-column compact real-media thumbnail gallery, measured candidate bytes/count, real duration and MIME labels, accessible independent selection, Largest/Newest/Oldest sorting, video preview, refresh and fixed Delete action. Uses scoped video scan (100 MiB minimum), saved protection rules, fresh VideoApproval verification and Android Trash request; receipt-based completion reports videos and returns to Tools. No separate app approval page. No mock videos or permanent deletion. Cancellation retains selections in the current activity. Home Agent video selection screen remains unchanged. Android below 11 is read-only. Added permission-cancel smoke route; real-video playback/Trash device tests still pending.
+
+## Manual Screenshots (Tools)
+
+- Compact three-column real screenshot gallery with measured total, newest/oldest/size sorting, date groups Today/Yesterday/Earlier/Unknown based on local modification date (only present when eligible), individual and date-group selection, zoom preview, refresh and fixed Delete. Date-group selection includes all eligible items across pages, bounded to 100; size sorting selects the visible page. Existing protection rules and duplicate exclusion remain, so recently protected screenshots may not appear. Fresh ScreenshotApproval verification and Android Trash consent only; receipt-based completion returns to Tools. No additional app approval screen or mock data. Permission cancel smoke added; actual deletion and gallery device verification remain pending.
