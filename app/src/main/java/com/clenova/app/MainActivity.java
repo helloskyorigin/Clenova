@@ -764,7 +764,7 @@ public final class MainActivity extends Activity {
         final SmartMediaScan job=new SmartMediaScan(this,prefs,protectedFiles,protectedFolders);agentScan=job;final String chat=activeChat.id;showAgent();
         new Thread(()->{try{SmartMediaScan.Progress callback=(stage,done,total)->{if(done!=total&&done%16!=0)return;runOnUiThread(()->{if(agentScan!=job||isDestroyed()||!agentForeground)return;agentWorkState=AgentOrbState.scanStage(stage);if(agentWorkOrb!=null)agentWorkOrb.setState(agentWorkState);agentStage=tr(new String[]{"Reading media library","Checking exact duplicates","Classifying media","Comparing similar photos"}[stage]);if(agentProgressText!=null)agentProgressText.setText(agentStage+(total>0?" · "+done+" / "+total:""));if(agentProgressBar!=null){agentProgressBar.setIndeterminate(total<=0);if(total>0){agentProgressBar.setMax(total);agentProgressBar.setProgress(done);}}});};
             SmartMediaScan.Result result=task==5?job.runVideos(callback):task==0?job.run(callback):job.runPhotos(callback);
-            runOnUiThread(()->{if(agentScan!=job||isDestroyed()||activeChat==null||!activeChat.id.equals(chat))return;agentScan=null;if(accessAtStart!=ToolAccess.mediaMask(this)||!agentHasAccess(task)){appendAgent(false,"Media access changed. No results are available.",-1);showAgent();return;}agentLiveResult=result;agentResultChat=chat;scanResult=result;appendAgent(false,"Analysis finished. I checked "+result.examined+" accessible media items. "+(result.partial||result.limited?"Results are partial. ":"")+"Review the candidates below. Nothing has been removed.",-1);showAgent();});
+            runOnUiThread(()->{if(agentScan!=job||isDestroyed()||activeChat==null||!activeChat.id.equals(chat))return;agentScan=null;if(accessAtStart!=ToolAccess.mediaMask(this)||!agentHasAccess(task)){appendAgent(false,"Media access changed. No results are available.",-1);showAgent();return;}agentLiveResult=result;agentResultChat=chat;scanResult=result;if(result.imagesScanned||result.videosScanned)recordHistory(null,"agent_scan","Agent scan finished",(result.partial||result.limited?"Partial coverage · ":"")+"Accessible media checked. No files removed.",0,result.examined,false);appendAgent(false,"Analysis finished. I checked "+result.examined+" accessible media items. "+(result.partial||result.limited?"Results are partial. ":"")+"Review the candidates below. Nothing has been removed.",-1);showAgent();});
         }catch(Exception ex){runOnUiThread(()->{if(agentScan!=job||isDestroyed())return;agentScan=null;appendAgent(false,"Analysis could not finish. No files were removed.",-1);showAgent();});}},"Clenova-agent-scan").start();
     }
     private void cancelAgentWork(){if(agentScan!=null){agentScan.cancel();agentScan=null;appendAgent(false,"Analysis cancelled. Nothing was removed.",-1);}if(agentCloudBusy){agentCloudBusy=false;agentGeneration++;cancelRelayRequest();appendAgent(false,"Request cancelled.",-1);}if(agentVisible&&!isDestroyed())showAgent();}
@@ -2070,7 +2070,7 @@ public final class MainActivity extends Activity {
         downloadsBusy=true;if(manualLargeFiles)fluidStatus("Removing selected files");else{LinearLayout root=scanShell("Removing files",removalSignal::cancel),body=scanBody(root);add(body,centered("Checking and removing approved files",18,INK,600),-1,-2);space(body,12);add(body,new android.widget.ProgressBar(this),dp(40),dp(40));space(body,12);scanButton(body,"Cancel remaining",false,removalSignal::cancel);setContentView(root);}
         new Thread(()->{java.util.Set<String> removedIds=new java.util.HashSet<>();int[] result;try{result=engine.remove(selected,removalSignal,removedIds);}catch(Exception e){result=new int[]{0,selected.size()};}final int removed=result[0],failed=result[1];
             final String detail=removed+" removals reported by the document provider; "+failed+" not removed. Recovered storage has not been measured.";
-            final boolean logged=removed==0||history.add(null,"cleanup","Document removal reported",detail,0,removed,false);
+            final boolean logged=removed==0||history.add(null,"document_cleanup","Document removal reported",detail,0,removed,false);
             runOnUiThread(()->{if(isDestroyed())return;downloadsBusy=false;downloadsSignal=null;deviceOverview=null;if(agentTaskOrigin&&activeChat!=null)appendAgent(false,detail,-1);if(manualLargeFiles){downloadsBusy=true;String notice=removed+" "+tr("removals reported by provider")+(failed>0?" · "+failed+" "+tr("not removed"):"")+(!logged?" · "+tr("History unavailable"):"");fluidSuccess(removedIds,notice,()->{downloadsBusy=false;downloadItems.removeIf(item->removedIds.contains(item.uri.toString()));downloadSelected.clear();showDownloads();fluidNotice(notice);});}else{downloadSelected.clear();downloadItems.clear();showCleanupOutcome(removed==0?"No removals reported":failed==0?"File cleanup complete":"File cleanup partial",detail,removed,0,removed>0&&failed==0,logged);}});
         },"Clenova-downloads-remove").start();
     }
@@ -3169,177 +3169,109 @@ public final class MainActivity extends Activity {
         historyDetailId=null;settingsVisible=true;historyVisible=true;setContentView(historyScreen());
         if(historyScroll!=null){final ScrollView scroll=historyScroll;scroll.post(()->scroll.scrollTo(0,historyScrollY));}
     }
-    private static final String[] HISTORY_FILTERS={"All activity","Scans","Cleanups","Protection","Tools"};
-    private static final String[] HISTORY_CATEGORIES={"","scan","cleanup","protection","tools"};
+    private static final String[] HISTORY_FILTERS={"All","Agent","Cleaning","Tools"};
     private LinearLayout historyScreen(){
-        LinearLayout root=column();root.setBackgroundColor(BG);root.setPadding(dp(UiKit.gutter(this)),v(12),dp(UiKit.gutter(this)),v(12));
+        LinearLayout root=column();root.setBackgroundColor(BG);root.setPadding(dp(UiKit.gutter(this)),v(8),dp(UiKit.gutter(this)),v(8));
         add(root,pageHeader("Activity history",tr(agentShortcut&&agentVisible?"Back to Agent":"Back to Settings"),this::openSettings,null,null,null),-1,-2);
         ScrollView scroll=new ScrollView(this);historyScroll=scroll;scroll.setVerticalScrollBarEnabled(false);scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        LinearLayout body=column();body.setPadding(0,v(18),0,v(12));
-        scroll.addView(body,new ScrollView.LayoutParams(-1,-2));root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1f));
-        LinearLayout hero=column();hero.setGravity(Gravity.CENTER_HORIZONTAL);
-        FrameLayout mark=new FrameLayout(this);mark.setBackground(round(PALE,20));
-        mark.addView(new Glyph(this,"history",BLUE),new FrameLayout.LayoutParams(dp(32),dp(32),Gravity.CENTER));
-        add(hero,mark,dp(64),dp(64));space(hero,13);
-        add(hero,centered("Always in the loop.",24,INK,700),-1,-2);space(hero,7);
-        add(hero,centered("Your cleaning and tool activity, in one place.",14,GRAY,400),-1,-2);add(body,hero,-1,-2);space(body,22);
+        LinearLayout body=column();body.setPadding(0,v(8),0,v(12));scroll.addView(body,new ScrollView.LayoutParams(-1,-2));root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1f));
         java.util.List<ActivityHistory.Entry> all=history.entries();
-        long items=0,events=0;
-        for(ActivityHistory.Entry entry:all)if(!entry.preview){events++;if(entry.category.equals("cleanup")||entry.category.equals("app_manager"))items+=entry.count;}
-        LinearLayout stats=card(),metrics=row(),left=column(),right=column();
-        add(left,txt("Recorded activity",12,GRAY,400),-1,-2);space(left,6);
-        add(left,txt(Long.toString(events),25,INK,700),-1,-2);weight(metrics,left);
-        View rule=new View(this);rule.setBackgroundColor(surface(0xffe5e5ea));add(metrics,rule,dp(1),dp(44));gap(metrics,12);
-        add(right,txt("Cleanup items",12,GRAY,400),-1,-2);space(right,6);
-        add(right,txt(Long.toString(items),25,INK,700),-1,-2);weight(metrics,right);add(stats,metrics,-1,-2);
-        space(stats,10);add(stats,txt("Recorded outcomes · Not reclaimed storage",11,GRAY,400),-1,-2);
-        add(body,stats,-1,-2);space(body,20);
+        long items=0,events=0,cleanups=0;
+        for(ActivityHistory.Entry e:all){if(e.preview)continue;events++;if(HistoryPresentation.verifiedTrash(e.category,e.title,e.count)){items+=e.count;cleanups++;}}
+        LinearLayout stats=column();stats.setBackground(round(WHITE,20));stats.setPadding(dp(16),dp(16),dp(16),dp(14));
+        add(stats,txt("Your phone, better managed.",13,GRAY,500),-1,-2);space(stats,14);
+        LinearLayout metrics=row(),left=column(),right=column();
+        add(left,txt(Long.toString(items),32,INK,700),-1,-2);space(left,3);add(left,txt("Items moved to Trash",12,GRAY,400),-1,-2);weight(metrics,left);
+        View rule=new View(this);rule.setBackgroundColor(UiPolish.palette(dark).divider);add(metrics,rule,dp(1),dp(48));gap(metrics,16);
+        add(right,txt(Long.toString(events),32,BLUE,700),-1,-2);space(right,3);add(right,txt("Activities",12,GRAY,400),-1,-2);weight(metrics,right);add(stats,metrics,-1,-2);
+        space(stats,14);
+        FrameLayout track=new FrameLayout(this);track.setBackground(round(PALE,4));track.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        final float share=HistoryPresentation.cleanupShare(cleanups,events);
+        if(share>0){View fill=new View(this);fill.setBackground(round(BLUE,4));track.addView(fill,new FrameLayout.LayoutParams(0,-1));track.addOnLayoutChangeListener((view,l,t,r,b,ol,ot,or,ob)->{int width=Math.round((r-l)*share);android.view.ViewGroup.LayoutParams lp=fill.getLayoutParams();if(lp.width!=width){lp.width=width;fill.setLayoutParams(lp);}});}
+        add(stats,track,-1,dp(5));space(stats,6);add(stats,txt("Verified Trash actions · Share of recorded activities",10,GRAY,400),-1,-2);
+        add(body,stats,-1,-2);space(body,14);
         if(historyFilter<0||historyFilter>=HISTORY_FILTERS.length)historyFilter=0;
-        LinearLayout filters=row();weight(filters,txt("Activity",14,GRAY,500));
-        LinearLayout selection=row();pad(selection,8,6);
-        add(selection,txt(HISTORY_FILTERS[historyFilter],13,GRAY,500),-2,-2);gap(selection,5);
-        add(selection,new Glyph(this,"select_arrows",GRAY),dp(14),dp(14));
-        tap(selection,BG,8,()->showHistoryFilter(selection));add(filters,selection,-2,dp(40));add(body,filters,-1,-2);
+        android.widget.HorizontalScrollView filterScroll=new android.widget.HorizontalScrollView(this);filterScroll.setHorizontalScrollBarEnabled(false);filterScroll.setFillViewport(true);
+        LinearLayout filters=row();
+        for(int i=0;i<HISTORY_FILTERS.length;i++){final int index=i;boolean selected=i==historyFilter;TextView chip=centered(HISTORY_FILTERS[i],12,selected?Color.WHITE:INK,600);
+            chip.setPadding(dp(14),0,dp(14),0);chip.setMinHeight(dp(48));chip.setContentDescription(tr(HISTORY_FILTERS[i]));chip.setSelected(selected);
+            tap(chip,selected?UiPolish.CTA_BLUE:WHITE,24,()->{historyFilter=index;historyScrollY=0;openHistory();});markNavigationRole(chip);
+            filters.addView(chip,new LinearLayout.LayoutParams(-2,dp(48),1f));if(i<3)gap(filters,6);
+        }
+        filterScroll.addView(filters,new android.widget.HorizontalScrollView.LayoutParams(-2,-2));add(body,filterScroll,-1,-2);space(body,16);
         java.time.LocalDate today=java.time.LocalDate.now(),previous=null;
         java.time.format.DateTimeFormatter dateFormat=java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM).withLocale(java.util.Locale.forLanguageTag(prefs.language()));
-        LinearLayout group=null;
+        boolean any=false;
         for(ActivityHistory.Entry entry:all){
-            if(entry.preview)continue;
-            if(historyFilter==4){if(entry.category.equals("scan")||entry.category.equals("cleanup")||entry.category.equals("protection"))continue;}
-            else if(historyFilter!=0&&!HISTORY_CATEGORIES[historyFilter].equals(entry.category))continue;
-            java.time.LocalDate date=java.time.Instant.ofEpochMilli(entry.timestamp).atZone(java.time.ZoneId.systemDefault()).toLocalDate();
-            if(!date.equals(previous)){
-                if(group!=null){add(body,group,-1,-2);space(body,18);}
-                add(body,txt(date.equals(today)?"Today":date.equals(today.minusDays(1))?"Yesterday":date.format(dateFormat),14,GRAY,500),-1,-2);space(body,9);
-                group=card();pad(group,13,5);previous=date;
-            }else thinRule(group);
-            add(group,historyRow(entry),-1,-2);
+            if(entry.preview||!HistoryPresentation.matches(historyFilter,entry.category))continue;
+            any=true;java.time.LocalDate date=java.time.Instant.ofEpochMilli(entry.timestamp).atZone(java.time.ZoneId.systemDefault()).toLocalDate();
+            if(!date.equals(previous)){if(previous!=null)space(body,10);
+                add(body,txt(date.equals(today)?"TODAY":date.equals(today.minusDays(1))?"YESTERDAY":date.format(dateFormat),12,GRAY,600),-1,-2);space(body,8);previous=date;}
+            add(body,historyRow(entry),-1,-2);space(body,8);
         }
-        if(group!=null)add(body,group,-1,-2);
-        else{
-            LinearLayout empty=card();empty.setGravity(Gravity.CENTER_HORIZONTAL);pad(empty,12,28);
+        if(!any){LinearLayout empty=card();empty.setGravity(Gravity.CENTER_HORIZONTAL);pad(empty,12,24);
             add(empty,new Glyph(this,"history",GRAY),dp(34),dp(34));space(empty,12);
             add(empty,centered("No activity yet",16,INK,600),-1,-2);space(empty,6);
-            add(empty,centered(historyFilter==0?"Your actions will appear here.":"No activity for this filter.",13,GRAY,400),-1,-2);
-            add(body,empty,-1,-2);
-        }
-        space(body,20);LinearLayout privacy=row();privacy.setGravity(Gravity.CENTER);
-        add(privacy,new Glyph(this,"lock",GRAY),dp(15),dp(15));gap(privacy,6);
-        add(privacy,txt("Your activity stays on your device.",12,GRAY,400),-2,-2);add(body,privacy,-1,-2);
+            add(empty,centered(historyFilter==0?"Your actions will appear here.":"No activity for this filter.",13,GRAY,400),-1,-2);add(body,empty,-1,-2);}
+        space(body,10);add(body,centered("Your activity stays on your device.",11,GRAY,400),-1,-2);
+        android.content.SharedPreferences journal=getSharedPreferences("clenova_activity_history",MODE_PRIVATE);
+        android.content.SharedPreferences.OnSharedPreferenceChangeListener listener=(sp,key)->{
+            if("events".equals(key))root.post(()->{if(root.isAttachedToWindow()&&historyVisible&&historyDetailId==null){historyScrollY=scroll.getScrollY();openHistory();}});
+        };
+        root.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
+            public void onViewAttachedToWindow(View view){journal.registerOnSharedPreferenceChangeListener(listener);}
+            public void onViewDetachedFromWindow(View view){journal.unregisterOnSharedPreferenceChangeListener(listener);}
+        });
         return root;
     }
+    private String historyIcon(ActivityHistory.Entry entry){
+        String category=entry.category,title=entry.title.toLowerCase(java.util.Locale.ROOT);
+        if(category.equals("autopilot"))return "bolt";
+        if(category.equals("scan")||category.equals("agent_scan"))return "scan";
+        if(category.equals("photo_compression"))return "images";
+        if(category.equals("compression"))return "video";
+        if(category.equals("app_manager"))return "apps";
+        if(category.equals("contacts"))return "users";
+        if(category.equals("cleanup")||category.equals("document_cleanup")){
+            if(title.contains("duplicate"))return "copy";if(title.contains("video"))return "video";
+            if(title.contains("photo")||title.contains("similar")||title.contains("screenshot"))return "images";
+            if(title.contains("document")||title.contains("file"))return "folder";return "trash";
+        }
+        return "shield";
+    }
     private LinearLayout historyRow(ActivityHistory.Entry entry){
-        LinearLayout line=row();line.setPadding(0,dp(12),0,dp(12));
-        boolean done=!entry.preview&&entry.category.equals("cleanup")&&entry.count>0;
-        String icon=done?"check":entry.category.equals("scan")?"sparkles":entry.category.equals("photo_compression")?"images":entry.category.equals("compression")?"video":entry.category.equals("contacts")?"users":entry.category.equals("app_manager")?"apps":"shield";
-        FrameLayout mark=new FrameLayout(this);mark.setBackground(round(done?0xffe8f6ec:PALE,12));
-        mark.addView(new Glyph(this,icon,done?GREEN:BLUE),new FrameLayout.LayoutParams(dp(24),dp(24),Gravity.CENTER));
-        add(line,mark,dp(42),dp(42));gap(line,12);
-        LinearLayout details=column();add(details,txt(entry.title,15,INK,600),-1,-2);space(details,5);
-        TextView sub=txt("",12,GRAY,400);
-        String description=entry.category.equals("protection")?entry.detail:tr(entry.detail);
-        if(entry.mb>0)description+=" · "+ReviewPlan.gb(entry.mb);
-        if(entry.count>0)description+=" · "+entry.count+" "+tr("items");
-        sub.setText(description);sub.setMaxLines(3);add(details,sub,-1,-2);space(details,5);
+        LinearLayout line=row();line.setMinimumHeight(dp(64));line.setPadding(dp(10),dp(10),dp(10),dp(10));
+        FrameLayout mark=new FrameLayout(this);mark.setBackground(round(PALE,12));
+        mark.addView(new Glyph(this,historyIcon(entry),BLUE),new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.CENTER));add(line,mark,dp(40),dp(40));gap(line,10);
+        LinearLayout details=column(),top=row();TextView title=txt(entry.title,13,INK,600);weight(top,title);gap(top,6);
         String time=android.text.format.DateFormat.getTimeFormat(this).format(new java.util.Date(entry.timestamp));
-        add(details,txt(time+(entry.preview?" · "+tr("Preview"):""),11,GRAY,400),-1,-2);
-        weight(line,details);
-        gap(line,8);add(line,new Glyph(this,"chevron",GRAY),dp(14),dp(14));
-        tap(line,WHITE,10,()->{historyScrollY=historyScroll==null?0:historyScroll.getScrollY();openHistoryDetails(entry.id);});
-        return line;
+        add(top,txt(time,10,GRAY,400),-2,-2);add(details,top,-1,-2);space(details,4);
+        TextView sub=txt(HistoryPresentation.summary(entry.category,entry.title,entry.detail,entry.count),11,GRAY,400);sub.setMaxLines(2);sub.setEllipsize(android.text.TextUtils.TruncateAt.END);add(details,sub,-1,-2);
+        weight(line,details);gap(line,6);add(line,new Glyph(this,"chevron",GRAY),dp(14),dp(14));
+        tap(line,WHITE,15,()->{historyScrollY=historyScroll==null?0:historyScroll.getScrollY();openHistoryDetails(entry.id);});
+        line.setContentDescription(tr(entry.title)+", "+time);markNavigationRole(line);return line;
     }
     private void openHistoryDetails(String id){
         ActivityHistory.Entry entry=history.find(id);
-        if(entry==null){folderToast("Activity unavailable");openHistory();return;}
-        settingsVisible=true;historyVisible=true;historyDetailId=id;historyScroll=null;
-        setContentView(historyDetailsScreen(entry));
+        if(entry==null||entry.preview){folderToast("Activity unavailable");openHistory();return;}
+        settingsVisible=true;historyVisible=true;historyDetailId=id;historyScroll=null;setContentView(historyDetailsScreen(entry));
     }
     private LinearLayout historyDetailsScreen(ActivityHistory.Entry entry){
-        LinearLayout root=column();root.setBackgroundColor(BG);root.setPadding(dp(UiKit.gutter(this)),v(12),dp(UiKit.gutter(this)),v(12));
+        LinearLayout root=column();root.setBackgroundColor(BG);root.setPadding(dp(UiKit.gutter(this)),v(8),dp(UiKit.gutter(this)),v(8));
         add(root,pageHeader("Activity details",tr("Activity history"),this::openHistory,null,null,null),-1,-2);
         ScrollView scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        LinearLayout body=column();body.setPadding(0,v(20),0,v(12));scroll.addView(body,new ScrollView.LayoutParams(-1,-2));
-        root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1f));
-        boolean cleanupActivity=entry.category.equals("cleanup"),scan=entry.category.equals("scan");
-        boolean done=entry.title.equals("Cleanup preview completed");
-        boolean approved=entry.title.equals("Cleanup preview approved");
-        boolean protection=entry.category.equals("protection");
-        boolean compression=entry.category.equals("photo_compression")||entry.category.equals("compression");
-        boolean contacts=entry.category.equals("contacts");
-        boolean appManager=entry.category.equals("app_manager");
-        boolean removed=entry.title.endsWith("removed")||entry.title.endsWith("disabled");
-        LinearLayout hero=column();hero.setGravity(Gravity.CENTER_HORIZONTAL);
-        FrameLayout mark=new FrameLayout(this);mark.setBackground(round(done?0xffe8f6ec:PALE,38));
-        mark.addView(new Glyph(this,done?"check":scan?"sparkles":compression?(entry.category.equals("photo_compression")?"images":"video"):contacts?"users":appManager?"apps":removed?"lock":"shield",done?GREEN:BLUE),new FrameLayout.LayoutParams(dp(36),dp(36),Gravity.CENTER));
-        add(hero,mark,dp(76),dp(76));space(hero,15);add(hero,centered(entry.title,24,INK,700),-1,-2);space(hero,8);
-        java.util.Date date=new java.util.Date(entry.timestamp);
-        String timestamp=android.text.format.DateFormat.getMediumDateFormat(this).format(date)+" · "+android.text.format.DateFormat.getTimeFormat(this).format(date);
-        add(hero,centered(timestamp,13,GRAY,400),-1,-2);space(hero,10);
-        String status=entry.preview?"Preview":compression?"Copy saved":protection?(removed?"Protection removed":"Protection added"):"Recorded";
-        TextView pill=centered(status,12,entry.preview?BLUE:removed?GRAY:GREEN,600);
-        pill.setBackground(round(entry.preview||removed?PALE:0xffe8f6ec,18));pill.setPadding(dp(14),dp(7),dp(14),dp(7));
-        add(hero,pill,-2,-2);add(body,hero,-1,-2);space(body,24);
-        if(!entry.preview&&(cleanupActivity||scan)){
-            LinearLayout actual=card();add(actual,txt(scan?"Media items examined":"Recorded cleanup items",13,GRAY,500),-1,-2);space(actual,8);add(actual,txt(Integer.toString(entry.count),34,INK,700),-1,-2);space(actual,10);add(actual,txt(entry.detail,14,GRAY,400),-1,-2);space(actual,8);add(actual,txt("No amount of recovered storage is assumed.",12,GRAY,400),-1,-2);add(body,actual,-1,-2);
-        }else if(cleanupActivity||scan){
-            LinearLayout summary=card();summary.setGravity(Gravity.CENTER_HORIZONTAL);pad(summary,16,20);
-            add(summary,centered(done?"Preview recovery":approved?"Approved preview size":"Sample opportunities",13,GRAY,400),-1,-2);space(summary,9);
-            add(summary,centered(entry.mb==0?"0 GB":ReviewPlan.gb(entry.mb),36,INK,700),-1,-2);space(summary,7);
-            if(entry.count>0)add(summary,centered(entry.count+" "+tr(done?"Preview items":approved?"Approved items":"Sample items"),14,GRAY,400),-1,-2);
-            add(body,summary,-1,-2);space(body,20);
-            add(body,txt(scan?"Sample breakdown":"Cleanup breakdown",14,GRAY,500),-1,-2);space(body,9);
-            LinearLayout breakdown=card();pad(breakdown,13,6);
-            if(entry.categoryMb!=null&&entry.categoryCounts!=null){
-                boolean first=true;
-                for(int i=0;i<3;i++){
-                    if(entry.categoryMb[i]<=0)continue;
-                    if(!first)thinRule(breakdown);first=false;
-                    LinearLayout line=row();line.setPadding(0,dp(11),0,dp(11));
-                    add(line,new Glyph(this,ReviewPlan.ICONS[i],BLUE),dp(23),dp(23));gap(line,12);
-                    LinearLayout labels=column();add(labels,txt(ReviewPlan.NAMES[i],14,INK,600),-1,-2);space(labels,5);
-                    add(labels,txt(entry.categoryCounts[i]+" "+tr("items"),12,GRAY,400),-1,-2);weight(line,labels);gap(line,8);
-                    add(line,txt(ReviewPlan.gb(entry.categoryMb[i]),14,INK,600),-2,-2);add(breakdown,line,-1,-2);
-                }
-            }else{
-                add(breakdown,centered("Breakdown was not recorded for this activity.",13,GRAY,400),-1,dp(66));
-            }
-            add(body,breakdown,-1,-2);space(body,19);
-            LinearLayout note=card(),line=row();
-            add(line,new Glyph(this,"shield",BLUE),dp(25),dp(25));gap(line,12);
-            LinearLayout labels=column();
-            add(labels,txt(cleanupActivity?"Approved by you":"Sample recommendations viewed",15,INK,600),-1,-2);space(labels,5);
-            add(labels,txt(cleanupActivity?"Simulation · No files were deleted.":"Preview only · No real scan performed",12,GRAY,400),-1,-2);
-            weight(line,labels);add(note,line,-1,-2);add(body,note,-1,-2);
-        }else{
-            add(body,txt(compression?"Saved copies":contacts?"Contact activity":appManager?"App activity":"Recorded change",14,GRAY,500),-1,-2);space(body,9);
-            LinearLayout info=card();pad(info,16,15);
-            add(info,txt(entry.title,15,INK,600),-1,-2);space(info,9);
-            TextView target=txt("",16,INK,500);
-            target.setText(entry.title.startsWith("Smart protection")?tr(entry.detail):entry.detail);
-            target.setTextIsSelectable(true);add(info,target,-1,-2);space(info,10);
-            add(info,txt("Status at the time of activity",12,GRAY,400),-1,-2);space(info,5);
-            add(info,txt(status,14,removed?GRAY:GREEN,600),-1,-2);
-            add(body,info,-1,-2);space(body,19);
-            add(body,centered(compression?"This records a saved compressed copy, not reclaimed storage or original deletion.":contacts?"This records verified contact activity, not storage recovery.":appManager?"Android confirmed uninstall and the app is no longer visible; storage recovery is not measured.":"This records a setting change, not a file deletion.",12,GRAY,400),-1,-2);
-        }
-        space(body,22);LinearLayout footer=row();footer.setGravity(Gravity.CENTER);
-        add(footer,new Glyph(this,"lock",GRAY),dp(16),dp(16));gap(footer,6);
-        add(footer,txt("Your data. Your decisions.",12,GRAY,400),-2,-2);add(body,footer,-1,-2);
-        return root;
-    }
-
-    private void showHistoryFilter(View anchor){
-        if(preferencePopup!=null)preferencePopup.dismiss();
-        LinearLayout menu=column();menu.setPadding(dp(8),dp(6),dp(8),dp(6));menu.setBackground(round(WHITE,16));
-        android.widget.PopupWindow popup=new android.widget.PopupWindow(menu,Math.min(dp(205),getResources().getDisplayMetrics().widthPixels-dp(32)),-2,true);
-        preferencePopup=popup;popup.setBackgroundDrawable(round(WHITE,16));popup.setElevation(dp(10));popup.setOutsideTouchable(true);popup.setClippingEnabled(true);
-        popup.setOnDismissListener(()->{if(preferencePopup==popup)preferencePopup=null;});
-        for(int i=0;i<HISTORY_FILTERS.length;i++){
-            final int index=i;LinearLayout option=preferenceOption(null,HISTORY_FILTERS[i],historyFilter==i);
-            tap(option,WHITE,10,()->{historyFilter=index;historyScrollY=0;popup.dismiss();openHistory();});add(menu,option,-1,dp(46));
-        }
-        popup.showAsDropDown(anchor,0,-anchor.getHeight(),Gravity.END);
-        animatePreferenceMenu(menu);
+        LinearLayout body=column();body.setPadding(0,v(18),0,v(12));scroll.addView(body,new ScrollView.LayoutParams(-1,-2));root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1f));
+        LinearLayout hero=column();hero.setGravity(Gravity.CENTER_HORIZONTAL);FrameLayout mark=new FrameLayout(this);mark.setBackground(round(PALE,22));
+        mark.addView(new Glyph(this,historyIcon(entry),BLUE),new FrameLayout.LayoutParams(dp(34),dp(34),Gravity.CENTER));add(hero,mark,dp(72),dp(72));space(hero,12);
+        add(hero,centered(entry.title,23,INK,700),-1,-2);space(hero,6);java.util.Date date=new java.util.Date(entry.timestamp);
+        add(hero,centered(android.text.format.DateFormat.getMediumDateFormat(this).format(date)+" · "+android.text.format.DateFormat.getTimeFormat(this).format(date),12,GRAY,400),-1,-2);add(body,hero,-1,-2);space(body,20);
+        LinearLayout result=card();add(result,txt("Recorded outcome",12,GRAY,500),-1,-2);space(result,8);
+        String metric=HistoryPresentation.metric(entry.category,entry.title,entry.count);
+        if(!metric.isEmpty()){add(result,txt(Integer.toString(entry.count),34,INK,700),-1,-2);space(result,4);add(result,txt(metric,13,GRAY,500),-1,-2);space(result,12);}
+        TextView detail=txt(entry.detail,14,INK,400);detail.setTextIsSelectable(true);add(result,detail,-1,-2);add(body,result,-1,-2);space(body,14);
+        LinearLayout note=row();note.setBackground(round(WHITE,16));note.setPadding(dp(13),dp(12),dp(13),dp(12));add(note,new Glyph(this,"shield",BLUE),dp(22),dp(22));gap(note,10);
+        weight(note,txt(HistoryPresentation.note(entry.category,entry.title,entry.count),12,GRAY,400));add(body,note,-1,-2);space(body,18);
+        add(body,centered("Your data. Your decisions.",12,GRAY,400),-1,-2);return root;
     }
 
     private void openProtection(){
@@ -3364,7 +3296,7 @@ public final class MainActivity extends Activity {
         String[] icons={"heart","clock","document","images"};
         for(int i=0;i<names.length;i++){
             final int index=i;
-            add(smart,agentToggle(icons[i],names[i],null,prefs.protection(i),value->{prefs.setProtection(index,value);recordHistory(null,"protection",value?"Smart protection enabled":"Smart protection disabled",names[index],0,0,false);}),-1,-2);
+            add(smart,agentToggle(icons[i],names[i],null,prefs.protection(i),value->{boolean before=prefs.protection(index);prefs.setProtection(index,value);if(before!=prefs.protection(index))recordHistory(null,"protection",value?"Smart protection enabled":"Smart protection disabled",names[index],0,0,false);}),-1,-2);
             if(i<names.length-1)thinRule(smart);
         }
         add(body,smart,-1,-2);space(body,22);

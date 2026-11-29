@@ -74,6 +74,19 @@ done
 grep -F 'name="checked"' build/autopilot-evidence/summary.xml
 grep -F 'name="eligible" value="7"' build/autopilot-evidence/summary.xml
 grep -F 'name="count"' build/autopilot-evidence/summary.xml
+# Verify the persisted journal created by the actual job, not a seeded UI fixture.
+for i in $(seq 1 15); do
+  adb shell run-as "$pkg" cat shared_prefs/clenova_activity_history.xml > build/autopilot-evidence/journal.xml 2>/dev/null || true
+  if grep -Fq 'Autopilot check' build/autopilot-evidence/journal.xml; then break; fi
+  sleep 1
+done
+python3 - build/autopilot-evidence/journal.xml <<'PY'
+import json,sys,xml.etree.ElementTree as E
+raw=E.parse(sys.argv[1]).find("./string[@name='events']")
+assert raw is not None,'Missing real history journal'
+events=json.loads(raw.text)
+assert any(e['category']=='autopilot' and not e['preview'] and e['count']>=0 and e['timestamp']>0 for e in events),'Real Autopilot history absent'
+PY
 # Revoke only the test grants. Relaunch to reconcile and invalidate the old summary.
 adb shell pm revoke "$pkg" android.permission.READ_MEDIA_IMAGES
 adb shell pm revoke "$pkg" android.permission.READ_MEDIA_VIDEO

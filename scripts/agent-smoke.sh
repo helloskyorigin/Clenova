@@ -56,6 +56,31 @@ dump drawer_history_entry
 tap build/agent-evidence/drawer_history_entry.xml 'Activity history'
 dump drawer_history
 grep -F 'Back to Agent' build/agent-evidence/drawer_history.xml
+for label in 'Your phone, better managed.' 'Items moved to Trash' 'Activities' 'All' 'Agent' 'Cleaning' 'Tools'; do
+  grep -F "$label" build/agent-evidence/drawer_history.xml >/dev/null
+done
+tap build/agent-evidence/drawer_history.xml 'Agent'
+dump history_agent_filter
+# Autopilot smoke precedes Agent smoke and writes a real history event.
+python3 - build/agent-evidence/history_agent_filter.xml <<'PY'
+import sys,xml.etree.ElementTree as E
+nodes=list(E.parse(sys.argv[1]).iter('node'))
+assert any(n.get('content-desc')=='Agent' and n.get('selected')=='true' for n in nodes),'Agent filter not selected'
+assert any(n.get('text')=='Autopilot check' for n in nodes),'Missing real background check entry'
+PY
+tap build/agent-evidence/history_agent_filter.xml 'Autopilot check'
+dump history_details
+grep -F 'Activity details' build/agent-evidence/history_details.xml
+grep -F 'Media items examined' build/agent-evidence/history_details.xml
+adb shell input keyevent 4
+sleep 1
+dump history_back
+tap build/agent-evidence/history_back.xml 'Cleaning'
+dump history_cleaning_filter
+if grep -F 'text="Autopilot check"' build/agent-evidence/history_cleaning_filter.xml; then exit 1; fi
+tap build/agent-evidence/history_cleaning_filter.xml 'Tools'
+dump history_tools_filter
+if grep -F 'text="Autopilot check"' build/agent-evidence/history_tools_filter.xml; then exit 1; fi
 adb shell input keyevent 4
 sleep 1
 dump history_return
