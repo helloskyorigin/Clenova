@@ -102,3 +102,7 @@
 ## Compact Photo Compressor — Optimize
 
 - Existing real gallery/file picker (1–100 photos) leads to one compact preview/quality screen. Original vs explicitly estimated size, three segmented presets, optional format menu, actual verified encoded sizes and same-screen Save Photo(s). Encoding and verified save use shared in-place Fluid Clean overlay; success sweep only after valid output, original thumbnails are not dissolved because originals remain intact. Failed outputs shown in details; retry unsaved copies. No original removal action on the compact screen; originals always remain unchanged. Metadata not preserved; compression estimates not guaranteed. Physical-device output/visual QA remains pending.
+
+## Fluid Compress animation
+
+Compression-specific native overlay is independent of the deletion overlay: moving blue/cyan/violet scan, bounded orbiting particles and gentle reversible preview pulse. No original thumbnail dissolves. Runs throughout actual encoding; completed-item count is measured, single-image encoding is indeterminate. Valid outputs trigger a brief finish sweep; failures never trigger success. Compact screen updates its existing size labels, progress bar and primary button to Save Photo(s) without changing layout or recreating the screen on successful encoding/save. System disabled animations respected, cancellation/disposal stops animator, originals retained. Shared component available for subsequent Video Compressor design. Physical-device animation/encoding QA pending.
