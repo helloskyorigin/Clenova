@@ -44,3 +44,7 @@
 ## Combined Review Plan approval
 
 - Native bottom sheet opens only for actual saved selections; sample UI cannot authorize cleanup. Shows category counts and bytes, cancellation retains in-memory selections, Android 11+ and combined maximum 100 files. Fresh scoped safety recheck validates all requested items with existing category verifiers; any mismatch or duplicate URI aborts the whole operation. Exactly one native Android Trash request for the verified set, and existing receipt verification records only confirmed items. No recovered bytes claim. Rotation before approval discards unpersisted selection safely. Dedicated progress and completion redesign remain later phases.
+
+## Cleaning progress (combined plan)
+
+- Only after a successful native Android Trash result with a valid combined-plan receipt, show native Cleaning screen. Two completed stages reflect actual prior safety recheck and Android authorization. The active stage reports examined receipt items, not files removed or a simulated deletion percentage. Existing receipt checker reports real per-item query attempts (including inaccessible rows), verifies actual Trash state, and retains its existing fail-closed result semantics. Progress is indeterminate visually; completion follows the asynchronous callback immediately with no artificial delay. Activity recreation restarts receipt verification from saved receipt, never reissues the Trash request. No custom navbar or fake system status bar. Existing standalone cleanup screens unchanged.

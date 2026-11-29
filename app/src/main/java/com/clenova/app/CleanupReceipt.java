@@ -46,15 +46,18 @@ final class CleanupReceipt {
         String detail(){return !approved?"Android approval was not completed. No cleanup is claimed.":requested==0?"Approval details unavailable. No cleanup is claimed.":count()+" of "+requested+" items confirmed in Android Trash. "+(count()<requested?"Remaining items could not be verified. ":"")+"Storage recovery is not measured.";}
     }
     interface Done{void finish(Result result);}
-    static void verifyAsync(Activity host,CleanupReceipt receipt,boolean approved,Done done){
+    interface Progress{void checked(int examined,int total);}
+    int requestedCount(){return uris.size();}
+    static void verifyAsync(Activity host,CleanupReceipt receipt,boolean approved,Done done){verifyAsync(host,receipt,approved,null,done);}
+    static void verifyAsync(Activity host,CleanupReceipt receipt,boolean approved,Progress progress,Done done){
         Context context=host.getApplicationContext();
         new Thread(()->{
-            Result result=receipt==null?new Result(0,approved):receipt.verify(context,approved);
+            Result result=receipt==null?new Result(0,approved):receipt.verify(context,approved,(examined,total)->{if(progress!=null)host.runOnUiThread(()->{if(!host.isDestroyed()&&!host.isFinishing())progress.checked(examined,total);});});
             if(receipt!=null&&result.count()>0)result.logged=new ActivityHistory(context).add(receipt.id,"cleanup",receipt.label+" moved to Trash",result.detail(),0,result.count(),false);
             host.runOnUiThread(()->{if(!host.isDestroyed()&&!host.isFinishing())done.finish(result);});
         },"Clenova-cleanup-receipt").start();
     }
-    private Result verify(Context c,boolean approved){
+    private Result verify(Context c,boolean approved,Progress progress){
         Result out=new Result(uris.size(),approved);if(!approved||Build.VERSION.SDK_INT<30)return out;
         Bundle args=new Bundle();args.putInt(MediaStore.QUERY_ARG_MATCH_TRASHED,MediaStore.MATCH_INCLUDE);
         for(int i=0;i<uris.size();i++){
@@ -67,7 +70,7 @@ final class CleanupReceipt {
                         out.confirmed.add(uris.get(i));out.bytes+=sizes[i];
                     }
                 }
-            }catch(RuntimeException ignored){}
+            }catch(RuntimeException ignored){}finally{if(progress!=null)progress.checked(i+1,uris.size());}
         }
         return out;
     }

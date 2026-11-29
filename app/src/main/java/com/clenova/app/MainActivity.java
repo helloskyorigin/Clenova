@@ -431,6 +431,7 @@ public final class MainActivity extends Activity {
         stopRealVideo();dupThumbs.shutdownNow();dupCache.evictAll();
         if(preferencePopup!=null)preferencePopup.dismiss();
         if(ratingDialog!=null)ratingDialog.dismiss();
+        if(homeApprovalDialog!=null)homeApprovalDialog.dismiss();
         super.onDestroy();
     }
     private void applyPalette(){
@@ -3328,12 +3329,42 @@ public final class MainActivity extends Activity {
     private void finishMediaCleanup(boolean approved){
         final CleanupReceipt receipt=cleanupReceipt;dupTrashPending=false;verifyingCleanup=true;mediaVerificationPending=true;mediaVerificationApproved=approved;
         scanResult=null;agentLiveResult=null;realDupSelected.clear();realSimilarSelected.clear();realVideoSelected.clear();shotSelected.clear();dupCache.evictAll();
-        LinearLayout root=scanShell("Cleanup result",()->{}),body=scanBody(root);add(body,centered("Checking cleanup result",22,INK,600),-1,-2);space(body,14);add(body,new android.widget.ProgressBar(this),dp(44),dp(44));setContentView(root);
-        CleanupReceipt.verifyAsync(this,receipt,approved,result->{
+        final boolean combined=approved&&receipt!=null&&"Agent cleanup plan".equals(receipt.label);
+        final TextView status;
+        if(combined){homePlanVisible=false;status=showHomeCleaningProgress(receipt.requestedCount());}
+        else{status=null;LinearLayout root=scanShell("Cleanup result",()->{}),body=scanBody(root);add(body,centered("Checking cleanup result",22,INK,600),-1,-2);space(body,14);add(body,new android.widget.ProgressBar(this),dp(44),dp(44));setContentView(root);}
+        CleanupReceipt.verifyAsync(this,receipt,approved,(examined,total)->{if(status!=null&&verifyingCleanup&&status.isAttachedToWindow())status.setText(tr("Verifying cleaned files")+" · "+examined+" / "+total);},result->{
             mediaVerificationPending=false;cleanupReceipt=null;verifyingCleanup=false;deviceOverview=null;
             if(agentTaskOrigin&&activeChat!=null)appendAgent(false,result.detail(),-1);
             showCleanupOutcome(result.title(),result.detail(),result.count(),result.bytes,result.complete(),result.logged);
         });
+    }
+    /** Post-approval verification only: Android performs the Trash operation, never the animation. */
+    private TextView showHomeCleaningProgress(int total){
+        LinearLayout root=column();root.setBackgroundColor(BG);root.setPadding(dp(UiKit.gutter(this)),v(12),dp(UiKit.gutter(this)),v(14));
+        UiKit.systemBars(getWindow(),BG,dark);
+        add(root,centered("Cleaning",17,INK,600),-1,dp(48));
+        LinearLayout body=scanBody(root);space(body,v(12));
+        LinearLayout hero=column();hero.setGravity(Gravity.CENTER_HORIZONTAL);
+        FrameLayout ring=new FrameLayout(this);ring.setBackground(round(PALE,92));ring.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        // Native indeterminate animation honors system animator settings and stops on detachment.
+        android.widget.ProgressBar progress=new android.widget.ProgressBar(this);progress.setIndeterminate(true);progress.setIndeterminateTintList(ColorStateList.valueOf(BLUE));
+        progress.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);ring.addView(progress,new FrameLayout.LayoutParams(dp(156),dp(156),Gravity.CENTER));
+        ring.addView(new Glyph(this,"sparkles",BLUE),new FrameLayout.LayoutParams(dp(70),dp(70),Gravity.CENTER));
+        add(hero,ring,dp(178),dp(178));space(hero,18);
+        add(hero,centered("Making room.",28,INK,700),-1,-2);space(hero,7);
+        add(hero,centered("Verifying your cleanup...",14,GRAY,400),-1,-2);add(body,hero,-1,-2);space(body,24);
+        LinearLayout stages=card();pad(stages,15,5);
+        add(stages,cleanupProgressRow("File safety verified",true),-1,-2);thinRule(stages);
+        add(stages,cleanupProgressRow("Cleanup authorized",true),-1,-2);thinRule(stages);
+        LinearLayout active=row();active.setMinimumHeight(dp(58));android.widget.ProgressBar small=new android.widget.ProgressBar(this);small.setIndeterminate(true);small.setIndeterminateTintList(ColorStateList.valueOf(BLUE));small.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);add(active,small,dp(21),dp(21));gap(active,11);
+        TextView status=txt(tr("Verifying cleaned files")+" · 0 / "+total,14,BLUE,600);status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_NONE);weight(active,status);add(stages,active,-1,-2);add(body,stages,-1,-2);
+        space(body,12);add(body,centered("Checking Android Trash. Actual storage recovery is not assumed.",12,GRAY,400),-1,-2);
+        LinearLayout assurance=row();assurance.setGravity(Gravity.CENTER);add(assurance,new Glyph(this,"shield",GREEN),dp(17),dp(17));gap(assurance,7);add(assurance,txt("Only approved files are checked.",12,GRAY,500),-2,-2);add(root,assurance,-1,dp(44));
+        setContentView(root);return status;
+    }
+    private LinearLayout cleanupProgressRow(String label,boolean complete){
+        LinearLayout line=row();line.setMinimumHeight(dp(54));add(line,new Glyph(this,"selected",complete?GREEN:GRAY),dp(23),dp(23));gap(line,11);weight(line,txt(label,14,INK,500));return line;
     }
     private void showCleanupOutcome(String title,String detail,int count,long bytes,boolean complete,boolean logged){
         completionVisible=true;scanVisible=false;scanReviewVisible=false;realDupVisible=false;realSimilarVisible=false;realVideoVisible=false;realShotVisible=false;
