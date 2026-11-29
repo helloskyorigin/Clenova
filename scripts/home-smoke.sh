@@ -49,7 +49,17 @@ PY
 verify_home_primary build/home-evidence/home.xml
 tools_tap build/home-evidence/home.xml 'Storage details'
 tools_dump home_storage_details
-grep -F 'Storage overview' build/home-evidence/home_storage_details.xml
+for label in 'Device storage' 'Storage breakdown' 'Available' 'Photos' 'Videos' 'Apps' 'Other storage' 'Refresh storage'; do
+  grep -F "$label" build/home-evidence/home_storage_details.xml
+done
+tools_tap build/home-evidence/home_storage_details.xml 'Refresh storage'
+tools_dump home_storage_refreshed
+grep -F 'Device storage' build/home-evidence/home_storage_refreshed.xml
+python3 - <<'PY2'
+import xml.etree.ElementTree as ET
+nodes=list(ET.parse('build/home-evidence/home_storage_refreshed.xml').iter('node'))
+assert not any(n.get('content-desc') in ('Home, selected','Tools','Agent') and n.get('clickable')=='true' for n in nodes), 'Storage must not display app navigation'
+PY2
 adb shell input keyevent 4
 sleep 1
 tools_dump home_after_storage
