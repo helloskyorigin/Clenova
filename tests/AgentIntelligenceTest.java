@@ -37,6 +37,10 @@ public final class AgentIntelligenceTest {
         if(AgentIntelligence.maySuggest("remove everything",0,-1)||AgentIntelligence.maySuggest("hello",0,-1)||AgentIntelligence.maySuggest("don't delete photos",1,-1))throw new AssertionError("unsafe suggestion");
         if(!AgentIntelligence.maySuggest("yes",1,1)||AgentIntelligence.maySuggest("yes",2,1))throw new AssertionError("context");
         if(!AgentIntelligence.offline("hello","hi",-1).text.contains("नमस्ते"))throw new AssertionError("language");
+        for(int task=0;task<10;task++)for(int category=-1;category<=4;category++){
+            boolean expected=category>=0&&category<4&&(task==0||task==1&&category==0||task==5&&category==1||task==6&&category==2||task==7&&category==3);
+            if(AgentActions.allowsMediaCategory(task,category)!=expected)throw new AssertionError("Action category escaped scope: "+task+"/"+category);
+        }
         System.out.println("Agent intelligence routing, answers and suggestion safety passed");
     }
 }

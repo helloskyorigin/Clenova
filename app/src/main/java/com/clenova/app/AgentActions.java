@@ -7,6 +7,14 @@ final class AgentActions {
     static final String[] DESCRIPTIONS={
         "Check accessible photos and videos and show cleanup candidates.","Find exact duplicate photos and keep at least one copy.","Check available Android usage history and review rarely used apps.","Open protection settings and choose what stays protected.","Review files you select in Android Files.","Find accessible large videos for review.","Find accessible screenshots for review.","Find visually similar photos for manual review.","Check selected files and folders for large files.","Review selected temporary-looking files and old installers."};
     static final String[] BUTTONS={"Start Smart Scan","Review duplicates","Review apps","Open protection","Open Downloads","Review videos","Review screenshots","Review similar photos","Open Large files","Open Unnecessary files"};
+    // The scan may inspect other photo categories for retention safety, but the review
+    // surface must expose only the category explicitly requested by the user.
+    static int mediaCategory(int task){
+        switch(task){case 1:return 0;case 5:return 1;case 6:return 2;case 7:return 3;default:return -1;}
+    }
+    static boolean allowsMediaCategory(int task,int category){
+        return category>=0&&category<4&&(task==0||mediaCategory(task)==category);
+    }
     static int route(String request){
         String q=request.toLowerCase(Locale.ROOT).trim().replaceAll("\\s+"," ");
         // Reject ambiguous multi-action requests and arbitrary instructions. Always show plan before routing.
