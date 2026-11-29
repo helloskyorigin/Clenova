@@ -3593,62 +3593,66 @@ public final class MainActivity extends Activity {
         LinearLayout root=column();root.setBackgroundColor(BG);root.setPadding(dp(UiKit.gutter(this)),v(8),dp(UiKit.gutter(this)),v(8));
         add(root,pageHeader("Autopilot",tr(agentShortcut&&agentVisible?"Back to Agent":agentPreferencesFromHome?"Back to Home":"Back to Settings"),this::leaveAgentPreferences,null,null,null),-1,-2);
         ScrollView scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        LinearLayout body=column();body.setPadding(0,v(12),0,v(12));scroll.addView(body,new ScrollView.LayoutParams(-1,-2));root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1f));
+        LinearLayout body=column();body.setPadding(0,v(4),0,v(12));scroll.addView(body,new ScrollView.LayoutParams(-1,-2));root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1f));
+        boolean shortScreen=UiPolish.compactHeight(getResources().getConfiguration().screenHeightDp,getResources().getConfiguration().fontScale);
         LinearLayout hero=column();hero.setGravity(Gravity.CENTER_HORIZONTAL);
-        FrameLayout mark=new FrameLayout(this);mark.setBackground(round(PALE,40));
-        mark.addView(new Glyph(this,"sparkles",BLUE),new FrameLayout.LayoutParams(dp(44),dp(44),Gravity.CENTER));
-        add(hero,mark,dp(76),dp(76));space(hero,12);
-        add(hero,centered("Always one step ahead.",24,INK,700),-1,-2);space(hero,6);
-        add(hero,centered("Intelligent care, on your terms.",13,GRAY,400),-1,-2);add(body,hero,-1,-2);space(body,18);
+        LivingAgentOrb orb=new LivingAgentOrb(this,AgentOrbState.IDLE,true);orb.setAutopilotArmed(false);
+        add(hero,orb,dp(shortScreen?92:124),dp(shortScreen?84:116));space(hero,4);
+        add(hero,centered("Always one step ahead.",24,INK,700),-1,-2);space(hero,5);
+        add(hero,centered("Intelligent care, on your terms.",13,GRAY,400),-1,-2);add(body,hero,-1,-2);space(body,12);
 
-        LinearLayout auto=card();pad(auto,15,8);LinearLayout top=row();top.setMinimumHeight(dp(54));
-        LinearLayout autoCopy=column();add(autoCopy,txt("Autopilot",17,INK,600),-1,-2);space(autoCopy,4);
-        TextView mode=txt("",12,GREEN,600);add(autoCopy,mode,-1,-2);weight(top,autoCopy);
-        android.widget.Switch master=new android.widget.Switch(this);master.setShowText(false);master.setChecked(prefs.autopilot());master.setContentDescription(tr("Autopilot"));
-        master.setThumbTintList(ColorStateList.valueOf(Color.WHITE));master.setTrackTintList(new ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{BLUE,GRAY}));
-        add(top,master,-2,dp(48));add(auto,top,-1,-2);thinRule(auto);space(auto,8);
+        LinearLayout auto=column();auto.setBackground(round(WHITE,19));auto.setPadding(dp(15),dp(7),dp(15),dp(8));
+        LinearLayout top=row();top.setMinimumHeight(dp(48));LinearLayout autoCopy=column();
+        add(autoCopy,txt("Autopilot",17,INK,600),-1,-2);space(autoCopy,4);
+        LinearLayout statusLine=row();View dot=new View(this);dot.setBackground(round(GRAY,4));add(statusLine,dot,dp(6),dp(6));gap(statusLine,6);
+        TextView mode=txt("",12,GRAY,600);mode.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);weight(statusLine,mode);add(autoCopy,statusLine,-1,-2);weight(top,autoCopy);
+        android.widget.Switch master=autopilotSwitch("Autopilot",prefs.autopilot());
+        add(top,master,-2,dp(48));add(auto,top,-1,-2);thinRule(auto);space(auto,3);
         TextView last=autopilotInfo(auto,"Last check"),next=autopilotInfo(auto,"Next check");
-        TextView schedulerStatus=txt("",12,GRAY,400);space(auto,6);add(auto,schedulerStatus,-1,-2);add(body,auto,-1,-2);space(body,16);
+        TextView schedulerStatus=txt("",11,GRAY,400);space(auto,4);add(auto,schedulerStatus,-1,-2);add(body,auto,-1,-2);space(body,12);
 
-        add(body,txt("Schedule",14,GRAY,500),-1,-2);space(body,8);
-        LinearLayout schedule=card();pad(schedule,13,4);
-        LinearLayout frequency=row();frequency.setMinimumHeight(dp(52));frequency.setPadding(0,dp(7),0,dp(7));
-        add(frequency,new Glyph(this,"clock",BLUE),dp(23),dp(23));gap(frequency,10);
-        weight(frequency,txt("Check frequency",15,INK,500));gap(frequency,5);
+        add(body,txt("Schedule",12,GRAY,500),-1,-2);space(body,6);
+        LinearLayout frequency=row();frequency.setMinimumHeight(dp(48));frequency.setPadding(dp(13),dp(7),dp(13),dp(7));
+        add(frequency,new Glyph(this,"clock",BLUE),dp(22),dp(22));gap(frequency,10);
+        weight(frequency,txt("Check frequency",14,INK,500));gap(frequency,5);
         TextView current=txt(scanLabel(prefs.scanDays()),12,GRAY,400);add(frequency,current,-2,-2);gap(frequency,6);
-        add(frequency,new Glyph(this,"select_arrows",GRAY),dp(14),dp(14));
+        add(frequency,new Glyph(this,"chevron",GRAY),dp(14),dp(14));
         frequency.setContentDescription(tr("Check frequency")+", "+tr(scanLabel(prefs.scanDays())));
-        tap(frequency,WHITE,8,()->showScanFrequency(frequency,current));add(schedule,frequency,-1,-2);add(body,schedule,-1,-2);space(body,16);
+        tap(frequency,WHITE,14,()->showScanFrequency(frequency,current));add(body,frequency,-1,-2);space(body,12);
 
-        add(body,txt("Smart discovery",14,GRAY,500),-1,-2);space(body,8);
-        LinearLayout discover=card();pad(discover,13,4);
-        String[] names={"Duplicate photos","Similar photos","Large videos"};
-        String[] icons={"copy","images","video"};
-        for(int i=0;i<names.length;i++){
-            final int index=i;
-            add(discover,agentToggle(icons[i],names[i],null,prefs.discovery(i),value->prefs.setDiscovery(index,value)),-1,-2);
-            if(i<names.length-1)thinRule(discover);
+        add(body,txt("Smart discovery",12,GRAY,500),-1,-2);space(body,6);
+        LinearLayout discover=column();discover.setBackground(round(WHITE,16));discover.setPadding(dp(13),0,dp(13),0);
+        String[] names={"Duplicate photos","Similar photos","Large videos"},icons={"copy","images","video"};
+        final android.widget.Switch[] toggles=new android.widget.Switch[3];
+        final boolean[] rendering={false};
+        for(int i=0;i<3;i++){
+            final int index=i;LinearLayout line=row();line.setMinimumHeight(dp(48));
+            add(line,new Glyph(this,icons[i],BLUE),dp(22),dp(22));gap(line,10);weight(line,txt(names[i],14,INK,500));gap(line,8);
+            android.widget.Switch toggle=autopilotSwitch(names[i],prefs.discovery(i));toggles[i]=toggle;
+            toggle.setOnCheckedChangeListener((button,checked)->{if(rendering[0])return;prefs.setDiscovery(index,checked);if(refreshAutopilotScreen!=null)refreshAutopilotScreen.run();});
+            add(line,toggle,-2,dp(48));line.setOnClickListener(view->toggle.setChecked(!toggle.isChecked()));add(discover,line,-1,-2);if(i<2)thinRule(discover);
         }
-        add(body,discover,-1,-2);space(body,16);
-        LinearLayout safety=card(),line=row();pad(safety,14,12);add(line,new Glyph(this,"shield",GREEN),dp(26),dp(26));gap(line,10);
-        LinearLayout copy=column();add(copy,txt("Approval always required",15,INK,600),-1,-2);space(copy,4);
-        add(copy,txt("Nothing is removed automatically.",12,GRAY,400),-1,-2);weight(line,copy);gap(line,6);
-        add(line,new Glyph(this,"lock",GREEN),dp(18),dp(18));add(safety,line,-1,-2);add(body,safety,-1,-2);
+        add(body,discover,-1,-2);space(body,12);
+        LinearLayout safety=row();safety.setBackground(round(0xffe8f6ec,13));safety.setPadding(dp(12),dp(9),dp(12),dp(9));
+        add(safety,new Glyph(this,"shield",GREEN),dp(24),dp(24));gap(safety,10);
+        LinearLayout copy=column();add(copy,txt("Approval always required",13,GREEN,600),-1,-2);space(copy,3);
+        add(copy,txt("Nothing is removed automatically.",11,INK,400),-1,-2);weight(safety,copy);add(body,safety,-1,-2);
 
         Runnable refresh=()->{
             boolean enabled=prefs.autopilot(),scheduled=AutopilotScheduler.scheduled(this);
             int allowed=AutopilotScheduler.eligible(this,prefs),wanted=AutopilotScheduler.requested(prefs);
-            mode.setText(tr(!enabled?"Paused":scheduled?"Active":wanted==0?"No categories selected":allowed==0?"Media access needed":"Not scheduled"));
-            mode.setTextColor(enabled&&scheduled?GREEN:GRAY);
-            android.content.SharedPreferences state=AutopilotScheduler.state(this);
-            long checked=state.getLong("checked",0);
+            boolean armed=enabled&&scheduled&&allowed!=0&&wanted!=0;
+            mode.setText(tr(!enabled?"Paused":wanted==0?"No categories selected":allowed==0?"Media access needed":armed?"Active":"Not scheduled"));
+            mode.setTextColor(armed?GREEN:GRAY);dot.setBackground(round(armed?GREEN:GRAY,4));orb.setAutopilotArmed(armed);
+            rendering[0]=true;try{master.setChecked(enabled);for(int i=0;i<3;i++)toggles[i].setChecked(prefs.discovery(i));}finally{rendering[0]=false;}
+            android.content.SharedPreferences state=AutopilotScheduler.state(this);long checked=state.getLong("checked",0);
             boolean valid=enabled&&allowed!=0&&state.getInt("eligible",0)==allowed&&checked>0&&checked<=System.currentTimeMillis();
-            last.setText(valid?java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM,java.text.DateFormat.SHORT).format(new java.util.Date(checked)):tr("Not yet checked"));
-            next.setText(tr(!enabled?"Paused":scheduled?"When charging":"Not scheduled"));
+            last.setText(valid?java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT).format(new java.util.Date(checked)):tr("Not yet checked"));
+            next.setText(tr(!enabled?"Paused":armed?"When charging":"Not scheduled"));
             schedulerStatus.setText(tr(AutopilotScheduler.status(this,prefs)));
             current.setText(tr(scanLabel(prefs.scanDays())));frequency.setContentDescription(tr("Check frequency")+", "+tr(scanLabel(prefs.scanDays())));
         };
-        master.setOnCheckedChangeListener((button,checked)->{prefs.setAutopilot(checked);if(master.isChecked()!=prefs.autopilot())master.setChecked(prefs.autopilot());refresh.run();});
+        master.setOnCheckedChangeListener((button,checked)->{if(rendering[0])return;prefs.setAutopilot(checked);refresh.run();});
         android.content.SharedPreferences state=AutopilotScheduler.state(this);
         android.content.SharedPreferences.OnSharedPreferenceChangeListener listener=(store,key)->root.post(()->{if(root.isAttachedToWindow())refresh.run();});
         root.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
@@ -3656,6 +3660,10 @@ public final class MainActivity extends Activity {
             public void onViewDetachedFromWindow(View v){state.unregisterOnSharedPreferenceChangeListener(listener);if(refreshAutopilotScreen==refresh)refreshAutopilotScreen=null;}
         });
         refresh.run();return root;
+    }
+    private android.widget.Switch autopilotSwitch(String name,boolean checked){
+        android.widget.Switch toggle=new android.widget.Switch(this);toggle.setShowText(false);toggle.setChecked(checked);toggle.setContentDescription(tr(name));
+        toggle.setThumbTintList(ColorStateList.valueOf(Color.WHITE));toggle.setTrackTintList(new ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{BLUE,GRAY}));return toggle;
     }
     private TextView autopilotInfo(LinearLayout parent,String name){
         LinearLayout line=row();line.setMinimumHeight(dp(34));weight(line,txt(name,13,GRAY,400));gap(line,8);
@@ -3683,7 +3691,7 @@ public final class MainActivity extends Activity {
         popup.setOnDismissListener(()->{if(preferencePopup==popup)preferencePopup=null;});
         for(int days:new int[]{1,3,7}){
             LinearLayout option=preferenceOption("clock",scanLabel(days),prefs.scanDays()==days);
-            tap(option,WHITE,10,()->{prefs.setScanDays(days);current.setText(tr(scanLabel(days)));anchor.setContentDescription(tr("Check frequency")+", "+tr(scanLabel(days)));popup.dismiss();if(refreshAutopilotScreen!=null)refreshAutopilotScreen.run();});
+            tap(option,WHITE,10,()->{prefs.setScanDays(days);current.setText(tr(scanLabel(prefs.scanDays())));anchor.setContentDescription(tr("Check frequency")+", "+tr(scanLabel(prefs.scanDays())));popup.dismiss();if(refreshAutopilotScreen!=null)refreshAutopilotScreen.run();});
             add(menu,option,-1,dp(46));
         }
         popup.showAsDropDown(anchor,0,-anchor.getHeight(),Gravity.END);

@@ -10,6 +10,59 @@ adb shell am force-stop "$pkg"
 adb shell pm grant "$pkg" android.permission.READ_MEDIA_IMAGES
 adb shell pm grant "$pkg" android.permission.READ_MEDIA_VIDEO
 adb shell am start -W -n "$pkg/.MainActivity"
+# Exercise the approved controls before the real scan so the final receipt is fresh.
+dump_auto(){
+  adb shell uiautomator dump /sdcard/autopilot-qa.xml >/dev/null
+  adb pull /sdcard/autopilot-qa.xml "build/autopilot-evidence/$1.xml" >/dev/null
+  adb exec-out screencap -p > "build/autopilot-evidence/$1.png"
+}
+tap_auto(){
+  local xy
+  xy="$(python3 - "build/autopilot-evidence/$1.xml" "$2" <<'PY'
+import sys,re,xml.etree.ElementTree as E
+nodes=[n for n in E.parse(sys.argv[1]).iter('node') if (n.get('text')==sys.argv[2] or n.get('content-desc')==sys.argv[2]) and n.get('clickable')=='true' and n.get('enabled')=='true']
+if not nodes: raise SystemExit('Missing Autopilot action: '+sys.argv[2])
+a,b,c,d=map(int,re.findall(r'\d+',nodes[-1].get('bounds')))
+assert c>a and d>b,'Invisible action'
+print((a+c)//2,(b+d)//2)
+PY
+)"
+  adb shell input tap $xy
+  sleep 1
+}
+pref_auto(){ adb shell run-as "$pkg" cat shared_prefs/clenova_preferences.xml; }
+sleep 2
+dump_auto controls_home
+tap_auto controls_home 'Autopilot settings'
+dump_auto controls_active
+grep -F 'Always one step ahead.' build/autopilot-evidence/controls_active.xml
+tap_auto controls_active Autopilot
+dump_auto controls_paused
+pref_auto | grep -F 'name="agent_autopilot" value="false"'
+grep -F 'Paused' build/autopilot-evidence/controls_paused.xml
+adb shell cmd jobscheduler get-job-state "$pkg" "$job" > build/autopilot-evidence/paused-job.txt 2>&1 || true
+grep -Ei 'unknown|no such|not found' build/autopilot-evidence/paused-job.txt
+tap_auto controls_paused Autopilot
+dump_auto controls_enabled
+pref_auto | grep -F 'name="agent_autopilot" value="true"'
+tap_auto controls_enabled 'Check frequency, Daily'
+dump_auto frequency_choices
+tap_auto frequency_choices 'Every 3 days'
+dump_auto frequency_changed
+pref_auto | grep -F 'name="agent_scan_days" value="3"'
+tap_auto frequency_changed 'Check frequency, Every 3 days'
+dump_auto frequency_restore_choices
+tap_auto frequency_restore_choices Daily
+dump_auto frequency_restored
+pref_auto | grep -F 'name="agent_scan_days" value="1"'
+tap_auto frequency_restored 'Duplicate photos'
+dump_auto discovery_disabled
+pref_auto | grep -F 'name="discover_duplicates" value="false"'
+tap_auto discovery_disabled 'Duplicate photos'
+dump_auto discovery_enabled
+pref_auto | grep -F 'name="discover_duplicates" value="true"'
+tap_auto discovery_enabled 'Back to Home'
+sleep 1
 adb shell cmd jobscheduler get-job-state "$pkg" "$job" | tee build/autopilot-evidence/scheduled.txt
 adb shell cmd jobscheduler run -f "$pkg" "$job"
 # Real MediaStore scan; no fabricated results and no file deletion.
