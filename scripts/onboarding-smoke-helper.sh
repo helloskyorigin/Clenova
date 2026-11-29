@@ -17,7 +17,7 @@ onboarding_start() {
     adb shell am start -W -n com.clenova.app/.MainActivity
     sleep 1
     adb shell uiautomator dump /sdcard/onboarding-start.xml >/dev/null
-    if adb shell cat /sdcard/onboarding-start.xml | grep -q 'Your storage, at a glance.'; then return 0; fi
+    if adb shell cat /sdcard/onboarding-start.xml | grep -q 'Reclaim your space.'; then return 0; fi
     onboarding_continue "$1"
     onboarding_access "$1"
   )
@@ -70,7 +70,7 @@ onboarding_access() {
 import sys, re, xml.etree.ElementTree as ET
 nodes=list(ET.parse(sys.argv[1]).iter('node'))
 texts=[n.get('text','') for n in nodes]
-if 'Your storage, at a glance.' in texts:
+if 'Reclaim your space.' in texts:
     print('DONE'); raise SystemExit
 # Verify visible native setup content, not just navigation.
 if 'DEVICE ACCESS' in texts:

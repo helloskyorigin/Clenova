@@ -497,80 +497,96 @@ public final class MainActivity extends Activity {
         HomeDashboard root=new HomeDashboard();attachOverviewDashboard(root,false);
         if(restoreHomeScroll){restoreHomeScroll=false;final int y=homeScrollY;root.post(()->{if(dashboardView==root)restoreOverviewScroll(root,y);});}return root;
     }
-    /** Dashboard views stay attached during metadata updates, preserving touch targets and scroll. */
+    /** Native Home concept. Sample figures are restricted to debuggable builds. */
     private final class HomeDashboard extends LinearLayout {
-        private final TextView available,used,total,storageStatus,agentMode,agentStatus,mediaSummary,agentAction;
+        private final boolean preview=(getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0;
+        private final TextView status,mode,planState,amount,unit,headline,detail,photos,videos,action,used,total,free,lastChecked;
+        private final LinearLayout categories,storageFigures,amountRow;
         private final android.widget.ProgressBar usage;
         HomeDashboard(){
             super(MainActivity.this);setOrientation(VERTICAL);setBackgroundColor(BG);
             int gutter=dp(UiKit.gutter(MainActivity.this));
             setPadding(gutter,v(10),gutter,v(8));
-            add(this,header(),-1,-2);space(this,8);
+            LinearLayout top=row();top.setMinimumHeight(dp(48));weight(top,txt("Home",30,INK,700));
+            add(top,headerControl("settings",tr("Settings"),INK,MainActivity.this::openSettings),dp(48),dp(48));add(this,top,-1,-2);space(this,10);
             ScrollView scroll=new ScrollView(MainActivity.this);scroll.setFillViewport(false);scroll.setVerticalScrollBarEnabled(false);scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
             LinearLayout body=column();body.setPadding(0,v(2),0,v(8));scroll.addView(body,new ScrollView.LayoutParams(-1,-2));
             addView(scroll,new LinearLayout.LayoutParams(-1,0,1f));
-            add(body,txt("Your storage, at a glance.",22,INK,700),-1,-2);space(body,9);
-            LinearLayout storageCard=card();
-            boolean wide=HomePresentation.columns(getResources().getConfiguration().screenWidthDp,getResources().getConfiguration().fontScale)==2;
-            LinearLayout details=row();details.setGravity(Gravity.CENTER_VERTICAL);details.setMinimumHeight(dp(48));details.setPadding(dp(4),0,dp(2),0);
-            weight(details,txt("Storage details",13,BLUE,600));gap(details,4);add(details,new Glyph(MainActivity.this,"chevron",BLUE),dp(14),dp(14));
-            tap(details,WHITE,12,MainActivity.this::openStorage);details.setContentDescription(tr("Storage details"));
-            if(wide){
-                LinearLayout top=row();weight(top,txt("Available storage",13,GRAY,500));gap(top,6);
-                details.setLayoutParams(new LinearLayout.LayoutParams(-2,-2));
-                // Wrap the link without an internal weighted child in a wrap-content parent.
-                details.getChildAt(0).setLayoutParams(new LinearLayout.LayoutParams(-2,-2));
-                add(top,details,-2,-2);add(storageCard,top,-1,-2);
-            }else add(storageCard,txt("Available storage",13,GRAY,500),-1,-2);
-            available=txt("Checking…",32,INK,700);add(storageCard,available,-1,-2);space(storageCard,12);
-            usage=storageProgress();add(storageCard,usage,-1,dp(10));space(storageCard,7);
-            LinearLayout figures=row();used=txt("",13,INK,600);total=txt("",12,GRAY,400);weight(figures,used);gap(figures,6);total.setGravity(Gravity.END);weight(figures,total);add(storageCard,figures,-1,-2);
-            storageStatus=txt("",12,GRAY,400);space(storageCard,8);add(storageCard,storageStatus,-1,-2);
-            if(!wide){space(storageCard,4);add(storageCard,details,-1,-2);}
-            add(body,storageCard,-1,-2);space(body,10);
-            homeAction(body,"Smart Scan",true,()->{showClean();requestSmartScan();});space(body,16);
-            add(body,txt("Agent update",20,INK,700),-1,-2);space(body,8);
-            LinearLayout agent=card(),line=row();
-            FrameLayout icon=new FrameLayout(MainActivity.this);icon.setBackground(round(PALE,12));icon.addView(new Glyph(MainActivity.this,"bot",BLUE),new FrameLayout.LayoutParams(dp(23),dp(23),Gravity.CENTER));
-            add(line,icon,dp(40),dp(40));gap(line,11);
-            LinearLayout copy=column();agentMode=txt("",16,INK,600);add(copy,agentMode,-1,-2);space(copy,4);agentStatus=txt("",13,GRAY,400);add(copy,agentStatus,-1,-2);weight(line,copy);add(agent,line,-1,-2);
-            mediaSummary=txt("",12,GRAY,400);space(agent,8);add(agent,mediaSummary,-1,-2);space(agent,10);
-            agentAction=homeAction(agent,"Open Agent",false,()->{if(prefs.autopilot())showAgent();else showAgentSetup(true,false);});
-            add(body,agent,-1,-2);space(body,16);
-            add(body,txt("Quick actions",20,INK,700),-1,-2);space(body,8);
-            String[] labels={"Duplicate photos","Large videos","Large files","Unused apps"};
-            String[] icons={"images","video","folder","apps"};
-            Runnable[] actions={()->{showClean();openRealDuplicates(false);},()->{showClean();openRealVideos(false);},()->{showClean();openLargeFiles();},()->{showClean();openUnusedApps();}};
-            int columns=HomePresentation.columns(getResources().getConfiguration().screenWidthDp,getResources().getConfiguration().fontScale);
-            for(int i=0;i<labels.length;i+=columns){
-                LinearLayout group=row();group.setGravity(Gravity.TOP);
-                for(int j=i;j<Math.min(i+columns,labels.length);j++){
-                    if(j>i)gap(group,8);
-                    LinearLayout tile=homeShortcut(labels[j],icons[j],actions[j]);
-                    group.addView(tile,new LinearLayout.LayoutParams(0,-2,1f));
-                }
-                add(body,group,-1,-2);space(body,8);
-            }
-            LinearLayout privacy=row();privacy.setGravity(Gravity.CENTER_VERTICAL);add(privacy,new Glyph(MainActivity.this,"shield",GREEN),dp(16),dp(16));gap(privacy,7);
-            weight(privacy,txt("Always in your control.",12,GRAY,400));add(body,privacy,-1,-2);
+
+            LinearLayout autopilot=row();autopilot.setMinimumHeight(dp(48));pad(autopilot,2,4);
+            add(autopilot,new Glyph(MainActivity.this,"sparkles",BLUE),dp(30),dp(30));gap(autopilot,10);
+            LinearLayout autoCopy=column();add(autoCopy,txt("Autopilot",16,INK,600),-1,-2);space(autoCopy,3);
+            status=txt("",12,GRAY,400);add(autoCopy,status,-1,-2);weight(autopilot,autoCopy);gap(autopilot,8);
+            mode=centered("",12,GREEN,600);mode.setPadding(dp(10),dp(5),dp(10),dp(5));add(autopilot,mode,-2,-2);gap(autopilot,7);
+            add(autopilot,new Glyph(MainActivity.this,"chevron",GRAY),dp(14),dp(14));
+            tap(autopilot,BG,14,()->{rememberHomeScroll();openAgentPreferences();});autopilot.setContentDescription(tr("Autopilot settings"));
+            add(body,autopilot,-1,-2);space(body,14);
+
+            LinearLayout plan=card();pad(plan,16,16);
+            LinearLayout planTop=row();planState=txt("",13,GRAY,500);weight(planTop,planState);
+            add(planTop,new Glyph(MainActivity.this,"sparkles",BLUE),dp(22),dp(22));add(plan,planTop,-1,-2);space(plan,12);
+            amountRow=row();amountRow.setGravity(Gravity.BOTTOM);amount=txt("",46,INK,700);unit=txt("GB",22,GRAY,500);
+            add(amountRow,amount,-2,-2);gap(amountRow,6);unit.setPadding(0,0,0,dp(5));add(amountRow,unit,-2,-2);add(plan,amountRow,-1,-2);
+            headline=txt("Reclaim your space.",20,INK,700);add(plan,headline,-1,-2);space(plan,5);
+            detail=txt("",13,GRAY,400);add(plan,detail,-1,-2);space(plan,12);
+            categories=column();categories.setBackground(round(BG,14));pad(categories,12,8);
+            photos=category(categories,"images","Photos");thinRule(categories);videos=category(categories,"video","Videos");
+            add(plan,categories,-1,-2);space(plan,12);
+            action=homeAction(plan,"Review plan",true,()->{showClean();requestSmartScan();});
+            space(plan,9);LinearLayout privacy=row();privacy.setGravity(Gravity.CENTER);
+            add(privacy,new Glyph(MainActivity.this,"lock",GRAY),dp(13),dp(13));gap(privacy,5);
+            add(privacy,txt("Nothing removed without your approval.",11,GRAY,400),-2,-2);add(plan,privacy,-1,-2);
+            add(body,plan,-1,-2);space(body,16);
+
+            LinearLayout storage=column();pad(storage,2,4);LinearLayout storageHeader=row();
+            weight(storageHeader,txt("Device storage",15,INK,600));add(storageHeader,new Glyph(MainActivity.this,"chevron",GRAY),dp(14),dp(14));
+            add(storage,storageHeader,-1,-2);space(storage,8);
+            storageFigures=row();storageFigures.setGravity(Gravity.CENTER_VERTICAL);
+            used=txt("",22,INK,700);total=txt("",12,GRAY,400);free=txt("",12,GRAY,500);
+            LinearLayout left=column();add(left,used,-1,-2);add(left,total,-1,-2);weight(storageFigures,left);gap(storageFigures,6);add(storageFigures,free,-2,-2);
+            add(storage,storageFigures,-1,-2);space(storage,8);
+            usage=storageProgress();add(storage,usage,-1,dp(7));space(storage,7);
+            lastChecked=txt("",11,GRAY,400);add(storage,lastChecked,-1,-2);
+            tap(storage,BG,14,MainActivity.this::openStorage);storage.setContentDescription(tr("Storage details"));
+            add(body,storage,-1,-2);
             space(this,6);add(this,navigation(),-1,navHeight());refresh();
         }
+        private TextView category(LinearLayout parent,String glyph,String label){
+            LinearLayout line=row();line.setMinimumHeight(dp(34));add(line,new Glyph(MainActivity.this,glyph,GRAY),dp(20),dp(20));gap(line,10);
+            weight(line,txt(label,14,INK,500));TextView value=txt("",14,INK,600);add(line,value,-2,-2);add(parent,line,-1,-2);return value;
+        }
         void refresh(){
+            boolean enabled=prefs.autopilot();
+            boolean scheduled=AutopilotScheduler.scheduled(MainActivity.this);
+            mode.setText(tr(enabled?(scheduled||preview?"Active":"Pending"):"Paused"));
+            mode.setTextColor(enabled&&(scheduled||preview)?GREEN:GRAY);
+            mode.setBackground(round(enabled&&(scheduled||preview)?(dark?0xff203d2b:0xffe5f3ea):UiPolish.palette(dark).divider,20));
+            status.setText(tr(preview?(enabled?"Monitoring your device":"Autopilot paused"):AutopilotScheduler.status(MainActivity.this,prefs)));
             DeviceOverview.Snapshot data=overview();
-            boolean known=data.storageKnown();
-            available.setText(known?DeviceOverview.format(data.free):tr(data.finished?"Unavailable":"Checking…"));
-            usage.setVisibility(known?VISIBLE:GONE);
-            if(known)usage.setProgress(HomePresentation.progress(data.total,data.free));
-            used.setText(known?tr(DeviceOverview.format(data.used())+" used · "+data.usedPercent()+"%"):"");
-            total.setText(known?tr(DeviceOverview.format(data.total)+" total"):"");
-            used.setVisibility(known?VISIBLE:GONE);total.setVisibility(known?VISIBLE:GONE);
-            storageStatus.setText(tr(HomePresentation.status(known,data.finished,data.partial())));
-            boolean configured=prefs.autopilot();
-            agentMode.setText(tr(configured?"Agent configured":"Manual mode"));
-            agentStatus.setText(tr(configured?AutopilotScheduler.status(MainActivity.this,prefs):"Review your phone when you choose."));
-            mediaSummary.setText(tr(!data.finished?"Reading available media…":(data.photos.available?(data.photos.partial?"At least ":"")+data.photos.count+" photos":"Photos unavailable")+" · "+(data.videos.available?(data.videos.partial?"At least ":"")+data.videos.count+" videos":"Videos unavailable")));
-            agentAction.setText(tr(configured?"Open Agent":"Activate Agent"));
-            agentAction.setContentDescription(tr(configured?"Open Agent":"Activate Agent"));
+            boolean known=preview||data.storageKnown();
+            usage.setVisibility(known?VISIBLE:GONE);storageFigures.setVisibility(VISIBLE);
+            if(preview){
+                planState.setText(tr("Ready for review"));amount.setText("4.2");unit.setText("GB");
+                headline.setText(tr("Reclaim your space."));detail.setText(tr("Your Agent has prepared a cleanup plan."));
+                photos.setText("1.4 GB");videos.setText("2.8 GB");
+                amountRow.setVisibility(VISIBLE);categories.setVisibility(VISIBLE);
+                action.setText(tr("Review plan"));action.setContentDescription(tr("Review plan"));
+                used.setText("84.6 GB");total.setText("/ 128 GB");free.setText("43.4 GB free");
+                usage.setProgress(HomePresentation.progress(1280,434));
+                lastChecked.setText(tr("Last checked 12 minutes ago"));
+            }else{
+                String breakdown=AutopilotScheduler.breakdown(MainActivity.this,prefs);
+                boolean hasCandidates=!breakdown.isEmpty();
+                planState.setText(tr(hasCandidates?"Ready for review":"Agent recommendation"));
+                amountRow.setVisibility(GONE);categories.setVisibility(GONE);
+                headline.setText(tr(hasCandidates?"Review your media":"Reclaim your space."));
+                detail.setText(tr(hasCandidates?breakdown:"Start a fresh check to find files you may no longer need."));
+                action.setText(tr(hasCandidates?"Review plan":"Check my phone"));action.setContentDescription(action.getText());
+                used.setText(known?DeviceOverview.format(data.used()):tr(data.finished?"Unavailable":"Checking…"));
+                total.setText(known?"/ "+DeviceOverview.format(data.total):"");free.setText(known?DeviceOverview.format(data.free)+" "+tr("free"):"");
+                if(known)usage.setProgress(HomePresentation.progress(data.total,data.free));
+                lastChecked.setText(tr(HomePresentation.status(known,data.finished,data.partial())));
+            }
         }
     }
     private android.widget.ProgressBar storageProgress(){

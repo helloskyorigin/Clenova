@@ -7,3 +7,8 @@
 - Existing Home content, cleaning approvals, permissions, Agent logic, Autopilot and other utilities are unchanged in this sprint.
 - CI smoke tests cover Home → Agent → Home → Tools, the absent Clean tab, compact navigation and Tools → Storage cleanup → permission cancel → Tools.
 - Full build, emulator and physical-device visual checks are required before release.
+
+## Home concept
+
+- Native Home header, compact Autopilot status, one prominent recommendation card, compact device storage and the existing 2+1 navigation.
+- Debuggable builds show the approved sample figures for visual review; no development label is shown in the app. Release builds show actual storage and fresh background candidate counts only, never the sample figures. Review opens a fresh real scan and retains existing consent flows. Full agent plan generation is not implemented in this UI sprint.

@@ -10,8 +10,8 @@ onboarding_start home-1
 adb shell uiautomator dump /sdcard/home.xml
 adb pull /sdcard/home.xml build/home-evidence/home.xml
 adb exec-out screencap -p > build/home-evidence/home.png
-grep -F 'Agent configured' build/home-evidence/home.xml
-grep -F 'Your storage, at a glance.' build/home-evidence/home.xml
+grep -F 'Autopilot' build/home-evidence/home.xml
+grep -F 'Reclaim your space.' build/home-evidence/home.xml
 grep -F 'Agent' build/home-evidence/home.xml
 grep -F 'Tools' build/home-evidence/home.xml
 # Phase 38: navigate from Home to the Tools landing; check scope and return paths.
@@ -38,11 +38,12 @@ verify_home_primary() {
   python3 - "$1" <<'PY'
 import sys, re, xml.etree.ElementTree as ET
 nodes=list(ET.parse(sys.argv[1]).iter('node'))
-for label in ('Storage details','Smart Scan'):
+for label in ('Storage details','Review plan','Autopilot settings'):
     matches=[n for n in nodes if (n.get('text')==label or n.get('content-desc')==label) and n.get('clickable')=='true' and n.get('enabled')=='true']
     assert matches, 'Missing accessible Home action: '+label
     assert any((lambda a,b,c,d:c>a and d>b)(*map(int,re.findall(r'\d+',n.get('bounds')))) for n in matches), 'Hidden Home action: '+label
 assert any(n.get('content-desc')=='Home, selected' for n in nodes), 'Home selection missing'
+assert not any(n.get('text') in ('Quick actions','Smart Scan') for n in nodes), 'Legacy Home shortcut visible'
 PY
 }
 verify_home_primary build/home-evidence/home.xml
