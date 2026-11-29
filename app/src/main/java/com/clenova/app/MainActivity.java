@@ -39,7 +39,7 @@ public final class MainActivity extends Activity {
     private int manualUninstallRequested,manualUninstallConfirmed;
     private boolean manualUninstallActive,manualUninstallLogged=true;
     private FluidCleanOverlay fluidOverlay;
-    private boolean fluidRefreshing;
+    private boolean fluidRefreshing,fluidAnimating;
     private final android.os.Handler fluidHandler=new android.os.Handler(android.os.Looper.getMainLooper());
     private boolean manualLargeScanned;
     private android.net.Uri manualLargeFolder;
@@ -324,7 +324,7 @@ public final class MainActivity extends Activity {
             if(dupTrashPending||unusedUninstallPending||state.getBoolean("media_verification_pending"))agentTaskOrigin=state.getBoolean("cleanup_agent_origin");}
         if(state!=null&&state.getBoolean("media_verification_pending")){if(manualMedia())restoreFluidMediaSurface();finishMediaCleanup(state.getBoolean("media_verification_approved"));return;}
         if(dupTrashPending&&manualMedia()){restoreFluidMediaSurface();fluidStatus("Waiting for Android");return;}
-        if(unusedUninstallPending&&manualUnused){unusedVisible=true;unusedResult=new UnusedAppScan.Result();unusedResult.partial=true;showManualUnusedApps(new java.util.ArrayList<>());fluidStatus("Waiting for Android");return;}
+        if(unusedUninstallPending&&manualUnused){unusedVisible=true;unusedResult=new UnusedAppScan.Result();unusedResult.partial=true;unusedResult.allowed=UnusedAppScan.allowed(this);showManualUnusedApps(new java.util.ArrayList<>());fluidStatus("Waiting for Android");return;}
         if(dupTrashPending||unusedUninstallPending){LinearLayout root=scanShell("Waiting for Android",()->{}),body=scanBody(root);add(body,centered("Waiting for your approval",20,INK,600),-1,-2);setContentView(root);return;}
         if(state!=null&&state.getBoolean("preparing_phone_visible")){showPreparingPhone();return;}
         if(state!=null&&state.getBoolean("onboarding_agent_visible")){showAgentSetup(state.getBoolean("agent_setup_from_tab"),state.getBoolean("agent_setup_confirmed"));return;}
@@ -1262,19 +1262,19 @@ public final class MainActivity extends Activity {
         setContentView(root);
     }
     private boolean manualMedia(){return manualDuplicates||manualSimilar||manualVideos||manualShots;}
-    private void clearFluid(){if(fluidOverlay!=null){fluidOverlay.dispose();fluidOverlay=null;}}
+    private void clearFluid(){fluidHandler.removeCallbacksAndMessages(null);fluidAnimating=false;if(fluidOverlay!=null){fluidOverlay.dispose();fluidOverlay=null;}}
     private void fluidStatus(String message){
         FrameLayout content=findViewById(android.R.id.content);
         if(content==null)return;
         if(fluidOverlay==null||fluidOverlay.getParent()!=content){clearFluid();fluidOverlay=new FluidCleanOverlay(this);content.addView(fluidOverlay,new FrameLayout.LayoutParams(-1,-1));}
-        fluidOverlay.status(tr(message));
+        fluidHandler.removeCallbacksAndMessages(null);fluidOverlay.setClickable(true);fluidOverlay.setFocusable(true);fluidOverlay.status(tr(message));
     }
     private void fluidSuccess(java.util.Set<String> ids,String message,Runnable next){
         fluidStatus(message);FrameLayout content=findViewById(android.R.id.content);
         if(fluidOverlay==null||content==null||ids.isEmpty()){next.run();return;}
-        fluidOverlay.success(content,ids,tr(message),next);
+        fluidAnimating=true;fluidOverlay.success(content,ids,tr(message),()->{fluidAnimating=false;next.run();});
     }
-    private void fluidNotice(String message){fluidStatus(message);final FluidCleanOverlay current=fluidOverlay;fluidHandler.postDelayed(()->{if(fluidOverlay==current)clearFluid();},2300);}
+    private void fluidNotice(String message){fluidStatus(message);final FluidCleanOverlay current=fluidOverlay;if(current==null)return;current.setClickable(false);current.setFocusable(false);fluidHandler.postDelayed(()->{if(fluidOverlay==current)clearFluid();},2300);}
     private void renderManualMedia(){
         clearFluid();if(manualDuplicates)showRealDuplicates();else if(manualSimilar)showRealSimilar();else if(manualVideos)showRealVideos();else if(manualShots)showRealScreenshots();
     }
@@ -2005,7 +2005,7 @@ public final class MainActivity extends Activity {
         new Thread(()->{java.util.Set<String> removedIds=new java.util.HashSet<>();int[] result;try{result=engine.remove(selected,removalSignal,removedIds);}catch(Exception e){result=new int[]{0,selected.size()};}final int removed=result[0],failed=result[1];
             final String detail=removed+" removals reported by the document provider; "+failed+" not removed. Recovered storage has not been measured.";
             final boolean logged=removed==0||history.add(null,"cleanup","Document removal reported",detail,0,removed,false);
-            runOnUiThread(()->{if(isDestroyed())return;downloadsBusy=false;downloadsSignal=null;deviceOverview=null;if(agentTaskOrigin&&activeChat!=null)appendAgent(false,detail,-1);if(manualLargeFiles){downloadsBusy=true;String notice=removed+" "+tr("removals reported")+(failed>0?" · "+failed+" "+tr("not removed"):"")+(!logged?" · "+tr("History unavailable"):"");fluidSuccess(removedIds,notice,()->{downloadsBusy=false;downloadItems.removeIf(item->removedIds.contains(item.uri.toString()));downloadSelected.clear();showDownloads();fluidNotice(notice);});}else{downloadSelected.clear();downloadItems.clear();showCleanupOutcome(removed==0?"No removals reported":failed==0?"File cleanup complete":"File cleanup partial",detail,removed,0,removed>0&&failed==0,logged);}});
+            runOnUiThread(()->{if(isDestroyed())return;downloadsBusy=false;downloadsSignal=null;deviceOverview=null;if(agentTaskOrigin&&activeChat!=null)appendAgent(false,detail,-1);if(manualLargeFiles){downloadsBusy=true;String notice=removed+" "+tr("removals reported by provider")+(failed>0?" · "+failed+" "+tr("not removed"):"")+(!logged?" · "+tr("History unavailable"):"");fluidSuccess(removedIds,notice,()->{downloadsBusy=false;downloadItems.removeIf(item->removedIds.contains(item.uri.toString()));downloadSelected.clear();showDownloads();fluidNotice(notice);});}else{downloadSelected.clear();downloadItems.clear();showCleanupOutcome(removed==0?"No removals reported":failed==0?"File cleanup complete":"File cleanup partial",detail,removed,0,removed>0&&failed==0,logged);}});
         },"Clenova-downloads-remove").start();
     }
 
@@ -4042,7 +4042,7 @@ public final class MainActivity extends Activity {
     private void returnFromHomeReview(){restoreHomeScroll=true;showHome();}
     private void returnFromScan(){if(homePhotoCategory!=0){leaveHomePhotos(false);return;}if(manualDuplicates||manualSimilar||manualVideos||manualShots){showTools();return;}if(agentTaskOrigin)showAgent();else if(homeReviewOrigin)returnFromHomeReview();else showClean();}
     @Override public void onBackPressed() {
-        if(fluidRefreshing||verifyingCleanup||dupTrashPending||unusedUninstallPending)return;
+        if(fluidAnimating||fluidRefreshing||verifyingCleanup||dupTrashPending||unusedUninstallPending)return;
         if(fluidOverlay!=null){clearFluid();}
         if(launchSplash!=null){splashHandler.removeCallbacks(finishSplash);launchSplash=null;finish();return;}
         if(preparingPhone!=null){overviewHandler.removeCallbacks(finishPreparation);cancelOverview();preparingPhone=null;preparationReady=false;deviceOverview=null;showAgentSetup(false,prefs.autopilot());return;}
