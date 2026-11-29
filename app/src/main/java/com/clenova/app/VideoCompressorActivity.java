@@ -112,18 +112,18 @@ public final class VideoCompressorActivity extends Activity {
     private void loadGallery(){
         if(destroyed||busy)return;epoch++;cancelThumbs();if(galleryJob!=null)galleryJob.cancel();videos.clear();galleryVersions.clear();page=0;phase=GALLERY;error="";
         if(!SmartMediaScan.hasVideoAccess(this)){limited=false;loadingGallery=false;showGallery();return;}
-        loadingGallery=true;showGallery();final int token=++epoch;galleryJob=new SmartMediaScan(this,prefs,new ProtectedFiles(this),new ProtectedFolders(this));final SmartMediaScan scan=galleryJob;
+        loadingGallery=true;showGallery();final int token=++epoch,access=ToolAccess.mediaMask(this);galleryJob=new SmartMediaScan(this,prefs,new ProtectedFiles(this),new ProtectedFolders(this));final SmartMediaScan scan=galleryJob;
         work=io.submit(()->{try{
             Map<String,String> versions=new HashMap<>();if(Build.VERSION.SDK_INT>=30)for(String volume:MediaStore.getExternalVolumeNames(this))try{versions.put(volume,MediaStore.getVersion(this,volume));}catch(RuntimeException ignored){}
             SmartMediaScan.Gallery result=scan.videoGallery();
             if(Build.VERSION.SDK_INT>=30)for(String volume:new ArrayList<>(versions.keySet()))if(!versions.get(volume).equals(MediaStore.getVersion(this,volume)))versions.remove(volume);
-            runOnUiThread(()->{if(destroyed||token!=epoch)return;galleryJob=null;loadingGallery=false;videos.addAll(result.items);galleryVersions.putAll(versions);limited=result.partial;sortVideos();if(phase==GALLERY)showGallery();});
+            runOnUiThread(()->{if(destroyed||token!=epoch)return;galleryJob=null;loadingGallery=false;if(!AccessDecision.sameScope(access,ToolAccess.mediaMask(this),ToolAccess.VIDEOS)||!SmartMediaScan.hasVideoAccess(this)){loadGallery();return;}videos.addAll(result.items);galleryVersions.putAll(versions);limited=result.partial;sortVideos();if(phase==GALLERY)showGallery();});
         }catch(Exception e){runOnUiThread(()->{if(destroyed||token!=epoch)return;galleryJob=null;loadingGallery=false;error="Could not load videos. Browse files or refresh.";if(phase==GALLERY)showGallery();});}});
     }
     private void sortVideos(){Comparator<SmartMediaScan.Item> comparator=sort==0?Comparator.comparingLong((SmartMediaScan.Item i)->i.bytes).reversed():sort==1?Comparator.comparingLong((SmartMediaScan.Item i)->i.modified).reversed():Comparator.comparingLong((SmartMediaScan.Item i)->i.duration).reversed();videos.sort(comparator.thenComparing(i->i.uri.toString()));}
     private void requestAccess(){
-        if(accessPending||busy)return;if(ToolAccess.has(this,ToolAccess.VIDEOS)){loadGallery();return;}
-        accessPending=true;if(!ToolAccess.launch(this,ToolAccess.VIDEOS,ACCESS)){accessPending=false;toast("Could not open access settings");}
+        if(accessPending||busy)return;boolean reselect=ToolAccess.canReselect(this,ToolAccess.VIDEOS);if(ToolAccess.has(this,ToolAccess.VIDEOS)&&!reselect){loadGallery();return;}
+        accessPending=true;if(!(reselect?ToolAccess.launchReselection(this,ToolAccess.VIDEOS,ACCESS):ToolAccess.launch(this,ToolAccess.VIDEOS,ACCESS))){accessPending=false;toast("Could not open access settings");}
     }
     private void accessReturned(){accessPending=false;refreshGallery=false;loadGallery();if(!ToolAccess.has(this,ToolAccess.VIDEOS))toast("Access not granted. Browse files instead.");}
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){super.onRequestPermissionsResult(code,permissions,results);if(code==ACCESS)accessReturned();}
@@ -136,7 +136,7 @@ public final class VideoCompressorActivity extends Activity {
         else if(loadingGallery){LinearLayout c=block();add(c,centered("Loading your videos…",15,gray,false),-1,dp(100));add(b,c,-1,-2);}
         else if(videos.isEmpty()){LinearLayout c=block();add(c,centered(error.isEmpty()?"No accessible videos":error,15,gray,false),-1,dp(75));add(c,button("Refresh gallery",blue,pale,this::loadGallery),-1,dp(44));add(b,c,-1,-2);}
         else{
-            if(limited){add(b,text("Limited video access or gallery coverage",12,gray,false),-1,-2);gap(b,8);if(Build.VERSION.SDK_INT>=34){add(b,button("Manage video access",blue,pale,this::requestAccess),-1,dp(42));gap(b,8);}}
+            if(limited){add(b,text("Limited video access or gallery coverage",12,gray,false),-1,-2);gap(b,8);if(ToolAccess.canReselect(this,ToolAccess.VIDEOS)){add(b,button("Manage video access",blue,pale,this::requestAccess),-1,dp(42));gap(b,8);}}
             LinearLayout list=block();list.setPadding(dp(12),dp(4),dp(12),dp(4));int start=page*PAGE,end=Math.min(videos.size(),start+PAGE);
             for(int n=start;n<end;n++){SmartMediaScan.Item item=videos.get(n);if(n>start)rule(list);LinearLayout line=row();line.setPadding(0,dp(10),0,dp(10));
                 ImageView image=new ImageView(this);image.setBackground(shape(pale,12));image.setClipToOutline(true);image.setScaleType(ImageView.ScaleType.CENTER_CROP);image.setContentDescription(null);add(line,image,dp(86),dp(65));gap(line,12);
@@ -301,7 +301,7 @@ public final class VideoCompressorActivity extends Activity {
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
         if(request==ACCESS){accessReturned();return;}
-        if(request==PICK&&result==RESULT_OK&&data!=null&&data.getData()!=null){select(data.getData(),null);return;}
+        if(request==PICK){if(result==RESULT_OK&&data!=null&&data.getData()!=null){refreshGallery=false;select(data.getData(),null);}else if(phase==GALLERY){refreshGallery=false;loadGallery();}return;}
         if(request==SAVE&&result==RESULT_OK&&data!=null&&data.getData()!=null){saveTo(data.getData());return;}
         if(request==TRASH){final CleanupReceipt receipt=cleanupReceipt;cleanupReceipt=null;trashPending=false;busy=true;status("Checking cleanup result…");
             CleanupReceipt.verifyAsync(this,receipt,result==RESULT_OK,verified->{busy=false;sourceRemoved=verified.complete();toast(verified.detail()+(verified.logged?"":" History could not be saved."));if(output!=null)showResult();else loadGallery();});}

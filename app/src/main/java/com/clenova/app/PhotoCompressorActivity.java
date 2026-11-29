@@ -98,12 +98,12 @@ public final class PhotoCompressorActivity extends Activity {
     private void loadGallery(){
         if(destroyed||busy)return;epoch++;cancelThumbs();if(scanner!=null)scanner.cancel();gallery.clear();months.clear();page=0;phase=GALLERY;error="";
         if(!SmartMediaScan.hasPhotoAccess(this)){selected.entrySet().removeIf(e->e.getValue().original!=null);loading=false;limited=false;showGallery();return;}
-        loading=true;showGallery();final int token=++epoch;scanner=new SmartMediaScan(this,prefs,new ProtectedFiles(this),new ProtectedFolders(this));final SmartMediaScan scan=scanner;
+        loading=true;showGallery();final int token=++epoch,access=ToolAccess.mediaMask(this);scanner=new SmartMediaScan(this,prefs,new ProtectedFiles(this),new ProtectedFolders(this));final SmartMediaScan scan=scanner;
         task=io.submit(()->{try{
             Map<String,String> versions=new HashMap<>();if(Build.VERSION.SDK_INT>=30)for(String volume:MediaStore.getExternalVolumeNames(this))try{versions.put(volume,MediaStore.getVersion(this,volume));}catch(RuntimeException ignored){}
             SmartMediaScan.Gallery found=scan.gallery();if(Build.VERSION.SDK_INT>=30)for(String v:new ArrayList<>(versions.keySet()))if(!versions.get(v).equals(MediaStore.getVersion(this,v)))versions.remove(v);
             List<PhotoCompressionEngine.Source> result=new ArrayList<>();for(SmartMediaScan.Item i:found.items)result.add(new PhotoCompressionEngine.Source(i.uri,i.name,i.mime,i.bytes,i,i.volume==null?"":versions.getOrDefault(i.volume,"")));
-            runOnUiThread(()->{if(destroyed||token!=epoch)return;scanner=null;loading=false;gallery.addAll(result);limited=found.partial;
+            runOnUiThread(()->{if(destroyed||token!=epoch)return;scanner=null;loading=false;if(!AccessDecision.sameScope(access,ToolAccess.mediaMask(this),ToolAccess.PHOTOS)||!SmartMediaScan.hasPhotoAccess(this)){loadGallery();return;}gallery.addAll(result);limited=found.partial;
                 Map<String,PhotoCompressionEngine.Source> current=new HashMap<>();for(PhotoCompressionEngine.Source s:gallery)current.put(key(s),s);
                 // Refresh removes stale gallery selections; explicit picker grants remain separate.
                 selected.entrySet().removeIf(e->e.getValue().original!=null&&!current.containsKey(e.getKey()));
@@ -118,24 +118,24 @@ public final class PhotoCompressorActivity extends Activity {
         list.sort(c.thenComparing(this::key));return list;
     }
     private void access(){
-        if(accessPending||busy)return;if(ToolAccess.has(this,ToolAccess.PHOTOS)){loadGallery();return;}
-        accessPending=true;if(!ToolAccess.launch(this,ToolAccess.PHOTOS,ACCESS)){accessPending=false;toast("Could not open access settings");}
+        if(accessPending||busy)return;boolean reselect=ToolAccess.canReselect(this,ToolAccess.PHOTOS);if(ToolAccess.has(this,ToolAccess.PHOTOS)&&!reselect){loadGallery();return;}
+        accessPending=true;if(!(reselect?ToolAccess.launchReselection(this,ToolAccess.PHOTOS,ACCESS):ToolAccess.launch(this,ToolAccess.PHOTOS,ACCESS))){accessPending=false;toast("Could not open access settings");}
     }
     private void accessReturned(){accessPending=false;refreshGallery=false;loadGallery();if(!ToolAccess.has(this,ToolAccess.PHOTOS))toast("Access not granted. Browse files instead.");}
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){super.onRequestPermissionsResult(code,permissions,results);if(code==ACCESS)accessReturned();}
     private void pick(){if(busy)return;if(selected.size()>=MAX){toast("Maximum 100 photos");return;}Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("image/*");i.addCategory(Intent.CATEGORY_OPENABLE);i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);try{startActivityForResult(i,PICK);}catch(ActivityNotFoundException e){toast("No file picker available");}}
     private void importPhotos(Intent data){
         LinkedHashSet<Uri> uris=new LinkedHashSet<>();if(data.getData()!=null)uris.add(data.getData());ClipData clips=data.getClipData();if(clips!=null)for(int i=0;i<clips.getItemCount();i++){Uri u=clips.getItemAt(i).getUri();if(u!=null)uris.add(u);}
-        if(uris.isEmpty())return;if(scanner!=null){scanner.cancel();scanner=null;loading=false;}busy=true;status("Reading selected photos…");final int token=++epoch;final int room=MAX-selected.size();final Set<String> existing=new HashSet<>(selected.keySet());
+        if(uris.isEmpty()){loadGallery();return;}if(scanner!=null){scanner.cancel();scanner=null;loading=false;}busy=true;status("Reading selected photos…");final int token=++epoch;final int room=MAX-selected.size();final Set<String> existing=new HashSet<>(selected.keySet());
         task=io.submit(()->{List<PhotoCompressionEngine.Source> added=new ArrayList<>();int failed=0,overflow=0;for(Uri u:uris){if(Thread.currentThread().isInterrupted())return;if(existing.contains(u.toString()))continue;if(added.size()>=room){overflow++;continue;}try{added.add(PhotoCompressionEngine.inspect(this,u));}catch(Exception e){failed++;}}
-            final int bad=failed,extra=overflow;runOnUiThread(()->{if(destroyed||token!=epoch)return;busy=false;for(PhotoCompressionEngine.Source s:added)selected.put(key(s),s);month="All photos";page=0;showGallery();if(bad>0||extra>0)toast((bad>0?bad+" unreadable. ":"")+(extra>0?"Maximum 100 photos; "+extra+" not added.":""));});});
+            final int bad=failed,extra=overflow;runOnUiThread(()->{if(destroyed||token!=epoch)return;busy=false;for(PhotoCompressionEngine.Source s:added)selected.put(key(s),s);month="All photos";page=0;refreshGallery=false;loadGallery();if(bad>0||extra>0)toast((bad>0?bad+" unreadable. ":"")+(extra>0?"Maximum 100 photos; "+extra+" not added.":""));});});
     }
     private void showGallery(){
         if(destroyed)return;clearFluid();phase=GALLERY;cancelThumbs();marks.clear();LinearLayout l=root();header(l,"Photo Compressor",true);LinearLayout b=body(l);
         add(b,text("Choose photos",20,ink,true),-1,-2);gap(b,8);
         if(!SmartMediaScan.hasPhotoAccess(this)){LinearLayout notice=block();add(notice,text("Allow photo access",16,ink,true),-1,-2);gap(notice,6);add(notice,text("Choose from your gallery or browse selected files.",13,gray,false),-1,-2);primary(notice,ToolAccess.settingsNeeded(this,ToolAccess.PHOTOS)?"Open Android settings":"Allow photo access",this::access);add(b,notice,-1,-2);gap(b,10);}
         if(loading){add(b,center("Loading your photos…",13,gray,false),-1,dp(42));}
-        if(limited){add(b,text("Limited photo access or gallery coverage",12,gray,false),-1,-2);if(Build.VERSION.SDK_INT>=34){gap(b,5);add(b,button("Manage photo access",blue,pale,this::access),-1,dp(40));}gap(b,8);}
+        if(limited){add(b,text("Limited photo access or gallery coverage",12,gray,false),-1,-2);if(ToolAccess.canReselect(this,ToolAccess.PHOTOS)){gap(b,5);add(b,button("Manage photo access",blue,pale,this::access),-1,dp(40));}gap(b,8);}
         if(!error.isEmpty()){add(b,text(error,12,red,false),-1,-2);gap(b,8);}
         LinearLayout filters=row();TextView monthButton=button(month+" ▾",ink,card,this::chooseMonth);weight(filters,monthButton);gap(filters,6);TextView sortButton=button(sort==0?"Newest":"Largest",blue,card,()->{sort=1-sort;page=0;showGallery();});add(filters,sortButton,-2,dp(42));add(b,filters,-1,dp(42));gap(b,8);
         List<PhotoCompressionEngine.Source> list=visible();currentFilter=list;page=Math.min(page,Math.max(0,(list.size()-1)/PAGE));int start=page*PAGE,end=Math.min(list.size(),start+PAGE);
@@ -259,7 +259,7 @@ public final class PhotoCompressorActivity extends Activity {
     private void newBatch(){clearOutputs();selected.clear();month="All photos";preset=PhotoCompressionEngine.Preset.BALANCED;format=PhotoCompressionEngine.Format.ORIGINAL;loadGallery();}
     @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);
         if(request==ACCESS){accessReturned();return;}
-        if(request==PICK&&result==RESULT_OK&&data!=null){importPhotos(data);return;}
+        if(request==PICK){if(result==RESULT_OK&&data!=null){importPhotos(data);}else if(phase==GALLERY){refreshGallery=false;loadGallery();}return;}
         if(request==FOLDER&&result==RESULT_OK&&data!=null&&data.getData()!=null){saveTo(data.getData());return;}
         if(request==TRASH){final CleanupReceipt receipt=cleanupReceipt;cleanupReceipt=null;trashPending=false;busy=true;status("Checking cleanup result…");
             CleanupReceipt.verifyAsync(this,receipt,result==RESULT_OK,verified->{busy=false;for(PhotoCompressionEngine.Output o:outputs)if(verified.confirmed.contains(o.source.uri.toString()))o.trashed=true;pendingTrash.clear();toast(verified.detail()+(verified.logged?"":" History could not be saved."));if(outputs.isEmpty())loadGallery();else showResult();});}

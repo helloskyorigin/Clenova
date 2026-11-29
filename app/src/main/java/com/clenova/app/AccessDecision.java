@@ -8,5 +8,12 @@ final class AccessDecision {
         }
         return missing;
     }
+    static boolean reselect(int sdk,int scope,int mask){
+        return sdk>=34&&scope>=1&&scope<=3&&(mask&4)!=0&&(mask&scope)!=scope;
+    }
+    static boolean sameScope(int initial,int current,int scope){
+        int relevant=scope|4;
+        return (initial&relevant)==(current&relevant);
+    }
     private AccessDecision(){}
 }

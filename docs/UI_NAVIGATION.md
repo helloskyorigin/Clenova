@@ -118,3 +118,7 @@ Compression-specific native overlay is independent of the deletion overlay: movi
 ## Tools final QA — Phase 01
 
 - Hardened deletion authorization with MediaStore database version, generation-added and generation-modified identity across scans, exact retained duplicate verification, similar-photo identity/signature validation and post-Trash generation checks. Old receipts without row creation identity fail closed. Document batches reject duplicate aliases; malformed protected-file metadata no longer drops exclusions; unused-app protection discovery fails closed and covers enabled keyboards. Added JVM cleanup identity regression tests. Physical-device successful Trash, SAF removal and uninstall still require disposable-fixture validation; no user files were deleted during this audit.
+
+## Tools final QA — Phase 02
+
+- Android 14+ partial media access now supports explicit scoped reselection in Swipe Photos and both compressors; full access still refreshes normally. Gallery results are discarded/reloaded on relevant access-mask changes; cancelled file pickers restore a live gallery, successful photo imports trigger a fresh gallery read. Manual cleanup rechecks require current scoped permission before native Trash requests, cancelled Trash returns to fresh scan for partial/revoked access, and backgrounded manual media screens discard stale selections. Stale document-picker results cannot enter an inactive/busy file manager. Added JVM permission-scope/reselection cases. Physical-device selected-media and provider cancellation QA remains pending.

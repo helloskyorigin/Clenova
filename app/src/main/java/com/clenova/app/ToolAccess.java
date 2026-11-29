@@ -35,6 +35,19 @@ final class ToolAccess {
         if(scope==CONTACTS||scope==CONTACT_WRITE)return granted(c,primary(scope)[0]);
         return scope==PHOTOS?SmartMediaScan.hasPhotoAccess(c):scope==VIDEOS?SmartMediaScan.hasVideoAccess(c):scope==MEDIA&&SmartMediaScan.hasAccess(c);
     }
+    static boolean full(Context c,int scope){
+        for(String name:primary(scope))if(!granted(c,name))return false;
+        return true;
+    }
+    static boolean canReselect(Context c,int scope){
+        return AccessDecision.reselect(Build.VERSION.SDK_INT,scope,mediaMask(c));
+    }
+    static boolean launchReselection(Activity a,int scope,int request){
+        if(a.isFinishing()||a.isDestroyed()||!canReselect(a,scope))return false;
+        // Explicit Android 14+ user action: request the entire scoped permission set again.
+        try{String[] names=requestNames(scope);a.requestPermissions(names,request);remember(a,names);return true;}
+        catch(RuntimeException ex){return false;}
+    }
     static int mediaMask(Context c){
         if(Build.VERSION.SDK_INT<33)return granted(c,Manifest.permission.READ_EXTERNAL_STORAGE)?3:0;
         return (granted(c,Manifest.permission.READ_MEDIA_IMAGES)?1:0)|(granted(c,Manifest.permission.READ_MEDIA_VIDEO)?2:0)
@@ -60,7 +73,7 @@ final class ToolAccess {
         for(String name:requestNames(scope))if(!granted(a,name)||Build.VERSION.SDK_INT>=34&&name.equals(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED))names.add(name);
         if(names.isEmpty())return false;
         String[] requested=names.toArray(new String[0]);
-        try{remember(a,requested);a.requestPermissions(requested,request);return true;}catch(RuntimeException ex){return false;}
+        try{a.requestPermissions(requested,request);remember(a,requested);return true;}catch(RuntimeException ex){return false;}
     }
     private ToolAccess(){}
 }

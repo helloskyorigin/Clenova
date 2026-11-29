@@ -96,24 +96,24 @@ public final class SwipePhotosActivity extends Activity {
         l.addView(body,new LinearLayout.LayoutParams(-1,0,1));setContentView(l);
     }
     private void askPermission(){
-        if(permissionPending)return;if(ToolAccess.has(this,ToolAccess.PHOTOS)){load();return;}
-        permissionPending=true;if(!ToolAccess.launch(this,ToolAccess.PHOTOS,PHOTO_ACCESS)){permissionPending=false;toast("Could not open photo access");}
+        if(permissionPending||approvedPending||verifying)return;boolean reselect=ToolAccess.canReselect(this,ToolAccess.PHOTOS);if(ToolAccess.has(this,ToolAccess.PHOTOS)&&!reselect){load();return;}
+        permissionPending=true;if(!(reselect?ToolAccess.launchReselection(this,ToolAccess.PHOTOS,PHOTO_ACCESS):ToolAccess.launch(this,ToolAccess.PHOTOS,PHOTO_ACCESS))){permissionPending=false;toast("Could not open photo access");}
     }
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){
         super.onRequestPermissionsResult(request,permissions,results);if(request!=PHOTO_ACCESS)return;
-        permissionPending=false;if(SmartMediaScan.hasPhotoAccess(this))load();else accessScreen();
+        permissionPending=false;reload=false;open();
     }
     private SmartMediaScan scan(){return new SmartMediaScan(this,prefs,new ProtectedFiles(this),new ProtectedFolders(this));}
     private void cancelWork(){clearFluid();epoch++;imageEpoch++;if(job!=null){job.cancel();job=null;}if(previewTask!=null){previewTask.cancel(true);previewTask=null;}previews.purge();loading=false;animating=false;previewReady=false;}
     private void clear(){cancelWork();items.clear();decisions.clear();undo.clear();versions.clear();monthsByUri.clear();shown=null;reviewing=false;month="All photos";}
     private void load(){
-        clear();loading=true;status("Loading your photos…",null);final int token=epoch;final SmartMediaScan current=scan();job=current;
+        clear();loading=true;status("Loading your photos…",null);final int token=epoch,access=ToolAccess.mediaMask(this);final SmartMediaScan current=scan();job=current;
         worker.execute(()->{try{
             Map<String,String> snapshot=new HashMap<>();
             if(Build.VERSION.SDK_INT>=30)for(String volume:MediaStore.getExternalVolumeNames(this)){try{snapshot.put(volume,MediaStore.getVersion(this,volume));}catch(RuntimeException e){snapshot.put(volume,"");}}
             SmartMediaScan.Gallery result=current.gallery();
             if(Build.VERSION.SDK_INT>=30)for(String volume:new ArrayList<>(snapshot.keySet())){try{if(!snapshot.get(volume).equals(MediaStore.getVersion(this,volume)))snapshot.put(volume,"");}catch(RuntimeException e){snapshot.put(volume,"");}}
-            runOnUiThread(()->{if(destroyed||token!=epoch)return;job=null;loading=false;items.addAll(result.items);versions.putAll(snapshot);partial=result.partial;render();});
+            runOnUiThread(()->{if(destroyed||token!=epoch)return;job=null;loading=false;if(!AccessDecision.sameScope(access,ToolAccess.mediaMask(this),ToolAccess.PHOTOS)||!SmartMediaScan.hasPhotoAccess(this)){open();return;}items.addAll(result.items);versions.putAll(snapshot);partial=result.partial;render();});
         }catch(Exception e){runOnUiThread(()->{if(destroyed||token!=epoch)return;job=null;loading=false;if(!SmartMediaScan.hasPhotoAccess(this))accessScreen();else status("Could not read your photos.",this::load);});}});
     }
     private String key(SmartMediaScan.Item i){return i.uri.toString();}
@@ -143,7 +143,7 @@ public final class SwipePhotosActivity extends Activity {
         LinearLayout filter=row();TextView m=button(month.equals("All photos")?"Camera Roll  ▾":month+"  ▾",ink,card,this::pickMonth);weight(filter,m);gap(filter,8);add(filter,label(Math.min(done+1,group.size())+" / "+group.size(),13,muted,true),-2,-2);add(l,filter,-1,dp(42));gap(l,6);
         ProgressBar progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setMax(Math.max(1,group.size()));progress.setProgress(done);progress.setProgressTintList(android.content.res.ColorStateList.valueOf(blue));add(l,progress,-1,dp(5));gap(l,10);
         LinearLayout metrics=row();metric(metrics,countDecision(REMOVE),"Trash",red);gap(metrics,9);metric(metrics,countDecision(KEEP),"Kept",green);add(l,metrics,-1,-2);gap(l,10);
-        if(partial){add(l,label("Limited photo access or scan coverage",11,muted,false),-1,-2);gap(l,5);}
+        if(partial){add(l,label("Limited photo access or scan coverage",11,muted,false),-1,-2);gap(l,5);if(ToolAccess.canReselect(this,ToolAccess.PHOTOS)){add(l,button("Manage photo access",blue,card,()->{if(!permissionPending&&!loading&&!animating&&!reviewing){permissionPending=true;if(!ToolAccess.launchReselection(this,ToolAccess.PHOTOS,PHOTO_ACCESS)){permissionPending=false;toast("Could not open photo access");}}}),-1,dp(44));gap(l,5);}}
         if(Build.VERSION.SDK_INT<30){add(l,label("Review only on this Android version",12,muted,false),-1,-2);gap(l,5);}
         if(shown==null){
             LinearLayout empty=col();empty.setGravity(Gravity.CENTER);TextView t=label(group.isEmpty()?"No photos available":"All photos reviewed",23,ink,true);t.setGravity(Gravity.CENTER);add(empty,t,-1,-2);gap(empty,10);
