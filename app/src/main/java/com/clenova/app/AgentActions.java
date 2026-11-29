@@ -3,10 +3,11 @@ import java.util.Locale;
 
 /** Local, explicitly bounded routing; no AI or arbitrary action execution. */
 final class AgentActions {
-    static final String[] TITLES={"Find space to recover","Review duplicate photos","Review unused apps","Review file protection","Review downloads","Review large videos","Review screenshots","Review similar photos","Review large files","Review unnecessary files"};
+    static final int PHOTO_COMPRESS=10, VIDEO_COMPRESS=11, RELAY_ACTION_COUNT=10;
+    static final String[] TITLES={"Find space to recover","Review duplicate photos","Review unused apps","Review file protection","Review downloads","Review large videos","Review screenshots","Review similar photos","Review large files","Review unnecessary files","Compress photos","Compress videos"};
     static final String[] DESCRIPTIONS={
-        "Check accessible photos and videos and show cleanup candidates.","Find exact duplicate photos and keep at least one copy.","Check available Android usage history and review rarely used apps.","Open protection settings and choose what stays protected.","Review files you select in Android Files.","Find accessible large videos for review.","Find accessible screenshots for review.","Find visually similar photos for manual review.","Check selected files and folders for large files.","Review selected temporary-looking files and old installers."};
-    static final String[] BUTTONS={"Start Smart Scan","Review duplicates","Review apps","Open protection","Open Downloads","Review videos","Review screenshots","Review similar photos","Open Large files","Open Unnecessary files"};
+        "Check accessible photos and videos and show cleanup candidates.","Find exact duplicate photos and keep at least one copy.","Check available Android usage history and review rarely used apps.","Open protection settings and choose what stays protected.","Review files you select in Android Files.","Find accessible large videos for review.","Find accessible screenshots for review.","Find visually similar photos for manual review.","Check selected files and folders for large files.","Review selected temporary-looking files and old installers.","Create smaller photo copies while keeping originals.","Create smaller video copies while keeping originals."};
+    static final String[] BUTTONS={"Start Smart Scan","Review duplicates","Review apps","Open protection","Open Downloads","Review videos","Review screenshots","Review similar photos","Open Large files","Open Unnecessary files","Open photo compressor","Open video compressor"};
     // The scan may inspect other photo categories for retention safety, but the review
     // surface must expose only the category explicitly requested by the user.
     static int mediaCategory(int task){
@@ -16,9 +17,13 @@ final class AgentActions {
         return category>=0&&category<4&&(task==0||mediaCategory(task)==category);
     }
     static int route(String request){
+        if(request==null)return -1;
         String q=request.toLowerCase(Locale.ROOT).trim().replaceAll("\\s+"," ");
         // Reject ambiguous multi-action requests and arbitrary instructions. Always show plan before routing.
         if(q.contains(" and ")||q.contains(";")||q.contains(" except ")||q.contains(" without ")||q.contains("don't ")||q.contains("do not ")||q.contains(" not "))return -1;
+        // Copy-only optimization is local and requires an explicit, single-category request.
+        if(q.matches("(?:(?:please |can you |help me )?compress (?:my |a |some |the )?(?:photos?|pictures?|images?)|(?:open |start )(?:the )?photo compressor|(?:my |mere )?(?:photos?|images?) (?:ko )?compress (?:karo|kar do|karde)|(?:फोटो|फ़ोटो) (?:को )?(?:कंप्रेस|छोटा) (?:करो|कर दो))[?!. ]*"))return PHOTO_COMPRESS;
+        if(q.matches("(?:(?:please |can you |help me )?compress (?:my |a |some |the )?videos?|(?:open |start )(?:the )?video compressor|(?:my |mere )?videos? (?:ko )?compress (?:karo|kar do|karde)|वीडियो (?:को )?(?:कंप्रेस|छोटा) (?:करो|कर दो))[?!. ]*"))return VIDEO_COMPRESS;
         if(q.matches("(review|find|show)( my)? (exact )?duplicate (photos|pictures|images)"))return 1;
         if(q.matches("(find|review|show)( my)? (unused apps|apps i rarely use|rarely used apps)"))return 2;
         if(q.matches("(protect|review|manage)( my)? (files|photos|file protection|protection settings)"))return 3;

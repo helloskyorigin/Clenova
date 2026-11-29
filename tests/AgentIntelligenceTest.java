@@ -37,7 +37,10 @@ public final class AgentIntelligenceTest {
         if(AgentIntelligence.maySuggest("remove everything",0,-1)||AgentIntelligence.maySuggest("hello",0,-1)||AgentIntelligence.maySuggest("don't delete photos",1,-1))throw new AssertionError("unsafe suggestion");
         if(!AgentIntelligence.maySuggest("yes",1,1)||AgentIntelligence.maySuggest("yes",2,1))throw new AssertionError("context");
         if(!AgentIntelligence.offline("hello","hi",-1).text.contains("नमस्ते"))throw new AssertionError("language");
-        for(int task=0;task<10;task++)for(int category=-1;category<=4;category++){
+        action("Compress my photos",-1,10);action("video compress kar do",-1,11);action("Open video compressor",-1,11);
+        action("yes",11,11);action("compress photos and videos",-1,-1);action("compress photos without approval",-1,-1);
+        if(AgentIntelligence.maySuggest("Compress my photos",10,-1)||AgentIntelligence.maySuggest("yes",11,11))throw new AssertionError("Cloud cannot propose local compression actions");
+        for(int task=0;task<AgentActions.TITLES.length;task++)for(int category=-1;category<=4;category++){
             boolean expected=category>=0&&category<4&&(task==0||task==1&&category==0||task==5&&category==1||task==6&&category==2||task==7&&category==3);
             if(AgentActions.allowsMediaCategory(task,category)!=expected)throw new AssertionError("Action category escaped scope: "+task+"/"+category);
         }

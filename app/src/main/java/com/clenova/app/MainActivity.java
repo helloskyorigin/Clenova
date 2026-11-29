@@ -435,8 +435,8 @@ public final class MainActivity extends Activity {
         if(agentCloudBusy){agentCloudBusy=false;agentGeneration++;cancelRelayRequest();appendAgent(false,"Request interrupted. Please send it again.",-1);}
         stopRealVideo();
         if(verifyingCleanup||completionVisible)return;
-        if(unusedVisible){if(unusedExternal||unusedUninstallPending||manualUninstallActive)return;if(manualUnused)showTools();else showClean();}
-        if(downloadsVisible){if(downloadsBusy){if(downloadsSignal!=null)downloadsSignal.cancel();return;}if(downloadsPicking||downloadsOpening)return;if(manualLargeFiles)showTools();else showClean();}
+        if(unusedVisible){if(unusedExternal||unusedUninstallPending||manualUninstallActive)return;if(manualUnused)showTools();else if(agentTaskOrigin)showAgent();else showClean();}
+        if(downloadsVisible){if(downloadsBusy){if(downloadsSignal!=null)downloadsSignal.cancel();return;}if(downloadsPicking||downloadsOpening)return;if(manualLargeFiles)showTools();else if(agentTaskOrigin)showAgent();else showClean();}
         // Do not retain visible media results across backgrounding; selected-photo access may change.
         if(dupTrashPending||verifyingCleanup||requestingScan||agentPermissionPending)return;
         if(manualMedia()){if(runningScan!=null){runningScan.cancel();runningScan=null;}clearScanRequest();scanResult=null;showTools();return;}
@@ -832,7 +832,13 @@ public final class MainActivity extends Activity {
     private int agentScope(int task){return task==5?ToolAccess.VIDEOS:task==1||task==6||task==7?ToolAccess.PHOTOS:ToolAccess.MEDIA;}
     private boolean agentHasAccess(int task){return ToolAccess.has(this,agentScope(task));}
     private void startAgentTask(int task){
-        if(expireAgentSession()){showAgent();return;}if(agentBusy()||activeChat==null||task!=latestAgentProposal())return;
+        if(expireAgentSession()){showAgent();return;}if(agentBusy()||activeChat==null||!agentVisible||settingsVisible||task!=latestAgentProposal()||task<0||task>=AgentActions.TITLES.length)return;
+        if(task==AgentActions.PHOTO_COMPRESS||task==AgentActions.VIDEO_COMPRESS){
+            // Open the existing copy-only tool; neither a chat reply nor a relay can save or delete a file.
+            try{startActivity(new android.content.Intent(this,task==AgentActions.PHOTO_COMPRESS?PhotoCompressorActivity.class:VideoCompressorActivity.class));}
+            catch(RuntimeException e){folderToast("Compressor unavailable");}
+            return;
+        }
         if(task==0||task==1||task==5||task==6||task==7){
             agentScanTask=task;if(agentHasAccess(task)){beginAgentScan(task);return;}
             final int scope=agentScope(task);

@@ -7,6 +7,8 @@ final class AgentDevicePolicy {
     static final int NONE=0, STORAGE=1, PHOTOS=2, VIDEOS=3, MEDIA=4, APPS=5, ACCESS=6, AUTOPILOT=7, HISTORY=8;
     static int route(String request){
         if(request==null||AgentIntelligence.restricted(request)||AgentIntelligence.conflicting(request))return NONE;
+        int action=AgentActions.route(request);
+        if(action==AgentActions.PHOTO_COMPRESS||action==AgentActions.VIDEO_COMPRESS)return NONE;
         String q=request.toLowerCase(Locale.ROOT).trim().replaceAll("\\s+"," ");
         if(q.matches(".*\\b(delete|remove|uninstall|erase|recover|reclaim|free up|clean|compress|protect)\\b.*")&&!q.matches(".*\\b(how many|how much|last|history|already)\\b.*"))return NONE;
         if(q.matches(".*\\b(duplicate|similar|large|unused|screenshots|junk|temporary)\\b.*")||q.matches(".*(डुप्लिकेट|मिलती-जुलती|बड़ी फ़ाइल).*"))return NONE;

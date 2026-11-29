@@ -29,7 +29,7 @@ final class AgentIntelligence {
         return !restricted(q)&&has(q,"\\b(phone|mobile|android|clenova|storage|space|memory|cleanup|clean|cache|duplicate[s]?|photos?|pictures?|images?|videos?|screenshots?|downloads?|files?|apps?|uninstall|protect|protection|permission[s]?|autopilot|compress(ion|ed)?|trash|gallery|gb|mb|backup|notification[s]?|privacy|conversation|chat|cloud)\\b|फ़ोन|फोन|स्टोरेज|फोटो|फ़ोटो|फ़ाइल|फाइल|ऐप|मोबाइल|साफ|जगह|सुरक्षा|almacenamiento|teléfono|archivos|fotos|stockage|téléphone|fichiers|speicher|handy|dateien");
     }
     static boolean maySuggest(String request,int action,int previous){
-        if(action<0||action>=AgentActions.TITLES.length||restricted(request)||conflicting(request))return false;
+        if(action<0||action>=AgentActions.RELAY_ACTION_COUNT||restricted(request)||conflicting(request))return false;
         if(followup(request))return previous==action;
         if(!scoped(request))return false;
         int direct=AgentActions.route(request);if(direct>=0)return direct==action;
@@ -69,6 +69,8 @@ final class AgentIntelligence {
         if(followup(q))return previous>=0&&previous<AgentActions.TITLES.length?plan(lang,previous):msg(lang,"Which part of your phone would you like to review first: storage, photos or unused apps?","पहले क्या जाँचें—स्टोरेज, फ़ोटो या कम इस्तेमाल वाले ऐप?","¿Qué revisamos: almacenamiento, fotos o aplicaciones?","Que voulez-vous examiner : stockage, photos ou applications ?","Was sollen wir prüfen: Speicher, Fotos oder Apps?");
         if(q.matches("(what can you do|who are you|help|help me|kaise kaam karte ho|tum kya kar sakte ho|तुम क्या कर सकते हो)[?!. ]*"))return new Reply(AgentReplyLanguage.fallback(lang),-1);
         if(q.matches("(why|how|how does it work|kaise|kyun|क्यों|कैसे|pourquoi|comment|cómo|warum|wie)[?!. ]*")&&previous>=0&&previous<AgentActions.TITLES.length)return new Reply(AgentReplyLanguage.plan(lang,previous),-1);
+        int optimization=AgentActions.route(q);
+        if(!conflicting(q)&&(optimization==AgentActions.PHOTO_COMPRESS||optimization==AgentActions.VIDEO_COMPRESS))return plan(lang,optimization);
         if(!scoped(q)&&!has(q,"^(is it safe|is this safe|will it delete anything)[?!. ]*$"))return null;
         if(has(q,"autopilot|automatic clean|automatically (delete|remove|clean)|auto.?clean|अपने आप|automatic safai"))return msg(lang,
                 "Autopilot looks for review candidates on a schedule when Android permits, while charging and with the required media access. It never deletes files by itself. You can change its frequency and categories in Agent > Autopilot.",
