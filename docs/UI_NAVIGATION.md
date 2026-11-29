@@ -21,3 +21,9 @@
 - Display scheduler-derived background status, correct obsolete protection messages, keep explicit approval and manual file scope. Notification requests use the shared permission route, and preference motion respects accessibility.
 - Rating and updates remain publication-gated; no invented listing link. Offline legal documents remain identified as preview terms/policy until reviewed for production.
 - Emulator smoke asserts both Autopilot entry/back routes. Physical-device, full Settings interaction and large-font verification remain required.
+
+## Autopilot control center and system bars
+
+- Home and Settings share the approved Autopilot screen: native toggle, actual last completed check, conditional next check, schedule, three supported media categories and immutable approval requirement. No simulated timestamp or countdown; Android determines scheduling. Origin-aware Back is preserved. No bottom app navigation on this screen.
+- All eight Activities and launch themes preserve the real Android status bar; status and navigation icon contrast follow the active theme. No artificial battery, clock or network indicator is added.
+- Runtime layout, system inset visibility and scheduling interactions still require emulator and physical-device verification.

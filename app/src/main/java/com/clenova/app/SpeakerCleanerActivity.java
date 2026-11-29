@@ -28,8 +28,7 @@ public final class SpeakerCleanerActivity extends Activity implements SpeakerPla
         UiPolish.Palette palette=UiPolish.palette(dark);bg=palette.background;card=palette.card;ink=palette.ink;gray=palette.muted;
         blue=palette.accent;pale=palette.tint;green=palette.success;red=palette.danger;
         if(saved!=null){selected=saved.getBoolean("deep")?SpeakerTone.Mode.DEEP:SpeakerTone.Mode.QUICK;gain=Math.max(.15f,Math.min(.85f,saved.getFloat("gain",.55f)));}
-        getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,WindowManager.LayoutParams.FLAG_FULLSCREEN);getWindow().setNavigationBarColor(bg);
-        if(Build.VERSION.SDK_INT>=27)getWindow().getDecorView().setSystemUiVisibility(dark?0:View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        UiKit.systemBars(getWindow(),bg,dark);
         setVolumeControlStream(AudioManager.STREAM_MUSIC);playback=new SpeakerPlayback(this,this);showHome();
     }
     @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putBoolean("deep",selected==SpeakerTone.Mode.DEEP);out.putFloat("gain",gain);}

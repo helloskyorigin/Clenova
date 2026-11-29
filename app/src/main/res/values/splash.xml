@@ -2,5 +2,6 @@
     <style name="ClenovaLaunchTheme" parent="@style/ClenovaTheme">
         <item name="android:windowBackground">#FEFEFE</item>
         <item name="android:navigationBarColor">#FEFEFE</item>
+        <item name="android:statusBarColor">#FEFEFE</item>
     </style>
 </resources>

@@ -65,7 +65,10 @@ verify_home_primary build/home-evidence/home_after_storage.xml
 # Verify both entry points into Agent preferences and Settings.
 tools_tap build/home-evidence/home_after_storage.xml "Autopilot settings"
 tools_dump home_autopilot
-grep -F "Agent preferences" build/home-evidence/home_autopilot.xml
+for label in 'Autopilot' 'Always one step ahead.' 'Last check' 'Next check' 'Check frequency' 'Duplicate photos' 'Similar photos' 'Large videos'; do
+  grep -F "$label" build/home-evidence/home_autopilot.xml
+done
+if grep -F 'Unnecessary files' build/home-evidence/home_autopilot.xml; then exit 1; fi
 tools_tap build/home-evidence/home_autopilot.xml "Back to Home"
 tools_dump home_after_autopilot
 verify_home_primary build/home-evidence/home_after_autopilot.xml

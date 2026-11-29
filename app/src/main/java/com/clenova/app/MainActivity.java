@@ -228,7 +228,6 @@ public final class MainActivity extends Activity {
     private void showAgentSetup(boolean fromTab,boolean confirmed){
         agentSetupFromTab=fromTab;
         applyPalette();
-        getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,WindowManager.LayoutParams.FLAG_FULLSCREEN);
         onboardingAgent=new AgentSetupView(this,prefs,confirmed,()->{
             if(onboardingAgent==null||isFinishing()||isDestroyed())return;
             onboardingAgent.setActive(false);onboardingAgent=null;applyPalette();
@@ -303,10 +302,7 @@ public final class MainActivity extends Activity {
         if(state!=null){homeReviewOrigin=state.getBoolean("home_review_origin");agentPreferencesFromHome=state.getBoolean("agent_prefs_from_home");toolsVisible=state.getBoolean("tools_visible");toolsScrollY=state.getInt("tools_scroll_y");homeScrollY=NavigationPresentation.scroll(state.getInt("home_scroll_y"));restoreHomeScroll=!state.getBoolean("tools_visible")&&!state.getBoolean("agent_visible")&&!state.getBoolean("clean_visible");agentVisible=state.getBoolean("agent_visible");agentShortcut=state.getBoolean("agent_shortcut");largeFilesMode=state.getBoolean("large_files_mode");clutterMode=state.getBoolean("clutter_mode");dupTrashPending=state.getBoolean("dup_trash_pending");cleanVisible=state.getBoolean("clean_visible");cleanScrollY=state.getInt("clean_scroll_y");historyFilter=state.getInt("history_filter");historyDetailId=state.getString("history_detail_id");historyScrollY=state.getInt("history_scroll_y");}
         applyPalette();
         density = getResources().getDisplayMetrics().density;
-        getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,
-                WindowManager.LayoutParams.FLAG_FULLSCREEN);
-        getWindow().setNavigationBarColor(BG);
-        getWindow().getDecorView().setSystemUiVisibility(dark||android.os.Build.VERSION.SDK_INT<27?0:View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        UiKit.systemBars(getWindow(),BG,dark);
         int height = getResources().getConfiguration().screenHeightDp;
         compact = height < 740 ? .88f : 1f;
         if(state!=null){cleanupReceipt=CleanupReceipt.restore(state.getBundle("cleanup_receipt"));unusedUninstallPending=state.getBoolean("unused_uninstall_pending");
@@ -343,8 +339,7 @@ public final class MainActivity extends Activity {
         if(agentVisible){showAgent();return;}
         if(cleanVisible){showClean();return;}
         if(state==null){
-            getWindow().setNavigationBarColor(LaunchSplashView.BACKGROUND);
-            if(android.os.Build.VERSION.SDK_INT>=27)getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+            UiKit.systemBars(getWindow(),LaunchSplashView.BACKGROUND,false);
             launchSplash=new LaunchSplashView(this);setContentView(launchSplash);
         }else setContentView(home());
     }
@@ -436,8 +431,7 @@ public final class MainActivity extends Activity {
         UiPolish.Palette palette=UiPolish.palette(dark);
         BG=palette.background;WHITE=palette.card;INK=palette.ink;GRAY=palette.muted;
         BLUE=palette.accent;PALE=palette.tint;GREEN=palette.success;
-        getWindow().setNavigationBarColor(BG);
-        getWindow().getDecorView().setSystemUiVisibility(dark||android.os.Build.VERSION.SDK_INT<27?0:View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        UiKit.systemBars(getWindow(),BG,dark);
     }
     private int surface(int c){
         if(!dark)return c;
@@ -616,7 +610,7 @@ public final class MainActivity extends Activity {
             if(ime!=null)ime.hideSoftInputFromWindow(agentInput.getWindowToken(),0);
             agentInput=null;
         }
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        UiKit.systemBars(getWindow(),BG,dark);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_UNSPECIFIED);
     }
     private boolean agentBusy(){return agentScan!=null||agentCloudBusy||agentPermissionPending;}
@@ -655,8 +649,7 @@ public final class MainActivity extends Activity {
         dupAfterScan=false;similarAfterScan=false;videoAfterScan=false;shotAfterScan=false;nextThumbGeneration();
         settingsVisible=false;agentPrefsVisible=false;historyVisible=false;protectionVisible=false;filesVisible=false;foldersVisible=false;permissionsVisible=false;privacyVisible=false;helpVisible=false;feedbackVisible=false;aboutVisible=false;termsVisible=false;policyVisible=false;
         storageVisible=false;cleanVisible=false;agentVisible=true;agentTaskVisible=activeChat!=null;agentTaskOrigin=false;agentShortcut=false;cleanScroll=null;
-        restoreAgentWindow();getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);getWindow().setStatusBarColor(BG);
-        getWindow().getDecorView().setSystemUiVisibility((dark?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR)|(dark||android.os.Build.VERSION.SDK_INT<27?0:View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR));
+        restoreAgentWindow();
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         LinearLayout root=column();root.setBackgroundColor(BG);root.setPadding(dp(UiKit.gutter(this)),v(10),dp(UiKit.gutter(this)),v(10));
         LinearLayout header=row();add(header,agentHeaderButton("agent_menu","Agent menu",this::showAgentDrawer),dp(48),dp(48));gap(header,10);weight(header,txt("Agent",21,INK,700));add(header,agentHeaderButton("new_chat","New conversation",this::newAgentChat),dp(48),dp(48));add(root,header,-1,-2);
@@ -2073,6 +2066,7 @@ public final class MainActivity extends Activity {
         if(unusedExternal){unusedExternal=false;if(unusedVisible&&!unusedUninstallPending)refreshUnusedApps();}
         if(downloadsOpening){downloadsOpening=false;if(downloadsVisible)refreshDownloads();}
         if(permissionsVisible&&devicePermissions!=null)openAppPermissions();
+        if(agentPrefsVisible&&refreshAutopilotScreen!=null)refreshAutopilotScreen.run();
     }
     @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] grantResults){
         super.onRequestPermissionsResult(requestCode,permissions,grantResults);
@@ -2156,7 +2150,7 @@ public final class MainActivity extends Activity {
             window.setDimAmount(.44f);window.setGravity(Gravity.BOTTOM);
             window.setLayout(-1,-2);
             window.setNavigationBarColor(WHITE);
-            window.getDecorView().setSystemUiVisibility(dark||android.os.Build.VERSION.SDK_INT<27?0:View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+            window.getDecorView().setSystemUiVisibility((dark?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR)|(dark||android.os.Build.VERSION.SDK_INT<27?0:View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR));
             // Constrain tall sheets on short/landscape displays while keeping content scrollable.
             int maxHeight=Math.max(dp(160),getResources().getDisplayMetrics().heightPixels-dp(100));
             scroll.measure(View.MeasureSpec.makeMeasureSpec(Math.max(1,getResources().getDisplayMetrics().widthPixels-dp(44)),View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
@@ -3171,50 +3165,78 @@ public final class MainActivity extends Activity {
         add(menu,remove,-1,dp(46));popup.showAsDropDown(anchor,0,-anchor.getHeight(),Gravity.END);
     }
 
+    private Runnable refreshAutopilotScreen;
     private LinearLayout agentPreferencesScreen(){
-        LinearLayout root=column();root.setBackgroundColor(BG);root.setPadding(dp(UiKit.gutter(this)),v(12),dp(UiKit.gutter(this)),v(12));
-        add(root,pageHeader("Agent preferences",tr(agentPreferencesFromHome?"Back to Home":"Back to Settings"),this::leaveAgentPreferences,null,null,null),-1,-2);
+        LinearLayout root=column();root.setBackgroundColor(BG);root.setPadding(dp(UiKit.gutter(this)),v(8),dp(UiKit.gutter(this)),v(8));
+        add(root,pageHeader("Autopilot",tr(agentPreferencesFromHome?"Back to Home":"Back to Settings"),this::leaveAgentPreferences,null,null,null),-1,-2);
         ScrollView scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        LinearLayout body=column();body.setPadding(0,v(18),0,v(12));
-        scroll.addView(body,new ScrollView.LayoutParams(-1,-2));root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1f));
+        LinearLayout body=column();body.setPadding(0,v(12),0,v(12));scroll.addView(body,new ScrollView.LayoutParams(-1,-2));root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1f));
         LinearLayout hero=column();hero.setGravity(Gravity.CENTER_HORIZONTAL);
-        FrameLayout mark=new FrameLayout(this);mark.setBackground(round(PALE,20));
-        mark.addView(new Glyph(this,"bot",BLUE),new FrameLayout.LayoutParams(dp(32),dp(32),Gravity.CENTER));
-        add(hero,mark,dp(64),dp(64));space(hero,13);
-        add(hero,centered("Your Agent. Your rules.",24,INK,700),-1,-2);space(hero,7);
-        add(hero,centered("Choose how Clenova works for you.",14,GRAY,400),-1,-2);add(body,hero,-1,-2);space(body,22);
-        add(body,txt("Autopilot",14,GRAY,500),-1,-2);space(body,9);
-        LinearLayout auto=card();pad(auto,13,5);
-        LinearLayout enabled=agentToggle("sparkles","AI Autopilot","Read-only scheduled media discovery",prefs.autopilot(),prefs::setAutopilot);
-        add(auto,enabled,-1,-2);thinRule(auto);
-        LinearLayout frequency=row();frequency.setMinimumHeight(dp(54));frequency.setPadding(0,dp(7),0,dp(7));
-        add(frequency,new Glyph(this,"clock",BLUE),dp(23),dp(23));gap(frequency,12);
-        weight(frequency,txt("Scan frequency",15,INK,500));gap(frequency,5);
+        FrameLayout mark=new FrameLayout(this);mark.setBackground(round(PALE,40));
+        mark.addView(new Glyph(this,"sparkles",BLUE),new FrameLayout.LayoutParams(dp(44),dp(44),Gravity.CENTER));
+        add(hero,mark,dp(76),dp(76));space(hero,12);
+        add(hero,centered("Always one step ahead.",24,INK,700),-1,-2);space(hero,6);
+        add(hero,centered("Intelligent care, on your terms.",13,GRAY,400),-1,-2);add(body,hero,-1,-2);space(body,18);
+
+        LinearLayout auto=card();pad(auto,15,8);LinearLayout top=row();top.setMinimumHeight(dp(54));
+        LinearLayout autoCopy=column();add(autoCopy,txt("Autopilot",17,INK,600),-1,-2);space(autoCopy,4);
+        TextView mode=txt("",12,GREEN,600);add(autoCopy,mode,-1,-2);weight(top,autoCopy);
+        android.widget.Switch master=new android.widget.Switch(this);master.setShowText(false);master.setChecked(prefs.autopilot());master.setContentDescription(tr("Autopilot"));
+        master.setThumbTintList(ColorStateList.valueOf(Color.WHITE));master.setTrackTintList(new ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{BLUE,GRAY}));
+        add(top,master,-2,dp(48));add(auto,top,-1,-2);thinRule(auto);space(auto,8);
+        TextView last=autopilotInfo(auto,"Last check"),next=autopilotInfo(auto,"Next check");
+        TextView schedulerStatus=txt("",12,GRAY,400);space(auto,6);add(auto,schedulerStatus,-1,-2);add(body,auto,-1,-2);space(body,16);
+
+        add(body,txt("Schedule",14,GRAY,500),-1,-2);space(body,8);
+        LinearLayout schedule=card();pad(schedule,13,4);
+        LinearLayout frequency=row();frequency.setMinimumHeight(dp(52));frequency.setPadding(0,dp(7),0,dp(7));
+        add(frequency,new Glyph(this,"clock",BLUE),dp(23),dp(23));gap(frequency,10);
+        weight(frequency,txt("Check frequency",15,INK,500));gap(frequency,5);
         TextView current=txt(scanLabel(prefs.scanDays()),12,GRAY,400);add(frequency,current,-2,-2);gap(frequency,6);
         add(frequency,new Glyph(this,"select_arrows",GRAY),dp(14),dp(14));
-        frequency.setContentDescription(tr("Scan frequency")+", "+tr(scanLabel(prefs.scanDays())));
-        tap(frequency,WHITE,8,()->showScanFrequency(frequency,current));
-        add(auto,frequency,-1,-2);add(body,auto,-1,-2);space(body,20);
-        add(body,txt("Smart discovery",14,GRAY,500),-1,-2);space(body,9);
+        frequency.setContentDescription(tr("Check frequency")+", "+tr(scanLabel(prefs.scanDays())));
+        tap(frequency,WHITE,8,()->showScanFrequency(frequency,current));add(schedule,frequency,-1,-2);add(body,schedule,-1,-2);space(body,16);
+
+        add(body,txt("Smart discovery",14,GRAY,500),-1,-2);space(body,8);
         LinearLayout discover=card();pad(discover,13,4);
-        String[] names={"Duplicate photos","Similar photos","Large videos","Unnecessary files"};
-        String[] icons={"copy","images","video","document"};
+        String[] names={"Duplicate photos","Similar photos","Large videos"};
+        String[] icons={"copy","images","video"};
         for(int i=0;i<names.length;i++){
             final int index=i;
             add(discover,agentToggle(icons[i],names[i],null,prefs.discovery(i),value->prefs.setDiscovery(index,value)),-1,-2);
             if(i<names.length-1)thinRule(discover);
         }
-        add(body,discover,-1,-2);space(body,6);
-        add(body,txt("Unnecessary files require manual review; they are not scanned by Autopilot.",12,GRAY,400),-1,-2);space(body,16);
-        add(body,txt("Safety",14,GRAY,500),-1,-2);space(body,9);
-        LinearLayout safety=card(),line=row();add(line,new Glyph(this,"shield",GREEN),dp(24),dp(24));gap(line,12);
-        LinearLayout text=column();add(text,txt("Approval required",15,INK,600),-1,-2);space(text,5);
-        add(text,txt("Nothing deleted without your permission.",12,GRAY,400),-1,-2);weight(line,text);gap(line,8);
-        add(line,new Glyph(this,"lock",GREEN),dp(20),dp(20));add(safety,line,-1,-2);
-        safety.setContentDescription(tr("Approval required")+", "+tr("Nothing deleted without your permission."));
-        add(body,safety,-1,-2);space(body,10);
-        add(body,centered("Checks run while charging when Android permits. Unnecessary files require manual review.",11,GRAY,400),-1,-2);
-        return root;
+        add(body,discover,-1,-2);space(body,16);
+        LinearLayout safety=card(),line=row();pad(safety,14,12);add(line,new Glyph(this,"shield",GREEN),dp(26),dp(26));gap(line,10);
+        LinearLayout copy=column();add(copy,txt("Approval always required",15,INK,600),-1,-2);space(copy,4);
+        add(copy,txt("Nothing is removed automatically.",12,GRAY,400),-1,-2);weight(line,copy);gap(line,6);
+        add(line,new Glyph(this,"lock",GREEN),dp(18),dp(18));add(safety,line,-1,-2);add(body,safety,-1,-2);
+
+        Runnable refresh=()->{
+            boolean enabled=prefs.autopilot(),scheduled=AutopilotScheduler.scheduled(this);
+            int allowed=AutopilotScheduler.eligible(this,prefs),wanted=AutopilotScheduler.requested(prefs);
+            mode.setText(tr(!enabled?"Paused":scheduled?"Active":wanted==0?"No categories selected":allowed==0?"Media access needed":"Not scheduled"));
+            mode.setTextColor(enabled&&scheduled?GREEN:GRAY);
+            android.content.SharedPreferences state=AutopilotScheduler.state(this);
+            long checked=state.getLong("checked",0);
+            boolean valid=enabled&&allowed!=0&&state.getInt("eligible",0)==allowed&&checked>0&&checked<=System.currentTimeMillis();
+            last.setText(valid?java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM,java.text.DateFormat.SHORT).format(new java.util.Date(checked)):tr("Not yet checked"));
+            next.setText(tr(!enabled?"Paused":scheduled?"When charging":"Not scheduled"));
+            schedulerStatus.setText(tr(AutopilotScheduler.status(this,prefs)));
+            current.setText(tr(scanLabel(prefs.scanDays())));frequency.setContentDescription(tr("Check frequency")+", "+tr(scanLabel(prefs.scanDays())));
+        };
+        master.setOnCheckedChangeListener((button,checked)->{prefs.setAutopilot(checked);if(master.isChecked()!=prefs.autopilot())master.setChecked(prefs.autopilot());refresh.run();});
+        android.content.SharedPreferences state=AutopilotScheduler.state(this);
+        android.content.SharedPreferences.OnSharedPreferenceChangeListener listener=(store,key)->root.post(()->{if(root.isAttachedToWindow())refresh.run();});
+        root.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
+            public void onViewAttachedToWindow(View v){state.registerOnSharedPreferenceChangeListener(listener);refreshAutopilotScreen=refresh;refresh.run();}
+            public void onViewDetachedFromWindow(View v){state.unregisterOnSharedPreferenceChangeListener(listener);if(refreshAutopilotScreen==refresh)refreshAutopilotScreen=null;}
+        });
+        refresh.run();return root;
+    }
+    private TextView autopilotInfo(LinearLayout parent,String name){
+        LinearLayout line=row();line.setMinimumHeight(dp(34));weight(line,txt(name,13,GRAY,400));gap(line,8);
+        TextView value=txt("",13,INK,500);value.setMaxWidth(dp(180));value.setGravity(Gravity.END);add(line,value,-2,-2);add(parent,line,-1,-2);return value;
     }
     private LinearLayout agentToggle(String icon,String name,String subtitle,boolean initial,java.util.function.Consumer<Boolean> change){
         LinearLayout line=row();line.setMinimumHeight(dp(54));line.setPadding(0,dp(8),0,dp(8));
@@ -3238,7 +3260,7 @@ public final class MainActivity extends Activity {
         popup.setOnDismissListener(()->{if(preferencePopup==popup)preferencePopup=null;});
         for(int days:new int[]{1,3,7}){
             LinearLayout option=preferenceOption("clock",scanLabel(days),prefs.scanDays()==days);
-            tap(option,WHITE,10,()->{prefs.setScanDays(days);current.setText(tr(scanLabel(days)));anchor.setContentDescription(tr("Scan frequency")+", "+tr(scanLabel(days)));popup.dismiss();});
+            tap(option,WHITE,10,()->{prefs.setScanDays(days);current.setText(tr(scanLabel(days)));anchor.setContentDescription(tr("Check frequency")+", "+tr(scanLabel(days)));popup.dismiss();if(refreshAutopilotScreen!=null)refreshAutopilotScreen.run();});
             add(menu,option,-1,dp(46));
         }
         popup.showAsDropDown(anchor,0,-anchor.getHeight(),Gravity.END);

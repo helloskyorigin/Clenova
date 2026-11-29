@@ -34,8 +34,7 @@ public final class InternetSpeedActivity extends Activity {
         dark=UiKit.dark(this,prefs.appearance());
         UiPolish.Palette palette=UiPolish.palette(dark);bg=palette.background;card=palette.card;ink=palette.ink;gray=palette.muted;
         blue=palette.accent;pale=palette.tint;green=palette.success;red=palette.danger;
-        getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,WindowManager.LayoutParams.FLAG_FULLSCREEN);getWindow().setNavigationBarColor(bg);
-        if(Build.VERSION.SDK_INT>=27)getWindow().getDecorView().setSystemUiVisibility(dark?0:View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        UiKit.systemBars(getWindow(),bg,dark);
         showHome();
     }
     private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}

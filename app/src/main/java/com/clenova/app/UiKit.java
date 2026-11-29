@@ -19,6 +19,14 @@ import android.widget.TextView;
 /** Native shared primitives. No feature state, navigation or device operations. */
 final class UiKit {
     static int dp(Context c,float value){return Math.round(value*c.getResources().getDisplayMetrics().density);}
+    /** Use the actual Android system bars, never app-drawn status indicators. */
+    static void systemBars(android.view.Window window,int background,boolean dark){
+        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN|android.view.WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS);
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+        window.setStatusBarColor(background);window.setNavigationBarColor(background);
+        window.getDecorView().setSystemUiVisibility((dark?0:android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR)|(dark||Build.VERSION.SDK_INT<27?0:android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR));
+        if(Build.VERSION.SDK_INT>=30&&window.getInsetsController()!=null)window.getInsetsController().show(android.view.WindowInsets.Type.statusBars());
+    }
     static boolean dark(Context c,String preference){
         return UiPolish.dark(preference,(c.getResources().getConfiguration().uiMode&Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES);
     }
