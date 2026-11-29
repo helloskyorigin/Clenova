@@ -210,7 +210,7 @@ public final class VideoCompressorActivity extends Activity {
         compactMeta.setText(result?output.meta.width+" × "+output.meta.height+" · "+duration(output.meta.duration)+(output.meta.audio?" · "+tr("Audio included"):""):tr("Target height")+" "+preset.targetHeight(source)+"p");
         for(int i=0;i<compactQuality.size();i++){TextView chip=compactQuality.get(i);boolean selected=i==preset.ordinal();chip.setBackground(shape(selected?blue:card,12));chip.setTextColor(selected?0xffffffff:ink);chip.setSelected(selected);chip.setEnabled(!result&&!busy);}
         compactChange.setEnabled(!busy);compactPlay.setEnabled(!busy);compactCancel.setVisibility(View.GONE);compactAction.setEnabled(!busy);compactAction.setAlpha(busy?.65f:1f);
-        compactAction.setText(tr(!result?"Compress":saved==null?"Save Video":"Compress more"));
+        compactAction.setText(tr(!result?"Compress":saved==null?"Download Video":"Compress more"));
         compactExtras.removeAllViews();
         if(result){gap(compactExtras,7);LinearLayout actions=row();
             TextView preview=button("Preview output",blue,card,()->{if(!busy&&output!=null)play(saved==null?Uri.fromFile(output.file):saved,true);});preview.setTextSize(13);actions.addView(preview,new LinearLayout.LayoutParams(0,dp(48),1));gap(actions,6);
@@ -231,14 +231,14 @@ public final class VideoCompressorActivity extends Activity {
     }
     private void saveProgress(){
         if(!compactReady)return;
-        compactAction.setEnabled(false);compactAction.setAlpha(.75f);compactAction.setText(tr("Saving…"));compactBar.setIndeterminate(true);compactHint.setText(tr("Saving and verifying copy…"));compactChange.setEnabled(false);compactPlay.setEnabled(false);compactExtras.setVisibility(View.GONE);
+        compactAction.setEnabled(false);compactAction.setAlpha(.75f);compactAction.setText(tr("Saving video…"));compactBar.setIndeterminate(true);compactHint.setText(tr("Saving and verifying copy…"));compactChange.setEnabled(false);compactPlay.setEnabled(false);compactExtras.setVisibility(View.GONE);
     }
     private void startCompression(){
         if(busy||source==null||destroyed||!compactReady||phase!=SETTINGS)return;clearOutput();
         long estimate=preset.estimate(source),available=new StatFs(getCacheDir().getAbsolutePath()).getAvailableBytes();
         if(available<Math.max(32L*1024*1024,estimate+16L*1024*1024)){dialog().setTitle("Not enough free space").setMessage("Free up some storage or choose a smaller preset. The original is safe.").setPositiveButton("Done",null).show();return;}
         busy=true;encoding=true;phase=ENCODING;temp=new File(getCacheDir(),"clenova-compress-"+UUID.randomUUID()+".mp4");final int token=++epoch;final File target=temp;final VideoCompressionEngine.Source input=source;compressionProgress(-1,false);
-        FrameLayout content=findViewById(android.R.id.content);if(content!=null){compressFx=new FluidCompressOverlay(this,compactPreview);compressFx.setClickable(false);compressFx.setFocusable(false);content.addView(compressFx,new FrameLayout.LayoutParams(-1,-1));compressFx.start();}
+        FrameLayout content=findViewById(android.R.id.content);if(content!=null){compressFx=new FluidCompressOverlay(this,compactPreview,true);compressFx.setClickable(false);compressFx.setFocusable(false);content.addView(compressFx,new FrameLayout.LayoutParams(-1,-1));compressFx.start();}
         try{
             transformer=VideoCompressionEngine.transformer(this,input,preset,new Transformer.Listener(){
                 @Override public void onCompleted(Composition composition,ExportResult result){if(destroyed||token!=epoch)return;encoding=false;transformer=null;handler.removeCallbacks(progressTick);compressionProgress(-1,true);

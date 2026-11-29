@@ -12,22 +12,27 @@ import java.util.*;
 final class FluidCompressOverlay extends FrameLayout {
     private final Energy energy;
     private final View preview;
+    private final boolean aurora;
     private ValueAnimator motion;
     private Runnable completion;
     FluidCompressOverlay(Context c,View target){
-        super(c);preview=target;setClickable(true);setFocusable(true);
+        this(c,target,false);
+    }
+    FluidCompressOverlay(Context c,View target,boolean auroraWaves){
+        super(c);preview=target;aurora=auroraWaves;setClickable(true);setFocusable(true);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         energy=new Energy(c);addView(energy,new LayoutParams(-1,-1));
     }
     private float dp(float x){return x*getResources().getDisplayMetrics().density;}
     void start(){
         if(!ValueAnimator.areAnimatorsEnabled())return;
-        motion=ValueAnimator.ofFloat(0,1);motion.setDuration(1800);motion.setRepeatCount(ValueAnimator.INFINITE);motion.setInterpolator(new android.view.animation.LinearInterpolator());
-        motion.addUpdateListener(a->{energy.phase=(Float)a.getAnimatedValue();energy.strength=1;energy.invalidate();if(preview!=null){float pulse=1-.035f*(float)Math.sin(Math.PI*energy.phase);preview.setScaleX(pulse);preview.setScaleY(pulse);}});motion.start();
+        motion=ValueAnimator.ofFloat(0,1);motion.setDuration(aurora?3600:1800);motion.setRepeatCount(ValueAnimator.INFINITE);motion.setInterpolator(new android.view.animation.LinearInterpolator());
+        motion.addUpdateListener(a->{energy.phase=(Float)a.getAnimatedValue();energy.strength=1;energy.invalidate();if(preview!=null){float pulse=1-(aurora?.012f:.035f)*(float)Math.sin(Math.PI*energy.phase);preview.setScaleX(pulse);preview.setScaleY(pulse);}});motion.start();
     }
     void finish(Runnable done){
+        final float lastPhase=energy.phase;
         stopMotion();if(!isAttachedToWindow()||!ValueAnimator.areAnimatorsEnabled()){done.run();return;}
-        completion=done;motion=ValueAnimator.ofFloat(0,1);motion.setDuration(420);motion.addUpdateListener(a->{float t=(Float)a.getAnimatedValue();energy.phase=.65f+t*.35f;energy.strength=1-t;energy.invalidate();});
+        completion=done;motion=ValueAnimator.ofFloat(0,1);motion.setDuration(aurora?600:420);motion.addUpdateListener(a->{float t=(Float)a.getAnimatedValue();energy.phase=aurora?lastPhase+t/6f:.65f+t*.35f;energy.strength=1-t;energy.invalidate();});
         motion.addListener(new android.animation.AnimatorListenerAdapter(){@Override public void onAnimationEnd(android.animation.Animator a){Runnable callback=completion;completion=null;motion=null;if(callback!=null&&isAttachedToWindow())callback.run();}});
         performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);motion.start();
     }
@@ -38,11 +43,51 @@ final class FluidCompressOverlay extends FrameLayout {
         final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);final Rect bounds=new Rect();final RectF target=new RectF();final int[] offset=new int[2];
         final int[] colors={0xff0088ff,0xff35d9ff,0xffa08aff,0xffb5f5ff};
         final float[] radii=new float[72],angles=new float[72],sizes=new float[72];
+        final Path ribbon=new Path(),auroraClip=new Path();
+        final int[] spectrum={0xff1765ff,0xff20edff,0xffa855f7,0xffff63bf,0xff21dfff};
+        final RectF edge=new RectF();
+        private LinearGradient auroraGradient;private float gradientLeft,gradientRight,gradientTop,gradientBottom;
         float phase,strength;
         Energy(Context c){super(c);setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);Random random=new Random(51);for(int i=0;i<radii.length;i++){radii[i]=.6f+random.nextFloat()*.4f;angles[i]=i*2.39996f;sizes[i]=dp(1+random.nextFloat()*1.7f);}}
+        private void drawAurora(Canvas canvas){
+            float w=target.width(),h=target.height();if(w<1||h<1)return;
+            if(auroraGradient==null||gradientLeft!=target.left||gradientRight!=target.right||gradientTop!=target.top||gradientBottom!=target.bottom){
+                gradientLeft=target.left;gradientRight=target.right;gradientTop=target.top;gradientBottom=target.bottom;
+                auroraGradient=new LinearGradient(target.left,target.top,target.right,target.bottom,spectrum,null,Shader.TileMode.CLAMP);
+            }
+            float turn=phase*6.2831853f,alpha=Math.max(0,Math.min(1,strength));
+            canvas.save();auroraClip.reset();auroraClip.addRoundRect(target,dp(16),dp(16),Path.Direction.CW);canvas.clipPath(auroraClip);
+            paint.setShader(auroraGradient);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);paint.setStyle(Paint.Style.STROKE);
+            for(int j=0;j<5;j++){
+                ribbon.reset();
+                for(int k=0;k<=64;k++){
+                    float u=k/64f,x=target.left+w*u;
+                    float y=target.centerY()+(float)Math.sin(u*6.4f-turn+j*.5f)*h*.18f+(float)Math.sin(u*11f+turn+j*.8f)*h*.09f+(j-2)*dp(8);
+                    if(k==0)ribbon.moveTo(x,y);else ribbon.lineTo(x,y);
+                }
+                paint.setStrokeWidth(dp(23));paint.setAlpha((int)(alpha*13));canvas.drawPath(ribbon,paint);
+                paint.setStrokeWidth(dp(10));paint.setAlpha((int)(alpha*35));canvas.drawPath(ribbon,paint);
+                paint.setStrokeWidth(dp(4));paint.setAlpha((int)(alpha*74));canvas.drawPath(ribbon,paint);
+                paint.setStrokeWidth(dp(1.6f));paint.setAlpha((int)(alpha*185));canvas.drawPath(ribbon,paint);
+            }
+            paint.setShader(null);paint.setStyle(Paint.Style.FILL);
+            for(int i=0;i<42;i++){
+                float angle=angles[i]+turn,rad=.62f+(i%7)*.05f;
+                float px=target.centerX()+(float)Math.cos(angle)*w*.46f*rad,py=target.centerY()+(float)Math.sin(angle)*h*.44f*rad;
+                float twinkle=(float)Math.sin(turn+i);float opacity=alpha*(.35f+.65f*twinkle*twinkle);
+                paint.setColor(spectrum[i%spectrum.length]);paint.setAlpha((int)(opacity*30));canvas.drawCircle(px,py,sizes[i]*3,paint);
+                paint.setAlpha((int)(opacity*85));canvas.drawCircle(px,py,sizes[i]*1.7f,paint);
+                paint.setAlpha((int)(opacity*230));canvas.drawCircle(px,py,sizes[i]*.7f,paint);
+            }
+            canvas.restore();
+            paint.setShader(auroraGradient);paint.setStyle(Paint.Style.STROKE);
+            for(int i=0;i<3;i++){edge.set(target);edge.inset(dp(2),dp(2));paint.setStrokeWidth(dp(9-i*3));paint.setAlpha((int)(alpha*(18+i*24)));canvas.drawRoundRect(edge,dp(15),dp(15),paint);}
+            paint.setShader(null);paint.setAlpha(255);
+        }
         @Override protected void onDraw(Canvas canvas){
             super.onDraw(canvas);if(strength<=0||preview==null||!preview.getGlobalVisibleRect(bounds))return;
             getLocationOnScreen(offset);target.set(bounds.left-offset[0],bounds.top-offset[1],bounds.right-offset[0],bounds.bottom-offset[1]);
+            if(aurora){drawAurora(canvas);return;}
             float w=getWidth(),h=getHeight(),pulse=(float)Math.sin(Math.PI*phase),alpha=strength*(.45f+.55f*pulse);
             // Soft edge glow, never obscure original preview or labels.
             paint.setShader(null);paint.setStyle(Paint.Style.STROKE);
