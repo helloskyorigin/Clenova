@@ -68,3 +68,7 @@
 ## Manual Duplicates (Tools)
 
 - Native gallery face only for direct Tools entry: pale-blue measured summary, filter, three-column real thumbnails with independent accessible selection and locked retained originals, fixed Delete button. Refresh discards selection and performs a fresh scan. No app approval screen: Delete invokes existing fresh duplicate identity/protection verification then Android Trash consent, with no permanent deletion. Cancel returns to gallery or Tools on missing permission, result uses verified receipt counts only; Done returns to Tools. Android below 11 is read-only. Batch cap 100 remains. Home Agent plan and other inner tools unchanged. Added permission-cancel route smoke check; real manual Trash consent and device UI still require verification.
+
+## Manual Similar Photos (Tools)
+
+- Compact three-column equal-size thumbnails, white group cards, locked Best Shot, compare via existing preview, manual individual selection only, measured selected bytes, fixed Delete action. Uses existing similarity engine and fresh identity/protection/retained-best verification, Android Trash consent, verified receipt completion and return to Tools. No intermediate app approval. No automatic selection or permanent deletion. Refresh rescans and clears selections. Home plan and Agent review unaffected. Permission cancellation smoke added; full manual similarity fixture and Android Trash verification remain device QA tasks.

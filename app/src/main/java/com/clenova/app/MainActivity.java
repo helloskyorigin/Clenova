@@ -34,7 +34,7 @@ public final class MainActivity extends Activity {
     private int GREEN = Color.rgb(39,152,77);
     private float density;
     private float compact = 1f;
-    private boolean toolsVisible,manualDuplicates;
+    private boolean toolsVisible,manualDuplicates,manualSimilar;
     private ScrollView toolsScroll;
     private int toolsScrollY;
     private int homeScrollY;
@@ -305,7 +305,7 @@ public final class MainActivity extends Activity {
         protectedFiles=new ProtectedFiles(this);
         history=new ActivityHistory(this);
         devicePermissions=new DevicePermissions(this);
-        if(state!=null){manualDuplicates=state.getBoolean("manual_duplicates");homeReviewOrigin=state.getBoolean("home_review_origin");agentPreferencesFromHome=state.getBoolean("agent_prefs_from_home");toolsVisible=state.getBoolean("tools_visible");toolsScrollY=state.getInt("tools_scroll_y");homeScrollY=NavigationPresentation.scroll(state.getInt("home_scroll_y"));restoreHomeScroll=!state.getBoolean("tools_visible")&&!state.getBoolean("agent_visible")&&!state.getBoolean("clean_visible");agentVisible=state.getBoolean("agent_visible");agentShortcut=state.getBoolean("agent_shortcut");largeFilesMode=state.getBoolean("large_files_mode");clutterMode=state.getBoolean("clutter_mode");dupTrashPending=state.getBoolean("dup_trash_pending");cleanVisible=state.getBoolean("clean_visible");cleanScrollY=state.getInt("clean_scroll_y");historyFilter=state.getInt("history_filter");historyDetailId=state.getString("history_detail_id");historyScrollY=state.getInt("history_scroll_y");}
+        if(state!=null){manualDuplicates=state.getBoolean("manual_duplicates");manualSimilar=state.getBoolean("manual_similar");homeReviewOrigin=state.getBoolean("home_review_origin");agentPreferencesFromHome=state.getBoolean("agent_prefs_from_home");toolsVisible=state.getBoolean("tools_visible");toolsScrollY=state.getInt("tools_scroll_y");homeScrollY=NavigationPresentation.scroll(state.getInt("home_scroll_y"));restoreHomeScroll=!state.getBoolean("tools_visible")&&!state.getBoolean("agent_visible")&&!state.getBoolean("clean_visible");agentVisible=state.getBoolean("agent_visible");agentShortcut=state.getBoolean("agent_shortcut");largeFilesMode=state.getBoolean("large_files_mode");clutterMode=state.getBoolean("clutter_mode");dupTrashPending=state.getBoolean("dup_trash_pending");cleanVisible=state.getBoolean("clean_visible");cleanScrollY=state.getInt("clean_scroll_y");historyFilter=state.getInt("history_filter");historyDetailId=state.getString("history_detail_id");historyScrollY=state.getInt("history_scroll_y");}
         applyPalette();
         density = getResources().getDisplayMetrics().density;
         UiKit.systemBars(getWindow(),BG,dark);
@@ -342,7 +342,7 @@ public final class MainActivity extends Activity {
         if(state!=null && state.getBoolean("settings_visible")){openSettings();if(state.getBoolean("rating_open")){ratingStars=Math.max(0,Math.min(5,state.getInt("rating_stars")));showRatingSheet();}return;}
         if(state!=null && (state.getBoolean("home_plan_visible")||state.getInt("home_photo_category")!=0)){homePhotoCategory=0;showHomePlan();return;}
         if(state!=null && state.getBoolean("storage_visible")){openStorage();return;}
-        if(manualDuplicates){showTools();return;}
+        if(manualDuplicates||manualSimilar){showTools();return;}
         if(toolsVisible){showTools();return;}
         if(agentVisible){showAgent();return;}
         if(cleanVisible){showClean();return;}
@@ -365,7 +365,7 @@ public final class MainActivity extends Activity {
         else if(onboardingUnified!=null)state.putFloat("onboarding_story_position",onboardingUnified.storyPosition());
         else if(onboardingAutopilot!=null)state.putFloat("onboarding_story_position",onboardingAutopilot.storyPosition());
         state.putBoolean("storage_visible",storageVisible);
-        state.putBoolean("tools_visible",toolsVisible);state.putBoolean("manual_duplicates",manualDuplicates);
+        state.putBoolean("tools_visible",toolsVisible);state.putBoolean("manual_duplicates",manualDuplicates);state.putBoolean("manual_similar",manualSimilar);
         state.putInt("tools_scroll_y",toolsScroll==null?toolsScrollY:toolsScroll.getScrollY());
         state.putInt("home_scroll_y",dashboardView instanceof HomeDashboard?overviewScroll(dashboardView):homeScrollY);
         state.putBoolean("clean_visible",cleanVisible);state.putBoolean("agent_visible",agentVisible);state.putBoolean("agent_shortcut",agentShortcut);
@@ -811,7 +811,7 @@ public final class MainActivity extends Activity {
     // Phase 38: landing interface only. No utility actions or permissions are requested.
     private void showTools(){
         if(agentBusy())return;
-        manualDuplicates=false;realDupVisible=false;realDupReview=false;realDupSelected.clear();nextThumbGeneration();
+        manualDuplicates=false;manualSimilar=false;realDupVisible=false;realDupReview=false;realDupSelected.clear();realSimilarVisible=false;realSimilarReview=false;realSimilarSelected.clear();realSimilarKeep.clear();nextThumbGeneration();
         homeReviewOrigin=false;
         restoreAgentWindow();
         agentVisible=false;agentTaskVisible=false;agentTaskOrigin=false;agentShortcut=false;
@@ -862,7 +862,7 @@ public final class MainActivity extends Activity {
         showClean();
         switch(category){
             case 0:manualDuplicates=true;openRealDuplicates(false);break;
-            case 1:openRealSimilar(false);break;
+            case 1:manualSimilar=true;openRealSimilar(false);break;
             case 2:openRealVideos(false);break;
             case 3:openRealScreenshots(false);break;
             case 4:openLargeFiles();break;
@@ -939,9 +939,9 @@ public final class MainActivity extends Activity {
         if(ToolAccess.has(this,scope)){startSmartScan();return;}
         privacyDialog().setTitle(tr("Media access needed"))
             .setMessage(tr(scope==ToolAccess.PHOTOS?"Allow access to photos to use this tool.":scope==ToolAccess.VIDEOS?"Allow access to videos to use this tool.":"Smart Scan reads only the photos and videos you allow. Nothing is deleted."))
-            .setNegativeButton(tr("Cancel"),(d,w)->{clearScanRequest();if(homePhotoCategory!=0||agentTaskOrigin||homeReviewOrigin||manualDuplicates)returnFromScan();}).setOnCancelListener(d->{clearScanRequest();if(homePhotoCategory!=0)leaveHomePhotos(false);else if(homeReviewOrigin)returnFromHomeReview();else if(manualDuplicates)showTools();})
+            .setNegativeButton(tr("Cancel"),(d,w)->{clearScanRequest();if(homePhotoCategory!=0||agentTaskOrigin||homeReviewOrigin||manualDuplicates||manualSimilar)returnFromScan();}).setOnCancelListener(d->{clearScanRequest();if(homePhotoCategory!=0)leaveHomePhotos(false);else if(homeReviewOrigin)returnFromHomeReview();else if(manualDuplicates||manualSimilar)showTools();})
             .setPositiveButton(tr(ToolAccess.action(this,scope)),(d,w)->{if(requestingScan||runningScan!=null)return;requestingScan=true;
-                if(!ToolAccess.launch(this,scope,REQUEST_SCAN_MEDIA)){clearScanRequest();folderToast("Could not open access settings");if(homePhotoCategory!=0)leaveHomePhotos(false);else if(homeReviewOrigin)returnFromHomeReview();else if(manualDuplicates)showTools();}}).show();
+                if(!ToolAccess.launch(this,scope,REQUEST_SCAN_MEDIA)){clearScanRequest();folderToast("Could not open access settings");if(homePhotoCategory!=0)leaveHomePhotos(false);else if(homeReviewOrigin)returnFromHomeReview();else if(manualDuplicates||manualSimilar)showTools();}}).show();
     }
     private boolean handleToolPermission(int code){
         if(code==REQUEST_AGENT_MEDIA){
@@ -951,7 +951,7 @@ public final class MainActivity extends Activity {
         if(code==REQUEST_SCAN_MEDIA){
             if(!requestingScan)return true;requestingScan=false;
             if(ToolAccess.has(this,scanScope()))startSmartScan();
-            else{clearScanRequest();folderToast("Media access not granted. You can try again anytime.");if(homePhotoCategory!=0||agentTaskOrigin||homeReviewOrigin||manualDuplicates)returnFromScan();}
+            else{clearScanRequest();folderToast("Media access not granted. You can try again anytime.");if(homePhotoCategory!=0||agentTaskOrigin||homeReviewOrigin||manualDuplicates||manualSimilar)returnFromScan();}
             return true;
         }return false;
     }
@@ -973,7 +973,7 @@ public final class MainActivity extends Activity {
         final boolean videoOnly=videoAfterScan,photoOnly=dupAfterScan||similarAfterScan||shotAfterScan;
         final int accessAtStart=ToolAccess.mediaMask(this);
         final SmartMediaScan job=new SmartMediaScan(this,prefs,protectedFiles,protectedFolders);runningScan=job;
-        LinearLayout root=scanShell(manualDuplicates?"Duplicates":videoOnly?"Large videos":"Smart Scan",this::cancelSmartScan),body=scanBody(root);
+        LinearLayout root=scanShell(manualDuplicates?"Duplicates":manualSimilar?"Similar photos":videoOnly?"Large videos":"Smart Scan",this::cancelSmartScan),body=scanBody(root);
         LinearLayout hero=column();hero.setGravity(Gravity.CENTER_HORIZONTAL);
         FrameLayout ring=new FrameLayout(this);ring.addView(new CleanScanMark(this),new FrameLayout.LayoutParams(-1,-1));add(hero,ring,dp(164),dp(164));space(hero,18);
         scanProgress=centered("Scanning",23,INK,700);add(hero,scanProgress,-1,-2);space(hero,8);
@@ -1072,7 +1072,7 @@ public final class MainActivity extends Activity {
     private void leaveRealDuplicates(){
         if(homePhotoCategory!=0){leaveHomePhotos(false);return;}
         realDupVisible=false;realDupReview=false;nextThumbGeneration();realDupSelected.clear();
-        if(manualDuplicates){showTools();return;}
+        if(manualDuplicates||manualSimilar){showTools();return;}
         if(dupFromResults&&scanResult!=null)showScanResults();else if(agentTaskOrigin)showAgent();else showClean();
     }
     private long duplicateSelectedBytes(){
@@ -1270,13 +1270,14 @@ public final class MainActivity extends Activity {
     }
 
     private void openRealSimilar(boolean fromResults){
-        similarFromResults=fromResults;realSimilarPage=0;similarAll=false;realSimilarSelected.clear();realSimilarKeep.clear();
+        similarFromResults=fromResults;realSimilarPage=0;similarAll=manualSimilar;realSimilarSelected.clear();realSimilarKeep.clear();
         if(scanResult!=null&&scanResult.similarScanned){showRealSimilar();return;}
         similarAfterScan=true;dupAfterScan=false;videoAfterScan=false;shotAfterScan=false;requestSmartScan();
     }
     private void leaveRealSimilar(){
         if(homePhotoCategory!=0){leaveHomePhotos(false);return;}
         realSimilarVisible=false;realSimilarReview=false;nextThumbGeneration();realSimilarSelected.clear();realSimilarKeep.clear();
+        if(manualSimilar){showTools();return;}
         if(similarFromResults&&scanResult!=null)showScanResults();else if(agentTaskOrigin)showAgent();else showClean();
     }
     private long similarBytes(){long bytes=0;if(scanResult!=null)for(SmartMediaScan.Item item:scanResult.groups.get(3))if(realSimilarSelected.contains(item.uri.toString()))bytes+=item.bytes;return bytes;}
@@ -1285,8 +1286,9 @@ public final class MainActivity extends Activity {
         action.setEnabled(!realSimilarSelected.isEmpty());action.setAlpha(realSimilarSelected.isEmpty()?.45f:1f);
     }
     private void showRealSimilar(){
-        if(scanResult==null){showClean();return;}
+        if(scanResult==null){if(manualSimilar)showTools();else showClean();return;}
         realSimilarVisible=true;realSimilarReview=false;realDupVisible=false;scanVisible=false;scanReviewVisible=false;int generation=nextThumbGeneration();
+        if(manualSimilar&&homePhotoCategory==0){showManualSimilar(generation);return;}
         LinearLayout root=scanShell("Similar photos",this::leaveRealSimilar),body=scanBody(root);
         if(homePhotoCategory==2){showHomePhotoGroups(root,body,generation,true);return;}
         LinearLayout hero=card(),summary=row(),labels=column();add(labels,txt("Potential space to recover",13,GRAY,400),-1,-2);space(labels,6);
@@ -1321,6 +1323,48 @@ public final class MainActivity extends Activity {
             weight(pager,prev);weight(pager,centered((realSimilarPage+1)+" / "+pages,13,GRAY,400));weight(pager,next);add(body,pager,-1,dp(48));}
         if(scanResult.partial||scanResult.limited){space(body,8);add(body,txt("Partial scan results",12,GRAY,500),-1,-2);}
         LinearLayout footer=row();footer.setBackground(round(WHITE,18));pad(footer,13,10);LinearLayout selected=column();add(selected,count,-1,-2);space(selected,4);add(selected,amount,-1,-2);weight(footer,selected);gap(footer,8);tap(review,BLUE,24,this::showRealSimilarReview);review.setPadding(dp(13),0,dp(13),0);add(footer,review,-2,dp(46));add(root,footer,-1,-2);space(root,7);add(root,centered("Your memories. Your choice.",12,GRAY,400),-1,-2);similarFooter(count,amount,review);setContentView(root);
+    }
+    private void showManualSimilar(int generation){
+        LinearLayout root=column();root.setBackgroundColor(BG);root.setPadding(dp(UiKit.gutter(this)),v(10),dp(UiKit.gutter(this)),v(10));UiKit.systemBars(getWindow(),BG,dark);
+        add(root,pageHeader("Similar photos",tr("Back to Tools"),this::leaveRealSimilar,"refresh",tr("Refresh similar photos"),()->{if(runningScan!=null||dupTrashPending||verifyingCleanup)return;scanResult=null;realSimilarVisible=false;openRealSimilar(false);}),-1,-2);
+        LinearLayout body=scanBody(root);add(body,txt(scanBytes(scanResult.bytes(3)),36,INK,700),-1,-2);space(body,4);
+        add(body,txt(scanResult.groups.get(3).size()+" "+tr("similar photos")+" · "+scanResult.similarGroups.size()+" "+tr("groups"),13,GRAY,400),-1,-2);space(body,12);
+        TextView amount=txt("",24,INK,700),count=txt("",12,GRAY,400),delete=centered("Delete",16,Color.WHITE,600);
+        Runnable update=()->{amount.setText(scanBytes(similarBytes()));count.setText(realSimilarSelected.size()+" "+tr("selected"));boolean enabled=!realSimilarSelected.isEmpty()&&android.os.Build.VERSION.SDK_INT>=30;delete.setEnabled(enabled);delete.setAlpha(enabled?1f:.45f);};
+        java.util.List<SimilarPhotoScan.Group> groups=scanResult.similarGroups;
+        int pages=Math.max(1,(groups.size()+5)/6);realSimilarPage=Math.max(0,Math.min(realSimilarPage,pages-1));
+        if(groups.isEmpty()){LinearLayout empty=card();add(empty,centered(scanResult.similarScanned?"No similar photo suggestions":"Photo access needed",17,INK,600),-1,-2);space(empty,7);add(empty,centered("Only visually close photos are grouped.",12,GRAY,400),-1,-2);add(body,empty,-1,-2);}
+        for(int n=realSimilarPage*6;n<Math.min(groups.size(),(realSimilarPage+1)*6);n++){
+            SimilarPhotoScan.Group g=groups.get(n);LinearLayout group=card();pad(group,10,8);
+            LinearLayout heading=row();weight(heading,txt(tr("Group")+" "+(n+1),14,INK,600));TextView compare=centered("Compare",13,BLUE,600);tap(compare,WHITE,8,()->compareSimilar(g,0));compare.setPadding(dp(10),0,dp(6),0);add(heading,compare,-2,dp(44));add(group,heading,-1,-2);space(group,4);
+            java.util.List<SmartMediaScan.Item> items=new java.util.ArrayList<>();items.add(g.best);for(SmartMediaScan.Item item:g.items)if(item!=g.best)items.add(item);
+            for(int start=0;start<items.size();start+=3){if(start>0)space(group,5);LinearLayout tiles=row();tiles.setGravity(Gravity.TOP);
+                for(int col=0;col<3;col++){if(col>0)gap(tiles,5);int index=start+col;if(index>=items.size()){tiles.addView(new View(this),new LinearLayout.LayoutParams(0,1,1f));continue;}
+                    SmartMediaScan.Item item=items.get(index);boolean locked=!SimilarPhotoScan.candidate(g,item)||realSimilarKeep.contains(item.uri.toString());tiles.addView(manualSimilarTile(item,generation,item==g.best,locked,update),new LinearLayout.LayoutParams(0,-2,1f));}
+                add(group,tiles,-1,-2);}
+            add(body,group,-1,-2);space(body,9);
+        }
+        if(pages>1){LinearLayout pager=row();TextView prev=centered("Previous",13,BLUE,600),next=centered("Next",13,BLUE,600);tap(prev,WHITE,10,()->{realSimilarPage--;showRealSimilar();});prev.setEnabled(realSimilarPage>0);tap(next,WHITE,10,()->{realSimilarPage++;showRealSimilar();});next.setEnabled(realSimilarPage+1<pages);weight(pager,prev);weight(pager,centered((realSimilarPage+1)+" / "+pages,12,GRAY,400));weight(pager,next);add(body,pager,-1,dp(44));}
+        if(scanResult.partial||scanResult.limited){space(body,5);add(body,txt("Partial scan results",12,GRAY,500),-1,-2);}
+        add(body,txt("Similar photos are not identical. Select only the photos you want to remove.",12,GRAY,400),-1,-2);
+        if(android.os.Build.VERSION.SDK_INT<30)add(body,txt("Android 11 or later is required to move files to Trash.",12,GRAY,500),-1,-2);
+        thinRule(root);space(root,8);LinearLayout footer=row(),metric=column();add(metric,amount,-1,-2);space(metric,3);add(metric,count,-1,-2);weight(footer,metric);gap(footer,10);
+        tap(delete,BLUE,15,this::recheckSimilarTrash);footer.addView(delete,new LinearLayout.LayoutParams(0,dp(52),1f));add(root,footer,-1,-2);space(root,5);add(root,centered("Selected photos move to Android Trash.",11,GRAY,400),-1,-2);
+        update.run();setContentView(root);
+    }
+    private FrameLayout manualSimilarTile(SmartMediaScan.Item item,int generation,boolean best,boolean locked,Runnable changed){
+        FrameLayout tile=new FrameLayout(this){
+            @Override protected void onMeasure(int widthSpec,int heightSpec){int w=View.MeasureSpec.getSize(widthSpec);super.onMeasure(widthSpec,View.MeasureSpec.makeMeasureSpec(Math.max(dp(78),Math.round(w*1.12f)),View.MeasureSpec.EXACTLY));}
+        };
+        tile.setBackground(round(PALE,9));tile.setClipToOutline(true);android.widget.ImageView image=new android.widget.ImageView(this);image.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);image.setContentDescription(item.name+", "+tr("Photo preview"));image.setOnClickListener(v->showRealPhoto(item));tile.addView(image,new FrameLayout.LayoutParams(-1,-1));loadDupThumb(image,item,256,generation);
+        FrameLayout hit=new FrameLayout(this);tile.addView(hit,new FrameLayout.LayoutParams(dp(44),dp(44),Gravity.TOP|Gravity.END));
+        FrameLayout badge=new FrameLayout(this);FrameLayout.LayoutParams bp=new FrameLayout.LayoutParams(dp(24),dp(24),Gravity.TOP|Gravity.END);bp.topMargin=dp(5);bp.rightMargin=dp(5);hit.addView(badge,bp);
+        if(locked){badge.setBackground(round(Color.WHITE,12));badge.addView(new Glyph(this,"lock",0xff555555),new FrameLayout.LayoutParams(dp(15),dp(15),Gravity.CENTER));hit.setContentDescription(item.name+", "+tr(best?"Best shot":"Protected"));
+            TextView keep=centered(best?"Best shot":"Protected",10,BLUE,600);keep.setBackground(round(Color.WHITE,5));FrameLayout.LayoutParams label=new FrameLayout.LayoutParams(-1,dp(20),Gravity.BOTTOM);label.setMargins(dp(4),0,dp(4),dp(4));tile.addView(keep,label);
+        }else{
+            String id=item.uri.toString();Runnable render=()->{boolean chosen=realSimilarSelected.contains(id);badge.removeAllViews();badge.setBackground(round(chosen?BLUE:Color.WHITE,12));badge.addView(new Glyph(this,chosen?"selected":"unselected",chosen?BLUE:0xff929292),new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.CENTER));hit.setSelected(chosen);hit.setContentDescription(item.name+", "+tr(chosen?"Selected":"Not selected"));};
+            hit.setOnClickListener(v->{if(!realSimilarSelected.remove(id)){if(realSimilarSelected.size()>=100){folderToast("Select up to 100 photos at a time");return;}realSimilarSelected.add(id);}render.run();changed.run();});markNavigationRole(hit);render.run();
+        }return tile;
     }
     private LinearLayout similarImage(SimilarPhotoScan.Group group,SmartMediaScan.Item item,int generation,int height,boolean best,Runnable changed){
         LinearLayout tile=column();tile.setBackground(round(BG,12));tile.setClipToOutline(true);
@@ -1357,7 +1401,7 @@ public final class MainActivity extends Activity {
         if(android.os.Build.VERSION.SDK_INT<30||runningScan!=null||scanResult==null||realSimilarSelected.isEmpty())return;
         final SmartMediaScan.Result before=scanResult;final java.util.Set<String> selected=new java.util.HashSet<>(realSimilarSelected),keep=new java.util.HashSet<>(realSimilarKeep);
         final SmartMediaScan job=new SmartMediaScan(this,prefs,protectedFiles,protectedFolders);runningScan=job;
-        Runnable cancel=()->{job.cancel();runningScan=null;showRealSimilar();};LinearLayout root=scanShell("Review cleanup",cancel),body=scanBody(root);
+        realSimilarReview=true;Runnable cancel=()->{job.cancel();runningScan=null;showRealSimilar();};LinearLayout root=scanShell(manualSimilar?"Deleting":"Review cleanup",cancel),body=scanBody(root);
         add(body,centered("Rechecking similar photos",20,INK,600),-1,-2);space(body,12);add(body,new android.widget.ProgressBar(this),dp(42),dp(42));scanButton(root,"Cancel",false,cancel);setContentView(root);
         new Thread(()->{try{
             SmartMediaScan.Result fresh=job.runPhotos((stage,done,total)->{});java.util.List<android.net.Uri> approved=SimilarPhotoScan.verify(before,fresh,selected,keep);
@@ -3187,6 +3231,7 @@ public final class MainActivity extends Activity {
         if(requestCode==PICK_DOWNLOAD_FILES){downloadsPicking=false;if(resultCode==RESULT_OK&&data!=null)loadPickedDownloads(data);else if(downloadsVisible)showDownloads();return;}
         if(requestCode==REQUEST_HOME_PLAN_TRASH){if(resultCode!=RESULT_OK){dupTrashPending=false;cleanupReceipt=null;showHomePlan();folderToast("Cleanup cancelled");return;}clearHomePhotoPlan();finishMediaCleanup(true);return;}
         if(requestCode==REQUEST_DUP_TRASH&&manualDuplicates&&resultCode!=RESULT_OK){dupTrashPending=false;cleanupReceipt=null;if(scanResult!=null)showRealDuplicates();else openRealDuplicates(false);folderToast("Cleanup cancelled");return;}
+        if(requestCode==REQUEST_SIMILAR_TRASH&&manualSimilar&&resultCode!=RESULT_OK){dupTrashPending=false;cleanupReceipt=null;if(scanResult!=null)showRealSimilar();else openRealSimilar(false);folderToast("Cleanup cancelled");return;}
         if(requestCode==REQUEST_DUP_TRASH||requestCode==REQUEST_SIMILAR_TRASH||requestCode==REQUEST_VIDEO_TRASH||requestCode==REQUEST_SCREENSHOT_TRASH){finishMediaCleanup(resultCode==RESULT_OK);return;}
         if(requestCode==EXPORT_ACTIVITY_HISTORY){if(resultCode==RESULT_OK&&data!=null&&data.getData()!=null)writeHistoryExport(data.getData());return;}
         if(requestCode==PICK_PROTECTED_FILES){if(resultCode==RESULT_OK&&data!=null)handleProtectedFiles(data);return;}
@@ -3398,12 +3443,12 @@ public final class MainActivity extends Activity {
             if(combined){homeCleanupState().edit().putBoolean("actual_mode",true).putInt("confirmed",result.count()).putInt("requested",result.requested).apply();
                 // Invalidate old background aggregates and any in-flight discovery revision.
                 AutopilotScheduler.changed(this,prefs);clearHomePhotoPlan();showHomeCleanupCompletion(result);}
-            else if(manualDuplicates){AutopilotScheduler.changed(this,prefs);homeCleanupState().edit().putBoolean("actual_mode",true).putInt("confirmed",result.count()).putInt("requested",result.requested).apply();showManualDuplicateCompletion(result);}
+            else if(manualDuplicates||manualSimilar){AutopilotScheduler.changed(this,prefs);homeCleanupState().edit().putBoolean("actual_mode",true).putInt("confirmed",result.count()).putInt("requested",result.requested).apply();showManualDuplicateCompletion(result);}
             else showCleanupOutcome(result.title(),result.detail(),result.count(),result.bytes,result.complete(),result.logged);
         });
     }
     private void showManualDuplicateCompletion(CleanupReceipt.Result result){
-        completionVisible=true;realDupVisible=false;realDupReview=false;scanVisible=false;scanReviewVisible=false;
+        completionVisible=true;realDupVisible=false;realDupReview=false;realSimilarVisible=false;realSimilarReview=false;scanVisible=false;scanReviewVisible=false;
         LinearLayout root=column();root.setBackgroundColor(BG);root.setPadding(dp(UiKit.gutter(this)),v(12),dp(UiKit.gutter(this)),v(14));UiKit.systemBars(getWindow(),BG,dark);
         add(root,centered(result.title(),17,INK,600),-1,dp(48));LinearLayout body=scanBody(root),hero=column();hero.setGravity(Gravity.CENTER_HORIZONTAL);space(body,24);
         FrameLayout mark=new FrameLayout(this);mark.setBackground(round(PALE,64));mark.addView(new Glyph(this,result.complete()?"selected":"shield",BLUE),new FrameLayout.LayoutParams(dp(66),dp(66),Gravity.CENTER));add(hero,mark,dp(126),dp(126));space(hero,18);
@@ -3477,7 +3522,7 @@ public final class MainActivity extends Activity {
     }
     private void leaveCleanupOutcome(){completionVisible=false;returnFromScan();}
     private void showHome() {
-        manualDuplicates=false;clearHomePhotoPlan();homePlanVisible=false;homeReviewOrigin=false;agentPreferencesFromHome=false;
+        manualDuplicates=false;manualSimilar=false;clearHomePhotoPlan();homePlanVisible=false;homeReviewOrigin=false;agentPreferencesFromHome=false;
         if(!restoreHomeScroll)homeScrollY=0;
         toolsVisible=false;toolsScroll=null;toolsScrollY=0;
         if(agentBusy())cancelAgentWork();agentVisible=false;agentTaskVisible=false;agentTaskOrigin=false;agentShortcut=false;restoreAgentWindow();
@@ -3736,7 +3781,7 @@ public final class MainActivity extends Activity {
         tap(save,BLUE,24,()->leaveHomePhotos(true));save.setPadding(dp(16),0,dp(16),0);add(footer,save,-2,dp(52));add(root,footer,-1,-2);space(root,6);add(root,centered("Nothing is deleted when you save.",11,GRAY,400),-1,-2);update.run();setContentView(root);
     }
     private void returnFromHomeReview(){restoreHomeScroll=true;showHome();}
-    private void returnFromScan(){if(homePhotoCategory!=0){leaveHomePhotos(false);return;}if(manualDuplicates){showTools();return;}if(agentTaskOrigin)showAgent();else if(homeReviewOrigin)returnFromHomeReview();else showClean();}
+    private void returnFromScan(){if(homePhotoCategory!=0){leaveHomePhotos(false);return;}if(manualDuplicates||manualSimilar){showTools();return;}if(agentTaskOrigin)showAgent();else if(homeReviewOrigin)returnFromHomeReview();else showClean();}
     @Override public void onBackPressed() {
         if(launchSplash!=null){splashHandler.removeCallbacks(finishSplash);launchSplash=null;finish();return;}
         if(preparingPhone!=null){overviewHandler.removeCallbacks(finishPreparation);cancelOverview();preparingPhone=null;preparationReady=false;deviceOverview=null;showAgentSetup(false,prefs.autopilot());return;}
@@ -3776,7 +3821,7 @@ public final class MainActivity extends Activity {
         if(agentPrefsVisible){leaveAgentPreferences();return;}
         if(protectionVisible){openSettings();return;}
         if(settingsVisible || storageVisible){returnToDashboard();return;}
-        if(completionVisible){if(manualDuplicates)showTools();else leaveCleanupOutcome();return;}
+        if(completionVisible){if(manualDuplicates||manualSimilar)showTools();else leaveCleanupOutcome();return;}
         if(toolsVisible){showHome();return;}
         if(agentVisible&&agentBusy()){cancelAgentWork();return;}
         if(agentTaskVisible||agentVisible&&activeChat!=null){showHome();return;}
