@@ -38,6 +38,9 @@ public final class MainActivity extends Activity {
     private final java.util.ArrayDeque<UnusedAppScan.Item> manualUninstallQueue=new java.util.ArrayDeque<>();
     private int manualUninstallRequested,manualUninstallConfirmed;
     private boolean manualUninstallActive,manualUninstallLogged=true;
+    private FluidCleanOverlay fluidOverlay;
+    private boolean fluidRefreshing;
+    private final android.os.Handler fluidHandler=new android.os.Handler(android.os.Looper.getMainLooper());
     private boolean manualLargeScanned;
     private android.net.Uri manualLargeFolder;
     private ScrollView toolsScroll;
@@ -319,7 +322,9 @@ public final class MainActivity extends Activity {
         if(state!=null){cleanupReceipt=CleanupReceipt.restore(state.getBundle("cleanup_receipt"));unusedUninstallPending=state.getBoolean("unused_uninstall_pending");
             pendingUninstallPackage=state.getString("uninstall_pkg","");pendingUninstallName=state.getString("uninstall_name","");pendingUninstallId=state.getString("uninstall_id","");
             if(dupTrashPending||unusedUninstallPending||state.getBoolean("media_verification_pending"))agentTaskOrigin=state.getBoolean("cleanup_agent_origin");}
-        if(state!=null&&state.getBoolean("media_verification_pending")){finishMediaCleanup(state.getBoolean("media_verification_approved"));return;}
+        if(state!=null&&state.getBoolean("media_verification_pending")){if(manualMedia())restoreFluidMediaSurface();finishMediaCleanup(state.getBoolean("media_verification_approved"));return;}
+        if(dupTrashPending&&manualMedia()){restoreFluidMediaSurface();fluidStatus("Waiting for Android");return;}
+        if(unusedUninstallPending&&manualUnused){unusedVisible=true;unusedResult=new UnusedAppScan.Result();unusedResult.partial=true;showManualUnusedApps(new java.util.ArrayList<>());fluidStatus("Waiting for Android");return;}
         if(dupTrashPending||unusedUninstallPending){LinearLayout root=scanShell("Waiting for Android",()->{}),body=scanBody(root);add(body,centered("Waiting for your approval",20,INK,600),-1,-2);setContentView(root);return;}
         if(state!=null&&state.getBoolean("preparing_phone_visible")){showPreparingPhone();return;}
         if(state!=null&&state.getBoolean("onboarding_agent_visible")){showAgentSetup(state.getBoolean("agent_setup_from_tab"),state.getBoolean("agent_setup_confirmed"));return;}
@@ -424,6 +429,7 @@ public final class MainActivity extends Activity {
         else if(scanResult!=null){scanResult=null;if(cleanVisible&&!settingsVisible)showClean();}
     }
     @Override protected void onDestroy(){
+        clearFluid();fluidHandler.removeCallbacksAndMessages(null);
         splashHandler.removeCallbacks(finishSplash);launchSplash=null;
         overviewForeground=false;stopOverviewObserver();overviewHandler.removeCallbacks(finishPreparation);cancelOverview();preparingPhone=null;dashboardView=null;deviceOverview=null;
         if(onboardingIntro!=null){onboardingIntro.setActive(false);onboardingIntro=null;}
@@ -818,6 +824,7 @@ public final class MainActivity extends Activity {
     // Phase 38: landing interface only. No utility actions or permissions are requested.
     private void showTools(){
         if(agentBusy()||unusedUninstallPending||verifyingCleanup)return;
+        clearFluid();
         manualUnused=false;manualUninstallActive=false;manualUninstallQueue.clear();unusedVisible=false;unusedReview=false;unusedExternal=false;unusedGeneration++;if(unusedSignal!=null){unusedSignal.cancel();unusedSignal=null;}unusedResult=null;unusedSelected.clear();unusedKeep.clear();if(unusedSheet!=null)unusedSheet.dismiss();
         manualLargeFiles=false;manualLargeScanned=false;manualLargeFolder=null;downloadsVisible=false;downloadsReview=false;downloadsGeneration++;if(downloadsSignal!=null&&!downloadsBusy){downloadsSignal.cancel();downloadsSignal=null;}downloadItems.clear();downloadSelected.clear();downloadKeep.clear();
         manualDuplicates=false;manualSimilar=false;manualVideos=false;manualShots=false;realShotVisible=false;realShotReview=false;realShotPreview=false;shotSelected.clear();shotKeep.clear();stopRealVideo();realVideoVisible=false;realVideoReview=false;realVideoPreview=false;realVideoSelected.clear();realVideoKeep.clear();realDupVisible=false;realDupReview=false;realDupSelected.clear();realSimilarVisible=false;realSimilarReview=false;realSimilarSelected.clear();realSimilarKeep.clear();nextThumbGeneration();
@@ -1088,6 +1095,7 @@ public final class MainActivity extends Activity {
         long size=0;if(scanResult!=null)for(SmartMediaScan.Item i:scanResult.groups.get(0))if(realDupSelected.contains(i.uri.toString()))size+=i.bytes;return size;
     }
     private void showRealDuplicates(){
+        clearFluid();
         if(scanResult==null){if(manualDuplicates)showTools();else showClean();return;}
         realDupVisible=true;realDupReview=false;scanVisible=false;scanReviewVisible=false;
         final int generation=nextThumbGeneration();
@@ -1172,7 +1180,7 @@ public final class MainActivity extends Activity {
         FrameLayout tile=new FrameLayout(this){
             @Override protected void onMeasure(int widthSpec,int heightSpec){int w=View.MeasureSpec.getSize(widthSpec);super.onMeasure(widthSpec,View.MeasureSpec.makeMeasureSpec(Math.max(dp(78),Math.round(w*.92f)),View.MeasureSpec.EXACTLY));}
         };
-        tile.setBackground(round(PALE,9));tile.setClipToOutline(true);android.widget.ImageView image=new android.widget.ImageView(this);image.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);image.setContentDescription(item.name+", "+tr("Photo preview"));image.setOnClickListener(v->showRealPhoto(item));tile.addView(image,new FrameLayout.LayoutParams(-1,-1));loadDupThumb(image,item,256,generation);
+        tile.setBackground(round(PALE,9));FluidCleanOverlay.mark(tile,item.uri.toString());tile.setClipToOutline(true);android.widget.ImageView image=new android.widget.ImageView(this);image.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);image.setContentDescription(item.name+", "+tr("Photo preview"));image.setOnClickListener(v->showRealPhoto(item));tile.addView(image,new FrameLayout.LayoutParams(-1,-1));loadDupThumb(image,item,256,generation);
         FrameLayout hit=new FrameLayout(this);FrameLayout.LayoutParams hp=new FrameLayout.LayoutParams(dp(44),dp(44),Gravity.TOP|Gravity.END);tile.addView(hit,hp);
         FrameLayout badge=new FrameLayout(this);FrameLayout.LayoutParams bp=new FrameLayout.LayoutParams(dp(24),dp(24),Gravity.TOP|Gravity.END);bp.topMargin=dp(5);bp.rightMargin=dp(5);hit.addView(badge,bp);
         if(item.protectedItem){badge.setBackground(round(Color.WHITE,12));badge.addView(new Glyph(this,"lock",0xff555555),new FrameLayout.LayoutParams(dp(15),dp(15),Gravity.CENTER));hit.setContentDescription(item.name+", "+tr("Protected"));
@@ -1253,16 +1261,44 @@ public final class MainActivity extends Activity {
         else{space(body,12);add(body,txt("System trash approval requires Android 11 or later. Review only on this device.",13,GRAY,400),-1,-2);scanButton(root,"Done",true,this::showRealDuplicates);}
         setContentView(root);
     }
+    private boolean manualMedia(){return manualDuplicates||manualSimilar||manualVideos||manualShots;}
+    private void clearFluid(){if(fluidOverlay!=null){fluidOverlay.dispose();fluidOverlay=null;}}
+    private void fluidStatus(String message){
+        FrameLayout content=findViewById(android.R.id.content);
+        if(content==null)return;
+        if(fluidOverlay==null||fluidOverlay.getParent()!=content){clearFluid();fluidOverlay=new FluidCleanOverlay(this);content.addView(fluidOverlay,new FrameLayout.LayoutParams(-1,-1));}
+        fluidOverlay.status(tr(message));
+    }
+    private void fluidSuccess(java.util.Set<String> ids,String message,Runnable next){
+        fluidStatus(message);FrameLayout content=findViewById(android.R.id.content);
+        if(fluidOverlay==null||content==null||ids.isEmpty()){next.run();return;}
+        fluidOverlay.success(content,ids,tr(message),next);
+    }
+    private void fluidNotice(String message){fluidStatus(message);final FluidCleanOverlay current=fluidOverlay;fluidHandler.postDelayed(()->{if(fluidOverlay==current)clearFluid();},2300);}
+    private void renderManualMedia(){
+        clearFluid();if(manualDuplicates)showRealDuplicates();else if(manualSimilar)showRealSimilar();else if(manualVideos)showRealVideos();else if(manualShots)showRealScreenshots();
+    }
+    private void restoreFluidMediaSurface(){
+        if(scanResult!=null)return;scanResult=new SmartMediaScan.Result();scanResult.partial=true;scanResult.limited=true;renderManualMedia();
+    }
+    private void refreshFluidMedia(String message){
+        fluidRefreshing=true;fluidStatus("Refreshing results");final boolean videos=manualVideos;
+        final SmartMediaScan job=new SmartMediaScan(this,prefs,protectedFiles,protectedFolders);runningScan=job;
+        new Thread(()->{SmartMediaScan.Result fresh;try{fresh=videos?job.runVideos((stage,done,total)->{}):job.runPhotos((stage,done,total)->{});}catch(Exception e){fresh=new SmartMediaScan.Result();fresh.partial=true;fresh.limited=true;}final SmartMediaScan.Result updated=fresh;
+            runOnUiThread(()->{if(isDestroyed()||isFinishing()||runningScan!=job)return;runningScan=null;fluidRefreshing=false;verifyingCleanup=false;scanResult=updated;realDupSelected.clear();realSimilarSelected.clear();realVideoSelected.clear();shotSelected.clear();renderManualMedia();fluidNotice(message);});
+        },"Clenova-fluid-refresh").start();
+    }
     private void recheckDuplicateTrash(){
         if(homePhotoCategory!=0)return;
         if(android.os.Build.VERSION.SDK_INT<30||runningScan!=null||scanResult==null||realDupSelected.isEmpty())return;
         final SmartMediaScan.Result before=scanResult;final java.util.Set<String> selected=new java.util.HashSet<>(realDupSelected);
         final SmartMediaScan job=new SmartMediaScan(this,prefs,protectedFiles,protectedFolders);runningScan=job;
         realDupReview=true;
-        LinearLayout root=scanShell(manualDuplicates?"Deleting":"Review cleanup",()->{job.cancel();runningScan=null;showRealDuplicates();}),body=scanBody(root);
+        if(manualDuplicates)fluidStatus("Checking selected photos");else{
+        LinearLayout root=scanShell("Review cleanup",()->{job.cancel();runningScan=null;showRealDuplicates();}),body=scanBody(root);
         add(body,centered("Rechecking duplicate safety",20,INK,600),-1,-2);space(body,12);
         android.widget.ProgressBar spinner=new android.widget.ProgressBar(this);add(body,spinner,dp(42),dp(42));
-        scanButton(root,"Cancel",false,()->{job.cancel();runningScan=null;showRealDuplicates();});setContentView(root);
+        scanButton(root,"Cancel",false,()->{job.cancel();runningScan=null;showRealDuplicates();});setContentView(root);}
         new Thread(()->{
             try{
                 SmartMediaScan.Result fresh=job.runPhotos((stage,done,total)->{});java.util.List<android.net.Uri> approved=DuplicateApproval.verified(before,fresh,selected);
@@ -1295,6 +1331,7 @@ public final class MainActivity extends Activity {
         action.setEnabled(!realSimilarSelected.isEmpty());action.setAlpha(realSimilarSelected.isEmpty()?.45f:1f);
     }
     private void showRealSimilar(){
+        clearFluid();
         if(scanResult==null){if(manualSimilar)showTools();else showClean();return;}
         realSimilarVisible=true;realSimilarReview=false;realDupVisible=false;scanVisible=false;scanReviewVisible=false;int generation=nextThumbGeneration();
         if(manualSimilar&&homePhotoCategory==0){showManualSimilar(generation);return;}
@@ -1365,7 +1402,7 @@ public final class MainActivity extends Activity {
         FrameLayout tile=new FrameLayout(this){
             @Override protected void onMeasure(int widthSpec,int heightSpec){int w=View.MeasureSpec.getSize(widthSpec);super.onMeasure(widthSpec,View.MeasureSpec.makeMeasureSpec(Math.max(dp(78),Math.round(w*1.12f)),View.MeasureSpec.EXACTLY));}
         };
-        tile.setBackground(round(PALE,9));tile.setClipToOutline(true);android.widget.ImageView image=new android.widget.ImageView(this);image.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);image.setContentDescription(item.name+", "+tr("Photo preview"));image.setOnClickListener(v->showRealPhoto(item));tile.addView(image,new FrameLayout.LayoutParams(-1,-1));loadDupThumb(image,item,256,generation);
+        tile.setBackground(round(PALE,9));FluidCleanOverlay.mark(tile,item.uri.toString());tile.setClipToOutline(true);android.widget.ImageView image=new android.widget.ImageView(this);image.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);image.setContentDescription(item.name+", "+tr("Photo preview"));image.setOnClickListener(v->showRealPhoto(item));tile.addView(image,new FrameLayout.LayoutParams(-1,-1));loadDupThumb(image,item,256,generation);
         FrameLayout hit=new FrameLayout(this);tile.addView(hit,new FrameLayout.LayoutParams(dp(44),dp(44),Gravity.TOP|Gravity.END));
         FrameLayout badge=new FrameLayout(this);FrameLayout.LayoutParams bp=new FrameLayout.LayoutParams(dp(24),dp(24),Gravity.TOP|Gravity.END);bp.topMargin=dp(5);bp.rightMargin=dp(5);hit.addView(badge,bp);
         if(locked){badge.setBackground(round(Color.WHITE,12));badge.addView(new Glyph(this,"lock",0xff555555),new FrameLayout.LayoutParams(dp(15),dp(15),Gravity.CENTER));hit.setContentDescription(item.name+", "+tr(best?"Best shot":"Protected"));
@@ -1410,8 +1447,8 @@ public final class MainActivity extends Activity {
         if(android.os.Build.VERSION.SDK_INT<30||runningScan!=null||scanResult==null||realSimilarSelected.isEmpty())return;
         final SmartMediaScan.Result before=scanResult;final java.util.Set<String> selected=new java.util.HashSet<>(realSimilarSelected),keep=new java.util.HashSet<>(realSimilarKeep);
         final SmartMediaScan job=new SmartMediaScan(this,prefs,protectedFiles,protectedFolders);runningScan=job;
-        realSimilarReview=true;Runnable cancel=()->{job.cancel();runningScan=null;showRealSimilar();};LinearLayout root=scanShell(manualSimilar?"Deleting":"Review cleanup",cancel),body=scanBody(root);
-        add(body,centered("Rechecking similar photos",20,INK,600),-1,-2);space(body,12);add(body,new android.widget.ProgressBar(this),dp(42),dp(42));scanButton(root,"Cancel",false,cancel);setContentView(root);
+        realSimilarReview=true;Runnable cancel=()->{job.cancel();runningScan=null;showRealSimilar();};if(manualSimilar)fluidStatus("Checking selected photos");else{LinearLayout root=scanShell("Review cleanup",cancel),body=scanBody(root);
+        add(body,centered("Rechecking similar photos",20,INK,600),-1,-2);space(body,12);add(body,new android.widget.ProgressBar(this),dp(42),dp(42));scanButton(root,"Cancel",false,cancel);setContentView(root);}
         new Thread(()->{try{
             SmartMediaScan.Result fresh=job.runPhotos((stage,done,total)->{});java.util.List<android.net.Uri> approved=SimilarPhotoScan.verify(before,fresh,selected,keep);
             runOnUiThread(()->{if(runningScan!=job||isDestroyed()||isFinishing())return;runningScan=null;
@@ -1451,6 +1488,7 @@ public final class MainActivity extends Activity {
         action.setEnabled(!realVideoSelected.isEmpty());action.setAlpha(realVideoSelected.isEmpty()?.45f:1f);
     }
     private void showRealVideos(){
+        clearFluid();
         stopRealVideo();if(scanResult==null){if(manualVideos)showTools();else showClean();return;}
         realVideoVisible=true;realVideoReview=false;realVideoPreview=false;realDupVisible=false;realSimilarVisible=false;scanVisible=false;scanReviewVisible=false;
         final int generation=nextThumbGeneration();
@@ -1518,7 +1556,7 @@ public final class MainActivity extends Activity {
         tap(delete,BLUE,15,this::recheckVideoTrash);footer.addView(delete,new LinearLayout.LayoutParams(0,dp(52),1f));add(root,footer,-1,-2);space(root,5);add(root,centered("Selected videos move to Android Trash.",11,GRAY,400),-1,-2);update.run();setContentView(root);
     }
     private LinearLayout manualVideoTile(SmartMediaScan.Item item,int generation,Runnable changed){
-        LinearLayout tile=column();tile.setBackground(round(WHITE,12));tile.setClipToOutline(true);
+        LinearLayout tile=column();FluidCleanOverlay.mark(tile,item.uri.toString());tile.setBackground(round(WHITE,12));tile.setClipToOutline(true);
         FrameLayout visual=new FrameLayout(this){
             @Override protected void onMeasure(int widthSpec,int heightSpec){int w=View.MeasureSpec.getSize(widthSpec);super.onMeasure(widthSpec,View.MeasureSpec.makeMeasureSpec(Math.max(dp(84),Math.round(w*.66f)),View.MeasureSpec.EXACTLY));}
         };visual.setBackgroundColor(PALE);android.widget.ImageView thumb=new android.widget.ImageView(this);thumb.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);visual.addView(thumb,new FrameLayout.LayoutParams(-1,-1));loadDupThumb(thumb,item,384,generation);
@@ -1567,7 +1605,7 @@ public final class MainActivity extends Activity {
         if(android.os.Build.VERSION.SDK_INT<30||runningScan!=null||scanResult==null||realVideoSelected.isEmpty())return;
         final SmartMediaScan.Result before=scanResult;final java.util.Set<String> selected=new java.util.HashSet<>(realVideoSelected),keep=new java.util.HashSet<>(realVideoKeep);
         final SmartMediaScan job=new SmartMediaScan(this,prefs,protectedFiles,protectedFolders);runningScan=job;
-        realVideoReview=true;Runnable cancel=()->{job.cancel();runningScan=null;showRealVideos();};LinearLayout root=scanShell(manualVideos?"Deleting":"Review cleanup",cancel),body=scanBody(root);add(body,centered("Rechecking video safety",20,INK,600),-1,-2);space(body,12);add(body,new android.widget.ProgressBar(this),dp(42),dp(42));scanButton(root,"Cancel",false,cancel);setContentView(root);
+        realVideoReview=true;Runnable cancel=()->{job.cancel();runningScan=null;showRealVideos();};if(manualVideos)fluidStatus("Checking selected videos");else{LinearLayout root=scanShell("Review cleanup",cancel),body=scanBody(root);add(body,centered("Rechecking video safety",20,INK,600),-1,-2);space(body,12);add(body,new android.widget.ProgressBar(this),dp(42),dp(42));scanButton(root,"Cancel",false,cancel);setContentView(root);}
         new Thread(()->{try{
             SmartMediaScan.Result fresh=job.runVideos((stage,done,total)->{});java.util.List<android.net.Uri> approved=VideoApproval.verify(before,fresh,selected,keep);
             runOnUiThread(()->{if(runningScan!=job||isDestroyed()||isFinishing())return;runningScan=null;
@@ -1598,6 +1636,7 @@ public final class MainActivity extends Activity {
         return new java.text.SimpleDateFormat("MMMM yyyy",java.util.Locale.forLanguageTag(prefs.language())).format(new java.util.Date(item.modified));
     }
     private void showRealScreenshots(){
+        clearFluid();
         if(scanResult==null){if(manualShots)showTools();else showClean();return;}
         realShotVisible=true;realShotReview=false;realShotPreview=false;realVideoVisible=false;realSimilarVisible=false;realDupVisible=false;scanVisible=false;scanReviewVisible=false;
         final int generation=nextThumbGeneration();
@@ -1692,7 +1731,7 @@ public final class MainActivity extends Activity {
     private FrameLayout manualShotTile(SmartMediaScan.Item item,int generation,Runnable changed){
         FrameLayout tile=new FrameLayout(this){
             @Override protected void onMeasure(int widthSpec,int heightSpec){int w=View.MeasureSpec.getSize(widthSpec);super.onMeasure(widthSpec,View.MeasureSpec.makeMeasureSpec(Math.max(dp(90),Math.round(w*1.26f)),View.MeasureSpec.EXACTLY));}
-        };tile.setBackground(round(PALE,9));tile.setClipToOutline(true);
+        };tile.setBackground(round(PALE,9));FluidCleanOverlay.mark(tile,item.uri.toString());tile.setClipToOutline(true);
         android.widget.ImageView image=new android.widget.ImageView(this);image.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);image.setContentDescription(item.name+", "+tr("Screenshot preview"));image.setOnClickListener(v->showShotPreview(item));tile.addView(image,new FrameLayout.LayoutParams(-1,-1));loadDupThumb(image,item,384,generation);
         FrameLayout hit=new FrameLayout(this);tile.addView(hit,new FrameLayout.LayoutParams(dp(44),dp(44),Gravity.TOP|Gravity.END));FrameLayout badge=new FrameLayout(this);FrameLayout.LayoutParams bp=new FrameLayout.LayoutParams(dp(24),dp(24),Gravity.TOP|Gravity.END);bp.topMargin=dp(5);bp.rightMargin=dp(5);hit.addView(badge,bp);
         String id=item.uri.toString();if(!manualShotEligible(item)){badge.setBackground(round(Color.WHITE,12));badge.addView(new Glyph(this,"lock",0xff555555),new FrameLayout.LayoutParams(dp(15),dp(15),Gravity.CENTER));hit.setContentDescription(item.name+", "+tr("Protected"));}
@@ -1740,7 +1779,7 @@ public final class MainActivity extends Activity {
         if(android.os.Build.VERSION.SDK_INT<30||runningScan!=null||scanResult==null||shotSelected.isEmpty())return;
         final SmartMediaScan.Result before=scanResult;final java.util.Set<String> selected=new java.util.HashSet<>(shotSelected),keep=new java.util.HashSet<>(shotKeep);
         final SmartMediaScan job=new SmartMediaScan(this,prefs,protectedFiles,protectedFolders);runningScan=job;
-        realShotReview=true;Runnable cancel=()->{job.cancel();runningScan=null;showRealScreenshots();};LinearLayout root=scanShell(manualShots?"Deleting":"Review cleanup",cancel),body=scanBody(root);add(body,centered("Rechecking screenshot safety",20,INK,600),-1,-2);space(body,12);add(body,new android.widget.ProgressBar(this),dp(42),dp(42));scanButton(root,"Cancel",false,cancel);setContentView(root);
+        realShotReview=true;Runnable cancel=()->{job.cancel();runningScan=null;showRealScreenshots();};if(manualShots)fluidStatus("Checking selected screenshots");else{LinearLayout root=scanShell("Review cleanup",cancel),body=scanBody(root);add(body,centered("Rechecking screenshot safety",20,INK,600),-1,-2);space(body,12);add(body,new android.widget.ProgressBar(this),dp(42),dp(42));scanButton(root,"Cancel",false,cancel);setContentView(root);}
         new Thread(()->{try{
             SmartMediaScan.Result fresh=job.runPhotos((stage,done,total)->{});java.util.List<android.net.Uri> approved=ScreenshotApproval.verify(before,fresh,selected,keep);
             runOnUiThread(()->{if(runningScan!=job||isDestroyed()||isFinishing())return;runningScan=null;
@@ -1831,6 +1870,7 @@ public final class MainActivity extends Activity {
         count.setText(downloadSelected.size()+" "+tr("selected"));amount.setText(scanBytes(bytes));action.setEnabled(!downloadSelected.isEmpty());action.setAlpha(downloadSelected.isEmpty()?.45f:1f);
     }
     private void showDownloads(){
+        clearFluid();
         downloadsVisible=true;downloadsReview=false;
         if(clutterMode){showClutterScreen();return;}
         if(manualLargeFiles&&largeFilesMode){showManualLargeFiles();return;}
@@ -1895,7 +1935,7 @@ public final class MainActivity extends Activity {
         update.run();setContentView(root);
     }
     private LinearLayout manualLargeRow(DownloadFiles.Item item,Runnable changed){
-        LinearLayout line=row();line.setMinimumHeight(dp(60));line.setPadding(0,dp(7),0,dp(7));
+        LinearLayout line=row();FluidCleanOverlay.mark(line,item.uri.toString());line.setMinimumHeight(dp(60));line.setPadding(0,dp(7),0,dp(7));
         int category=manualLargeType(item);int tint=category==0?0xffd38a19:category==1?GREEN:category==2?(dark?0xffff8d8d:0xffd64848):item.type==DownloadFiles.ARCHIVE?(dark?0xffb6a5ff:0xff7564cd):BLUE;
         int background=category==0?surface(0xfffff4df):category==1?surface(0xffe8f6ed):category==2?surface(0xffffeeee):PALE;
         FrameLayout mark=new FrameLayout(this);mark.setBackground(round(background,10));mark.addView(new Glyph(this,item.type==DownloadFiles.APK?"apps":item.type==DownloadFiles.ARCHIVE?"folder":"document",tint),new FrameLayout.LayoutParams(dp(23),dp(23),Gravity.CENTER));add(line,mark,dp(42),dp(42));gap(line,10);
@@ -1961,11 +2001,11 @@ public final class MainActivity extends Activity {
         java.util.List<DownloadFiles.Item> selected=new java.util.ArrayList<>();for(DownloadFiles.Item i:downloadItems)if(downloadSelected.contains(i.uri.toString())&&downloadEligible(i))selected.add(i);
         if(selected.size()!=downloadSelected.size()||selected.size()>DownloadFiles.DELETE_LIMIT){downloadSelected.clear();refreshDownloads();return;}
         final DownloadFiles engine=downloadEngine();final android.os.CancellationSignal removalSignal=new android.os.CancellationSignal();downloadsSignal=removalSignal;
-        downloadsBusy=true;LinearLayout root=scanShell("Removing files",removalSignal::cancel),body=scanBody(root);add(body,centered("Checking and removing approved files",18,INK,600),-1,-2);space(body,12);add(body,new android.widget.ProgressBar(this),dp(40),dp(40));space(body,12);scanButton(body,"Cancel remaining",false,removalSignal::cancel);setContentView(root);
-        new Thread(()->{int[] result;try{result=engine.remove(selected,removalSignal);}catch(Exception e){result=new int[]{0,selected.size()};}final int removed=result[0],failed=result[1];
+        downloadsBusy=true;if(manualLargeFiles)fluidStatus("Removing selected files");else{LinearLayout root=scanShell("Removing files",removalSignal::cancel),body=scanBody(root);add(body,centered("Checking and removing approved files",18,INK,600),-1,-2);space(body,12);add(body,new android.widget.ProgressBar(this),dp(40),dp(40));space(body,12);scanButton(body,"Cancel remaining",false,removalSignal::cancel);setContentView(root);}
+        new Thread(()->{java.util.Set<String> removedIds=new java.util.HashSet<>();int[] result;try{result=engine.remove(selected,removalSignal,removedIds);}catch(Exception e){result=new int[]{0,selected.size()};}final int removed=result[0],failed=result[1];
             final String detail=removed+" removals reported by the document provider; "+failed+" not removed. Recovered storage has not been measured.";
             final boolean logged=removed==0||history.add(null,"cleanup","Document removal reported",detail,0,removed,false);
-            runOnUiThread(()->{if(isDestroyed())return;downloadsBusy=false;downloadsSignal=null;downloadSelected.clear();downloadItems.clear();deviceOverview=null;if(agentTaskOrigin&&activeChat!=null)appendAgent(false,detail,-1);if(manualLargeFiles){showManualLargeCompletion(removed,failed,logged);}else showCleanupOutcome(removed==0?"No removals reported":failed==0?"File cleanup complete":"File cleanup partial",detail,removed,0,removed>0&&failed==0,logged);});
+            runOnUiThread(()->{if(isDestroyed())return;downloadsBusy=false;downloadsSignal=null;deviceOverview=null;if(agentTaskOrigin&&activeChat!=null)appendAgent(false,detail,-1);if(manualLargeFiles){downloadsBusy=true;String notice=removed+" "+tr("removals reported")+(failed>0?" · "+failed+" "+tr("not removed"):"")+(!logged?" · "+tr("History unavailable"):"");fluidSuccess(removedIds,notice,()->{downloadsBusy=false;downloadItems.removeIf(item->removedIds.contains(item.uri.toString()));downloadSelected.clear();showDownloads();fluidNotice(notice);});}else{downloadSelected.clear();downloadItems.clear();showCleanupOutcome(removed==0?"No removals reported":failed==0?"File cleanup complete":"File cleanup partial",detail,removed,0,removed>0&&failed==0,logged);}});
         },"Clenova-downloads-remove").start();
     }
 
@@ -2021,6 +2061,7 @@ public final class MainActivity extends Activity {
         count.setText(unusedSelected.size()+" "+tr("apps selected"));amount.setText(scanBytes(total)+(unknown?" + "+tr("Unknown"):""));action.setEnabled(!unusedSelected.isEmpty());action.setAlpha(unusedSelected.isEmpty()?.45f:1f);
     }
     private void showUnusedApps(){
+        clearFluid();
         if(!UnusedAppScan.allowed(this)||unusedResult==null){showUnusedPermission();return;}
         unusedVisible=true;unusedReview=false;java.util.List<UnusedAppScan.Item> list=visibleUnused();
         if(manualUnused){showManualUnusedApps(list);return;}
@@ -2068,7 +2109,7 @@ public final class MainActivity extends Activity {
         tap(uninstall,BLUE,15,this::beginManualUninstall);footer.addView(uninstall,new LinearLayout.LayoutParams(0,dp(52),1f));add(root,footer,-1,-2);space(root,5);add(root,centered("Uninstall may permanently remove app data.",11,GRAY,500),-1,-2);update.run();setContentView(root);
     }
     private LinearLayout manualUnusedRow(UnusedAppScan.Item item,Runnable changed){
-        LinearLayout line=row();line.setMinimumHeight(dp(72));line.setPadding(0,dp(7),0,dp(7));View icon=unusedIcon(item,44);icon.setOnClickListener(v->showUnusedSheet(item));add(line,icon,dp(48),dp(48));gap(line,10);
+        LinearLayout line=row();FluidCleanOverlay.mark(line,item.pkg);line.setMinimumHeight(dp(72));line.setPadding(0,dp(7),0,dp(7));View icon=unusedIcon(item,44);icon.setOnClickListener(v->showUnusedSheet(item));add(line,icon,dp(48),dp(48));gap(line,10);
         LinearLayout details=column();TextView name=txt(item.name,14,INK,600);name.setMaxLines(1);name.setEllipsize(android.text.TextUtils.TruncateAt.END);add(details,name,-1,-2);space(details,3);add(details,txt(lastUsedLabel(item),11,GRAY,400),-1,-2);space(details,3);add(details,txt(appStorage(item.bytes()),13,INK,600),-1,-2);tap(details,WHITE,8,()->showUnusedSheet(item));weight(line,details);gap(line,4);
         FrameLayout hit=new FrameLayout(this);boolean locked=unusedKeep.contains(item.pkg);Runnable render=()->{boolean chosen=unusedSelected.contains(item.pkg);hit.removeAllViews();hit.addView(new Glyph(this,locked?"lock":chosen?"selected":"unselected",locked?GRAY:chosen?BLUE:0xffa3a3ad),new FrameLayout.LayoutParams(dp(24),dp(24),Gravity.CENTER));hit.setSelected(chosen);hit.setContentDescription(item.name+", "+tr(locked?"Keep":chosen?"Selected":"Not selected"));};
         if(!locked){hit.setOnClickListener(v->{if(!unusedSelected.remove(item.pkg))unusedSelected.add(item.pkg);render.run();changed.run();});markNavigationRole(hit);}render.run();add(line,hit,dp(44),dp(44));return line;
@@ -2087,11 +2128,10 @@ public final class MainActivity extends Activity {
         showManualUninstallCompletion();
     }
     private void showManualUninstallCompletion(){
-        manualUninstallActive=false;manualUninstallQueue.clear();unusedVisible=false;unusedReview=false;unusedSelected.clear();unusedResult=null;deviceOverview=null;completionVisible=true;
-        boolean complete=manualUninstallRequested>0&&manualUninstallConfirmed==manualUninstallRequested;
-        LinearLayout root=scanShell("Uninstall result",this::showTools),body=scanBody(root),hero=column();hero.setGravity(Gravity.CENTER_HORIZONTAL);space(body,24);
-        FrameLayout mark=new FrameLayout(this);mark.setBackground(round(PALE,64));mark.addView(new Glyph(this,complete?"selected":"shield",BLUE),new FrameLayout.LayoutParams(dp(66),dp(66),Gravity.CENTER));add(hero,mark,dp(126),dp(126));space(hero,18);
-        add(hero,centered(complete?"All done.":manualUninstallConfirmed>0?"Partially complete":"No uninstall verified",25,INK,700),-1,-2);space(hero,10);add(hero,centered(manualUninstallConfirmed+" / "+manualUninstallRequested,36,INK,700),-1,-2);space(hero,5);add(hero,centered("Apps confirmed uninstalled",14,GRAY,400),-1,-2);space(hero,10);add(hero,centered("Actual storage recovery was not measured.",12,GRAY,400),-1,-2);if(!complete){space(hero,5);add(hero,centered("Remaining uninstalls stopped.",12,GRAY,400),-1,-2);}if(!manualUninstallLogged)add(hero,centered("Activity could not be saved.",12,GRAY,400),-1,-2);add(body,hero,-1,-2);scanButton(root,"Done",true,this::showTools);setContentView(root);
+        manualUninstallActive=false;manualUninstallQueue.clear();unusedReview=false;unusedSelected.clear();deviceOverview=null;completionVisible=false;
+        String notice=manualUninstallConfirmed+" / "+manualUninstallRequested+" "+tr("apps confirmed uninstalled")+(!manualUninstallLogged?" · "+tr("History unavailable"):"");
+        if(unusedResult==null){unusedResult=new UnusedAppScan.Result();unusedResult.partial=true;unusedResult.allowed=UnusedAppScan.allowed(this);}
+        unusedVisible=true;showUnusedApps();fluidNotice(notice);
     }
     private void showUnusedSheet(UnusedAppScan.Item item){
         if(unusedSheet!=null)unusedSheet.dismiss();android.app.Dialog dialog=new android.app.Dialog(this);unusedSheet=dialog;dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
@@ -2120,8 +2160,8 @@ public final class MainActivity extends Activity {
     private void verifyUnusedUninstall(UnusedAppScan.Item item){
         if(unusedSignal!=null||unusedUninstallPending||!unusedSelected.contains(item.pkg)||unusedKeep.contains(item.pkg))return;
         final android.os.CancellationSignal signal=new android.os.CancellationSignal();unusedSignal=signal;final int generation=++unusedGeneration,days=unusedDays;
-        if(manualUnused)unusedReview=true;
-        LinearLayout root=scanShell(manualUnused?"Uninstalling":"Review uninstall",()->{signal.cancel();unusedSignal=null;unusedGeneration++;if(manualUnused)stopManualUninstall();else showUnusedReview();}),body=scanBody(root);add(body,centered("Rechecking app eligibility",18,INK,600),-1,-2);space(body,12);add(body,new android.widget.ProgressBar(this),dp(42),dp(42));setContentView(root);
+        if(manualUnused){unusedReview=true;fluidStatus("Checking app eligibility");}else{
+        LinearLayout root=scanShell("Review uninstall",()->{signal.cancel();unusedSignal=null;unusedGeneration++;if(manualUnused)stopManualUninstall();else showUnusedReview();}),body=scanBody(root);add(body,centered("Rechecking app eligibility",18,INK,600),-1,-2);space(body,12);add(body,new android.widget.ProgressBar(this),dp(42),dp(42));setContentView(root);}
         new Thread(()->{boolean valid=new UnusedAppScan(this).stillEligible(item,days);
             runOnUiThread(()->{if(signal.isCanceled()||generation!=unusedGeneration||!unusedVisible||isDestroyed()||isFinishing())return;unusedSignal=null;
                 if(!valid||!unusedSelected.contains(item.pkg)||unusedKeep.contains(item.pkg)){folderToast("App or usage changed. Review again.");if(manualUnused)stopManualUninstall();else refreshUnusedApps();return;}
@@ -3639,21 +3679,22 @@ public final class MainActivity extends Activity {
         final String pkg=pendingUninstallPackage,name=pendingUninstallName,id=pendingUninstallId;pendingUninstallPackage="";pendingUninstallName="";pendingUninstallId="";
         unusedUninstallPending=false;unusedExternal=false;verifyingCleanup=true;unusedReview=false;
         if(!manualUnused){unusedSelected.clear();unusedVisible=false;unusedResult=null;}else unusedSelected.remove(pkg);
-        LinearLayout root=scanShell("Uninstall result",()->{}),body=scanBody(root);add(body,centered("Checking uninstall result",20,INK,600),-1,-2);setContentView(root);
+        if(manualUnused)fluidStatus("Verifying uninstall");else{LinearLayout root=scanShell("Uninstall result",()->{}),body=scanBody(root);add(body,centered("Checking uninstall result",20,INK,600),-1,-2);setContentView(root);}
         final ActivityHistory journal=history;
         new Thread(()->{
             boolean absent=false;if(approved&&!pkg.isEmpty())for(int i=0;i<5;i++){if(new AppManagerEngine(this).confirmedAbsent(pkg)){absent=true;break;}try{Thread.sleep(250);}catch(InterruptedException e){break;}}
             final boolean confirmed=absent;final String detail=confirmed?name+" · Android approved and app no longer visible. Storage recovery not measured.":approved?"Android reported success but removal could not be verified.":"Uninstall not confirmed.";
             final boolean logged=!confirmed||journal.add(id,"app_manager","App uninstalled",detail,0,1,false);
-            runOnUiThread(()->{if(isDestroyed()||isFinishing())return;verifyingCleanup=false;deviceOverview=null;if(manualUnused){if(confirmed)manualUninstallConfirmed++;manualUninstallLogged&=logged;if(confirmed&&manualUninstallActive&&!manualUninstallQueue.isEmpty()){nextManualUninstall();}else showManualUninstallCompletion();return;}if(agentTaskOrigin&&activeChat!=null)appendAgent(false,detail,-1);showCleanupOutcome(confirmed?"Uninstall complete":"Uninstall not verified",detail,confirmed?1:0,0,confirmed,logged);});
+            runOnUiThread(()->{if(isDestroyed()||isFinishing())return;verifyingCleanup=false;deviceOverview=null;if(manualUnused){if(confirmed)manualUninstallConfirmed++;manualUninstallLogged&=logged;verifyingCleanup=true;fluidSuccess(confirmed?java.util.Collections.singleton(pkg):java.util.Collections.emptySet(),confirmed?tr("App uninstalled"):tr("Uninstall not verified"),()->{verifyingCleanup=false;if(confirmed&&unusedResult!=null)unusedResult.items.removeIf(i->i.pkg.equals(pkg));clearFluid();if(confirmed&&manualUninstallActive&&!manualUninstallQueue.isEmpty()){showUnusedApps();nextManualUninstall();}else showManualUninstallCompletion();});return;}if(agentTaskOrigin&&activeChat!=null)appendAgent(false,detail,-1);showCleanupOutcome(confirmed?"Uninstall complete":"Uninstall not verified",detail,confirmed?1:0,0,confirmed,logged);});
         },"Clenova-uninstall-receipt").start();
     }
     private void finishMediaCleanup(boolean approved){
         final CleanupReceipt receipt=cleanupReceipt;dupTrashPending=false;verifyingCleanup=true;mediaVerificationPending=true;mediaVerificationApproved=approved;
-        scanResult=null;agentLiveResult=null;realDupSelected.clear();realSimilarSelected.clear();realVideoSelected.clear();shotSelected.clear();dupCache.evictAll();
+        final boolean fluid=manualMedia();if(!fluid){scanResult=null;realDupSelected.clear();realSimilarSelected.clear();realVideoSelected.clear();shotSelected.clear();}agentLiveResult=null;dupCache.evictAll();
         final boolean combined=approved&&receipt!=null&&"Agent cleanup plan".equals(receipt.label);
         final TextView status;
         if(combined){homePlanVisible=false;status=showHomeCleaningProgress(receipt.requestedCount());}
+        else if(fluid){status=null;restoreFluidMediaSurface();fluidStatus("Verifying cleanup");}
         else{status=null;LinearLayout root=scanShell("Cleanup result",()->{}),body=scanBody(root);add(body,centered("Checking cleanup result",22,INK,600),-1,-2);space(body,14);add(body,new android.widget.ProgressBar(this),dp(44),dp(44));setContentView(root);}
         CleanupReceipt.verifyAsync(this,receipt,approved,(examined,total)->{if(status!=null&&verifyingCleanup&&status.isAttachedToWindow())status.setText(tr("Verifying cleaned files")+" · "+examined+" / "+total);},result->{
             mediaVerificationPending=false;cleanupReceipt=null;verifyingCleanup=false;deviceOverview=null;
@@ -3661,7 +3702,7 @@ public final class MainActivity extends Activity {
             if(combined){homeCleanupState().edit().putBoolean("actual_mode",true).putInt("confirmed",result.count()).putInt("requested",result.requested).apply();
                 // Invalidate old background aggregates and any in-flight discovery revision.
                 AutopilotScheduler.changed(this,prefs);clearHomePhotoPlan();showHomeCleanupCompletion(result);}
-            else if(manualDuplicates||manualSimilar||manualVideos||manualShots){AutopilotScheduler.changed(this,prefs);homeCleanupState().edit().putBoolean("actual_mode",true).putInt("confirmed",result.count()).putInt("requested",result.requested).apply();showManualDuplicateCompletion(result);}
+            else if(fluid){verifyingCleanup=true;AutopilotScheduler.changed(this,prefs);homeCleanupState().edit().putBoolean("actual_mode",true).putInt("confirmed",result.count()).putInt("requested",result.requested).apply();String message=result.count()==0?tr("Cleanup not verified"):result.count()+" / "+result.requested+" "+tr("confirmed in Trash");if(!result.logged)message+=" · "+tr("History unavailable");final String notice=message;fluidSuccess(result.confirmed,notice,()->refreshFluidMedia(notice));}
             else showCleanupOutcome(result.title(),result.detail(),result.count(),result.bytes,result.complete(),result.logged);
         });
     }
@@ -4001,6 +4042,8 @@ public final class MainActivity extends Activity {
     private void returnFromHomeReview(){restoreHomeScroll=true;showHome();}
     private void returnFromScan(){if(homePhotoCategory!=0){leaveHomePhotos(false);return;}if(manualDuplicates||manualSimilar||manualVideos||manualShots){showTools();return;}if(agentTaskOrigin)showAgent();else if(homeReviewOrigin)returnFromHomeReview();else showClean();}
     @Override public void onBackPressed() {
+        if(fluidRefreshing||verifyingCleanup||dupTrashPending||unusedUninstallPending)return;
+        if(fluidOverlay!=null){clearFluid();}
         if(launchSplash!=null){splashHandler.removeCallbacks(finishSplash);launchSplash=null;finish();return;}
         if(preparingPhone!=null){overviewHandler.removeCallbacks(finishPreparation);cancelOverview();preparingPhone=null;preparationReady=false;deviceOverview=null;showAgentSetup(false,prefs.autopilot());return;}
         if(onboardingAgent!=null){onboardingAgent.setActive(false);onboardingAgent=null;if(agentSetupFromTab){agentSetupFromTab=false;applyPalette();showAgent();}else showOnboardingAccess(null);return;}

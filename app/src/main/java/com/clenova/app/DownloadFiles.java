@@ -122,13 +122,14 @@ final class DownloadFiles {
             &&before.name.equals(after.name)&&before.mime.equals(after.mime)&&before.bytes==after.bytes&&before.modified==after.modified;
     }
     /** Recheck all files before any removal; recheck each one again immediately before provider operation. */
-    int[] remove(List<Item> selected,CancellationSignal signal){
+    int[] remove(List<Item> selected,CancellationSignal signal){return remove(selected,signal,new HashSet<>());}
+    int[] remove(List<Item> selected,CancellationSignal signal,Set<String> removedIds){
         if(selected.isEmpty()||selected.size()>DELETE_LIMIT)return new int[]{0,selected.size()};
         for(Item i:selected){if(signal.isCanceled())return new int[]{0,selected.size()};try{if(!unchanged(i,read(i.uri,signal)))return new int[]{0,selected.size()};}catch(android.os.OperationCanceledException e){return new int[]{0,selected.size()};}}
         int removed=0,failed=0;
         for(Item i:selected){
             if(signal.isCanceled()){failed=selected.size()-removed;break;}
-            try{if(unchanged(i,read(i.uri,signal))&&!signal.isCanceled()&&DocumentsContract.deleteDocument(resolver,i.uri))removed++;else failed++;}
+            try{if(unchanged(i,read(i.uri,signal))&&!signal.isCanceled()&&DocumentsContract.deleteDocument(resolver,i.uri)){removed++;removedIds.add(i.uri.toString());}else failed++;}
             catch(Exception e){failed++;}
         }
         return new int[]{removed,failed};
