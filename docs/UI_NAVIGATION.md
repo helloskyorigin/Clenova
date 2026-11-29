@@ -64,3 +64,7 @@
 ## Compact Tools landing
 
 - Approved face only: two columns, six Clean tiles and four Optimize tiles, short labels, no subtitles or legacy utility rows. Existing floating 2+1 navigation and settings control retained. Tile taps reuse the current media, file, usage and compressor engines/screens; no new inner layout or deletion behavior. Manage files temporarily opens the existing Clean dashboard, keeping Downloads and Unnecessary files reachable until the dedicated inner screen is designed. Contacts Cleaner, App Manager, Speaker Cleaner and Internet Speed Test source remains intact but is hidden from this landing. Home navigation smoke updated to assert the ten tiles and existing compressor routes; legacy hidden utility entry checks no longer run from this face.
+
+## Manual Duplicates (Tools)
+
+- Native gallery face only for direct Tools entry: pale-blue measured summary, filter, three-column real thumbnails with independent accessible selection and locked retained originals, fixed Delete button. Refresh discards selection and performs a fresh scan. No app approval screen: Delete invokes existing fresh duplicate identity/protection verification then Android Trash consent, with no permanent deletion. Cancel returns to gallery or Tools on missing permission, result uses verified receipt counts only; Done returns to Tools. Android below 11 is read-only. Batch cap 100 remains. Home Agent plan and other inner tools unchanged. Added permission-cancel route smoke check; real manual Trash consent and device UI still require verification.

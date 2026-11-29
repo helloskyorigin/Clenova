@@ -151,7 +151,14 @@ for label in labels:
     assert any(n.get('content-desc')==label and n.get('clickable')=='true' for n in nodes), 'Missing tile '+label
 assert not any(n.get('text') in ('Contacts Cleaner','App Manager','Speaker Cleaner','Internet Speed Test','Storage cleanup') for n in nodes), 'Unexpected legacy tool on face'
 PY2
-tools_tap build/home-evidence/tools.xml 'Swipe photos'
+tools_tap build/home-evidence/tools.xml 'Duplicates'
+tools_dump manual_duplicates_permission
+grep -F 'Media access needed' build/home-evidence/manual_duplicates_permission.xml
+adb shell input keyevent 4
+sleep 1
+tools_dump tools_after_duplicate_cancel
+verify_nav build/home-evidence/tools_after_duplicate_cancel.xml Tools
+tools_tap build/home-evidence/tools_after_duplicate_cancel.xml 'Swipe photos'
 tools_dump swipe_entry
 grep -F 'Swipe Photos' build/home-evidence/swipe_entry.xml
 adb shell input keyevent 4
