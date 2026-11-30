@@ -16,7 +16,9 @@ final class AgentSmartSheet extends Dialog {
     private final FrameLayout root;
     private final LinearLayout panel,body,header;
     private final ScrollView scroll;
-    private final TextView expand;
+    private final TextView expand,heading,closeControl;
+    private View workspace;
+    private Runnable workspaceBack;
     private final float density;
     private ValueAnimator animation;
     private boolean expanded,closing;
@@ -34,9 +36,9 @@ final class AgentSmartSheet extends Dialog {
         FrameLayout handle=new FrameLayout(activity);View bar=new View(activity);GradientDrawable barBg=new GradientDrawable();barBg.setColor(colors.muted);barBg.setCornerRadius(dp(4));bar.setBackground(barBg);bar.setAlpha(.5f);handle.addView(bar,new FrameLayout.LayoutParams(dp(38),dp(4),Gravity.CENTER));panel.addView(handle,new LinearLayout.LayoutParams(-1,dp(40)));
         handle.setContentDescription(expanded?collapseLabel:expandLabel);handle.setFocusable(true);handle.setOnClickListener(v->snap(!this.expanded,true));
         header=new LinearLayout(activity);header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView heading=new TextView(activity);heading.setText(title);UiKit.typography(heading,19,colors.ink,700);header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
+        heading=new TextView(activity);heading.setText(title);UiKit.typography(heading,19,colors.ink,700);header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
         expand=control(activity,"⌃",colors);header.addView(expand,new LinearLayout.LayoutParams(dp(48),dp(48)));expand.setOnClickListener(v->snap(!this.expanded,true));
-        TextView close=control(activity,"×",colors);close.setContentDescription(closeLabel);close.setOnClickListener(v->close());header.addView(close,new LinearLayout.LayoutParams(dp(48),dp(48)));panel.addView(header,new LinearLayout.LayoutParams(-1,-2));
+        closeControl=control(activity,"×",colors);closeControl.setContentDescription(closeLabel);closeControl.setOnClickListener(v->close());header.addView(closeControl,new LinearLayout.LayoutParams(dp(48),dp(48)));panel.addView(header,new LinearLayout.LayoutParams(-1,-2));
         scroll=new ScrollView(activity);scroll.setFillViewport(false);scroll.setVerticalScrollBarEnabled(false);body=new LinearLayout(activity);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(0,dp(8),0,dp(12));scroll.addView(body,new ScrollView.LayoutParams(-1,-2));panel.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         handle.setOnTouchListener((v,e)->{switch(e.getActionMasked()){
             case MotionEvent.ACTION_DOWN:cancelAnimation();startY=e.getRawY();startHeight=panel.getHeight();return true;
@@ -62,6 +64,12 @@ final class AgentSmartSheet extends Dialog {
         UiPolish.Palette colors=UiPolish.palette(UiKit.dark(activity,new AppPreferences(activity).appearance()));
         header.addView(UiKit.headerIcon(activity,icon,label,colors.accent,UiKit.dark(activity,new AppPreferences(activity).appearance()),action),1,new LinearLayout.LayoutParams(dp(48),dp(48)));
     }
+    void setWorkspace(String title,View content,Runnable back,boolean full){
+        if(workspace!=null)panel.removeView(workspace);else panel.removeView(scroll);
+        workspace=content;workspaceBack=back;heading.setText(title);panel.addView(content,new LinearLayout.LayoutParams(-1,0,1));
+        if(full){expanded=true;snap(true,true);}
+    }
+    @Override public void onBackPressed(){close();}
     void hideExpandControl(){expand.setVisibility(View.GONE);expand.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
     LinearLayout body(){return body;}
     boolean expanded(){return expanded;}
@@ -75,6 +83,6 @@ final class AgentSmartSheet extends Dialog {
         cancelAnimation();if(!motion||!animate){setHeight(end);return;}
         animation=ValueAnimator.ofInt(panel.getHeight(),end);animation.setDuration(UiPolish.STANDARD_MOTION_MS);animation.setInterpolator(new android.view.animation.DecelerateInterpolator());animation.addUpdateListener(a->setHeight((int)a.getAnimatedValue()));animation.start();
     }
-    void close(){if(closing)return;closing=true;cancelAnimation();panel.animate().cancel();if(motion&&panel.getHeight()>0)panel.animate().translationY(panel.getHeight()).setDuration(UiPolish.SHEET_CLOSE_MS).withEndAction(()->{if(isShowing())dismiss();}).start();else dismiss();}
+    void close(){if(closing)return;if(workspaceBack!=null){workspaceBack.run();return;}closing=true;cancelAnimation();panel.animate().cancel();if(motion&&panel.getHeight()>0)panel.animate().translationY(panel.getHeight()).setDuration(UiPolish.SHEET_CLOSE_MS).withEndAction(()->{if(isShowing())dismiss();}).start();else dismiss();}
     @Override public void dismiss(){cancelAnimation();panel.animate().cancel();super.dismiss();}
 }

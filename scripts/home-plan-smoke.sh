@@ -61,6 +61,8 @@ wait_label(){
 }
 wait_label home 'Review plan'
 tap home 'Review plan'
+wait_label plan 'Expand sheet'
+tap plan 'Expand sheet'
 wait_label plan 'Duplicate photos'
 tap plan 'Duplicate photos'
 wait_label duplicates 'Save selection'
