@@ -479,9 +479,9 @@ public final class MainActivity extends Activity {
     private int surface(int c){
         if(!dark)return c;
         switch(c){
-            case 0xffeeeef0:case 0xffe6e6eb:case 0xffe5e5ea:case 0xffdfe2e8:case 0xffdcdce1:return 0xff38383c;
-            case 0xffe7e7ec:case 0xfff0f0f3:case 0xffe4e8ee:return 0xff343438;
-            case 0xfff0f4fa:return 0xff29394a;
+            case 0xffeeeef0:case 0xffe6e6eb:case 0xffe5e5ea:case 0xffdfe2e8:case 0xffdcdce1:return UiPolish.DARK.divider;
+            case 0xffe7e7ec:case 0xfff0f0f3:case 0xffe4e8ee:return UiPolish.DARK.border;
+            case 0xfff0f4fa:return UiPolish.DARK.tint;
             case 0xffe8f6ec:case 0xffeaf7ee:case 0xffe5f5e9:return 0xff203d2b;
             case 0xffc7c7cc:return 0xff72727a;
             default:return c;
@@ -544,7 +544,7 @@ public final class MainActivity extends Activity {
             super(MainActivity.this);setOrientation(VERTICAL);setBackgroundColor(BG);
             int gutter=dp(UiKit.gutter(MainActivity.this));
             setPadding(gutter,v(8),gutter,v(8));
-            LinearLayout top=row();top.setMinimumHeight(dp(48));weight(top,txt("Home",30,INK,700));
+            LinearLayout top=row();top.setMinimumHeight(dp(48));weight(top,txt("Home",UiPolish.TITLE_SP,INK,700));
             add(top,headerControl("settings",tr("Settings"),INK,MainActivity.this::openSettings),dp(48),dp(48));add(this,top,-1,-2);space(this,6);
             ScrollView scroll=new ScrollView(MainActivity.this);scroll.setFillViewport(false);scroll.setVerticalScrollBarEnabled(false);scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
             LinearLayout body=column();body.setPadding(0,v(2),0,v(8));scroll.addView(body,new ScrollView.LayoutParams(-1,-2));
@@ -634,8 +634,8 @@ public final class MainActivity extends Activity {
     }
     private TextView homeAction(LinearLayout parent,String label,boolean primary,Runnable action){
         android.widget.Button button=new android.widget.Button(this);button.setText(tr(label));button.setAllCaps(false);button.setLetterSpacing(0);button.setStateListAnimator(null);
-        UiKit.typography(button,15,primary?Color.WHITE:BLUE,600);button.setGravity(Gravity.CENTER);
-        button.setMinHeight(dp(primary?52:48));button.setMinimumHeight(dp(primary?52:48));button.setMinWidth(0);button.setMinimumWidth(0);button.setPadding(dp(14),dp(10),dp(14),dp(10));
+        UiKit.typography(button,UiPolish.ACTION_SP,primary?Color.WHITE:BLUE,600);button.setGravity(Gravity.CENTER);
+        button.setMinHeight(dp(primary?UiPolish.PRIMARY_HEIGHT:UiPolish.SECONDARY_HEIGHT));button.setMinimumHeight(dp(primary?UiPolish.PRIMARY_HEIGHT:UiPolish.SECONDARY_HEIGHT));button.setMinWidth(0);button.setMinimumWidth(0);button.setPadding(dp(14),dp(10),dp(14),dp(10));
         tap(button,primary?BLUE:PALE,UiPolish.BUTTON_RADIUS,action);add(parent,button,-1,-2);return button;
     }
     private LinearLayout homeShortcut(String label,String glyph,Runnable action){
@@ -711,7 +711,7 @@ public final class MainActivity extends Activity {
         LinearLayout hero=column();hero.setGravity(Gravity.CENTER_HORIZONTAL);
         add(hero,new LivingAgentOrb(this,AgentOrbState.IDLE,true),dp(compact?132:170),dp(compact?116:160));space(hero,compact?5:12);
         add(hero,centered("How can I help?",28,INK,700),-1,-2);space(hero,6);
-        add(hero,centered("Your personal phone agent.",14,GRAY,400),-1,-2);add(body,hero,-1,-2);space(body,compact?16:25);
+        add(hero,centered("Your personal phone agent.",14,UiPolish.palette(dark).signature,500),-1,-2);add(body,hero,-1,-2);space(body,compact?16:25);
         add(body,agentSuggestion("sparkles","Clean my phone",0),-1,dp(50));space(body,8);
         add(body,agentSuggestion("storage_drive","Free up storage",0),-1,dp(50));space(body,8);
         add(body,agentSuggestion("images","Organize my photos",7),-1,dp(50));space(body,8);
@@ -964,7 +964,7 @@ public final class MainActivity extends Activity {
     private LinearLayout toolsScreen(){
         LinearLayout root=column();root.setBackgroundColor(BG);
         root.setPadding(dp(UiKit.gutter(this)),v(8),dp(UiKit.gutter(this)),v(8));
-        LinearLayout top=row();top.setMinimumHeight(dp(48));weight(top,txt("Tools",30,INK,700));
+        LinearLayout top=row();top.setMinimumHeight(dp(48));weight(top,txt("Tools",UiPolish.TITLE_SP,INK,700));
         add(top,headerControl("settings",tr("Settings"),INK,this::openSettings),dp(48),dp(48));add(root,top,-1,-2);space(root,6);
         ScrollView scroll=new ScrollView(this);toolsScroll=scroll;scroll.setVerticalScrollBarEnabled(false);scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         LinearLayout body=column();body.setPadding(0,v(4),0,v(8));scroll.addView(body,new ScrollView.LayoutParams(-1,-2));root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1f));
@@ -1100,7 +1100,7 @@ public final class MainActivity extends Activity {
         LinearLayout body=column();body.setPadding(0,v(18),0,v(12));scroll.addView(body,new ScrollView.LayoutParams(-1,-2));root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1f));return body;
     }
     private void scanButton(LinearLayout root,String label,boolean primary,Runnable action){
-        TextView button=centered(label,16,primary?Color.WHITE:INK,600);tap(button,primary?BLUE:WHITE,26,action);add(root,button,-1,dp(52));
+        TextView button=centered(label,UiPolish.ACTION_SP,primary?Color.WHITE:INK,600);tap(button,primary?BLUE:WHITE,UiPolish.BUTTON_RADIUS,action);add(root,button,-1,dp(UiPolish.PRIMARY_HEIGHT));
     }
     private void startSmartScan(){
         if(runningScan!=null)return;
@@ -2435,7 +2435,7 @@ public final class MainActivity extends Activity {
         LinearLayout body=column();body.setPadding(0,v(6),0,v(16));scroll.addView(body,new ScrollView.LayoutParams(-1,-2));root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1f));
         LinearLayout hero=row();hero.setMinimumHeight(dp(88));hero.setBackground(round(WHITE,20));hero.setPadding(dp(10),dp(8),dp(14),dp(8));
         add(hero,new LivingAgentOrb(this,AgentOrbState.IDLE,true),dp(82),dp(76));gap(hero,10);
-        LinearLayout identity=column();add(identity,txt("Your Agent",18,INK,700),-1,-2);space(identity,5);
+        LinearLayout identity=column();add(identity,txt("Your Agent",18,UiPolish.palette(dark).signature,700),-1,-2);space(identity,5);
         add(identity,txt("Intelligence with control.",12,GRAY,400),-1,-2);weight(hero,identity);add(body,hero,-1,-2);space(body,24);
         add(body,txt("PREFERENCES",11,GRAY,600),-1,-2);space(body,9);
         add(body,agentSettingsRow("language","Agent language",AgentReplyLanguage.name(prefs.agentLanguage())),-1,-2);space(body,7);
@@ -4385,7 +4385,7 @@ public final class MainActivity extends Activity {
     }
     private LinearLayout navigation() {
         LinearLayout outer=row();LinearLayout pill=row();int height=navHeight();
-        GradientDrawable shell=round(WHITE,32);shell.setStroke(dp(1),UiPolish.palette(dark).border);pill.setBackground(shell);
+        GradientDrawable shell=round(WHITE,UiPolish.NAV_RADIUS);shell.setStroke(dp(1),UiPolish.palette(dark).border);pill.setBackground(shell);
         pill.setPadding(dp(4),dp(4),dp(4),dp(4));outer.addView(pill,new LinearLayout.LayoutParams(0,height,1f));
         int selected=currentDashboard();
         pill.addView(navItem("Home","home",NavigationPresentation.HOME,selected==NavigationPresentation.HOME,false),new LinearLayout.LayoutParams(0,-1,1f));
@@ -4400,7 +4400,7 @@ public final class MainActivity extends Activity {
         int tint=primary?Color.WHITE:active?BLUE:INK;
         add(l,new Glyph(this,icon,tint),dp(23),dp(23));add(l,new View(this),1,dp(3));
         TextView name=centered(label,11,tint,active||primary?700:500);name.setMaxLines(2);name.setEllipsize(android.text.TextUtils.TruncateAt.END);name.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);add(l,name,-1,-2);
-        tap(l,primary?UiPolish.CTA_BLUE:active?PALE:WHITE,32,()->switchDashboard(target));l.setSelected(active);
+        tap(l,primary?UiPolish.CTA_BLUE:active?PALE:WHITE,UiPolish.NAV_RADIUS,()->switchDashboard(target));l.setSelected(active);
         // A nested cleanup screen belongs to Tools, but tapping Tools returns to its landing.
         if(active&&!(target==NavigationPresentation.TOOLS&&cleanVisible))l.setOnClickListener(w->{});
         l.setContentDescription(tr(label)+(active?", selected":""));markNavigationRole(l);return l;
@@ -4414,7 +4414,7 @@ public final class MainActivity extends Activity {
         @Override protected void onDraw(Canvas c){
             float s=Math.min(getWidth(),getHeight())/24f; c.save();
             c.translate((getWidth()-s*24)/2,(getHeight()-s*24)/2);c.scale(s,s);
-            p.setColor(tint);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.9f);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
+            p.setColor(tint);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(UiPolish.ICON_STROKE);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
             switch(type){
                 case "home": path(c,3,11,12,3,21,11,21,21,3,21,3,11);path(c,9,21,9,14,15,14,15,21);break;
                 case "sparkles":{

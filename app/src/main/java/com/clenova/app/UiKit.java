@@ -39,7 +39,15 @@ final class UiKit {
         GradientDrawable d=shape(c,p.card,UiPolish.CARD_RADIUS);d.setStroke(dp(c,1),p.border);return d;
     }
     static RippleDrawable ripple(Context c,int fill,float radius,boolean dark){
-        return new RippleDrawable(ColorStateList.valueOf(UiPolish.palette(dark).ripple),shape(c,fill,radius),shape(c,0xffffffff,radius));
+        UiPolish.Palette p=UiPolish.palette(dark);
+        boolean darkFill=UiPolish.luminance(fill)<.22;
+        int feedback=darkFill?0x30ffffff:0x180055ff;
+        int focused=darkFill?0x40ffffff:0x260055ff;
+        ColorStateList states=new ColorStateList(new int[][]{
+            new int[]{-android.R.attr.state_enabled},new int[]{android.R.attr.state_focused},
+            new int[]{android.R.attr.state_pressed},new int[]{}
+        },new int[]{0,focused,feedback,p.ripple});
+        return new RippleDrawable(states,shape(c,fill,radius),shape(c,0xffffffff,radius));
     }
     static Typeface font(int weight){
         int w=UiPolish.fontWeight(weight);
@@ -48,6 +56,8 @@ final class UiKit {
     }
     static void typography(TextView t,float size,int color,int weight){
         t.setTextSize(size);t.setTextColor(color);t.setTypeface(font(weight));t.setIncludeFontPadding(false);
+        // Keep individual screen dimensions intact; use a common optical rhythm for multiline copy.
+        t.setLineSpacing(dp(t.getContext(),1),1f);
     }
     static void buttonSurface(TextView t,int fill,int textColor,boolean dark){
         t.setBackground(ripple(t.getContext(),UiPolish.buttonFill(fill,textColor),UiPolish.BUTTON_RADIUS,dark));
@@ -62,7 +72,7 @@ final class UiKit {
     }
     private static final class LineIcon extends Drawable{
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);private final String kind;private final int size;
-        LineIcon(Context c,String kind,int tint){this.kind=kind;size=dp(c,UiPolish.ICON_SIZE);paint.setColor(tint);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.85f);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);}
+        LineIcon(Context c,String kind,int tint){this.kind=kind;size=dp(c,UiPolish.ICON_SIZE);paint.setColor(tint);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(UiPolish.ICON_STROKE);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);}
         @Override public int getIntrinsicWidth(){return size;}
         @Override public int getIntrinsicHeight(){return size;}
         private void line(Canvas c,float... pts){Path p=new Path();p.moveTo(pts[0],pts[1]);for(int i=2;i<pts.length;i+=2)p.lineTo(pts[i],pts[i+1]);c.drawPath(p,paint);}

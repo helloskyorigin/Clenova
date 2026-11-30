@@ -29,7 +29,7 @@ final class AgentSmartSheet extends Dialog {
         root=new FrameLayout(activity);root.setBackgroundColor(Color.TRANSPARENT);
         View shade=new View(activity);shade.setBackgroundColor(0x550d1724);shade.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);root.addView(shade,new FrameLayout.LayoutParams(-1,-1));shade.setOnClickListener(v->close());
         panel=new LinearLayout(activity);panel.setOrientation(LinearLayout.VERTICAL);panel.setClickable(true);
-        GradientDrawable shell=new GradientDrawable();shell.setColor(colors.card);float radius=dp(26);shell.setCornerRadii(new float[]{radius,radius,radius,radius,0,0,0,0});panel.setBackground(shell);panel.setPadding(dp(18),dp(2),dp(18),dp(12));
+        GradientDrawable shell=new GradientDrawable();shell.setColor(colors.card);float radius=dp(UiPolish.SHEET_RADIUS);shell.setCornerRadii(new float[]{radius,radius,radius,radius,0,0,0,0});panel.setBackground(shell);panel.setPadding(dp(UiPolish.SHEET_PAD),dp(2),dp(UiPolish.SHEET_PAD),dp(12));
         root.addView(panel,new FrameLayout.LayoutParams(-1,0,Gravity.BOTTOM));
         FrameLayout handle=new FrameLayout(activity);View bar=new View(activity);GradientDrawable barBg=new GradientDrawable();barBg.setColor(colors.muted);barBg.setCornerRadius(dp(4));bar.setBackground(barBg);bar.setAlpha(.5f);handle.addView(bar,new FrameLayout.LayoutParams(dp(38),dp(4),Gravity.CENTER));panel.addView(handle,new LinearLayout.LayoutParams(-1,dp(40)));
         handle.setContentDescription(expanded?collapseLabel:expandLabel);handle.setFocusable(true);handle.setOnClickListener(v->snap(!this.expanded,true));
@@ -50,7 +50,7 @@ final class AgentSmartSheet extends Dialog {
         root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(b-t!=ob-ot&&b>t&&!closing)snap(this.expanded,false);});
         setContentView(root);
         Window window=getWindow();if(window!=null){window.setBackgroundDrawableResource(android.R.color.transparent);window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);window.setWindowAnimations(0);window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);}
-        setOnShowListener(d->{Window w=getWindow();if(w!=null)w.setLayout(-1,-1);root.post(()->{if(isShowing()&&!closing){snap(this.expanded,false);if(motion){panel.setTranslationY(panel.getHeight());panel.animate().translationY(0).setDuration(220).start();}}});});
+        setOnShowListener(d->{Window w=getWindow();if(w!=null)w.setLayout(-1,-1);root.post(()->{if(isShowing()&&!closing){snap(this.expanded,false);if(motion){panel.setTranslationY(panel.getHeight());panel.animate().translationY(0).setDuration(UiPolish.STANDARD_MOTION_MS).start();}}});});
         updateLabels(expandLabel,collapseLabel,handle);
         // Update accessibility labels after each size change.
         expand.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->updateLabels(expandLabel,collapseLabel,handle));
@@ -68,8 +68,8 @@ final class AgentSmartSheet extends Dialog {
         if(closing||root.getHeight()<=0)return;expanded=full;int end=full?fullHeight():SmartSheetPolicy.initial(kind,root.getHeight());
         expand.setText(full?"⌄":"⌃");String label=full?"Collapse sheet":"Expand sheet";expand.setContentDescription(label);panel.getChildAt(0).setContentDescription(label);
         cancelAnimation();if(!motion||!animate){setHeight(end);return;}
-        animation=ValueAnimator.ofInt(panel.getHeight(),end);animation.setDuration(220);animation.setInterpolator(new android.view.animation.DecelerateInterpolator());animation.addUpdateListener(a->setHeight((int)a.getAnimatedValue()));animation.start();
+        animation=ValueAnimator.ofInt(panel.getHeight(),end);animation.setDuration(UiPolish.STANDARD_MOTION_MS);animation.setInterpolator(new android.view.animation.DecelerateInterpolator());animation.addUpdateListener(a->setHeight((int)a.getAnimatedValue()));animation.start();
     }
-    void close(){if(closing)return;closing=true;cancelAnimation();panel.animate().cancel();if(motion&&panel.getHeight()>0)panel.animate().translationY(panel.getHeight()).setDuration(180).withEndAction(()->{if(isShowing())dismiss();}).start();else dismiss();}
+    void close(){if(closing)return;closing=true;cancelAnimation();panel.animate().cancel();if(motion&&panel.getHeight()>0)panel.animate().translationY(panel.getHeight()).setDuration(UiPolish.SHEET_CLOSE_MS).withEndAction(()->{if(isShowing())dismiss();}).start();else dismiss();}
     @Override public void dismiss(){cancelAnimation();panel.animate().cancel();super.dismiss();}
 }
