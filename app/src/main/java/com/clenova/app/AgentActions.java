@@ -22,8 +22,8 @@ final class AgentActions {
         // Reject ambiguous multi-action requests and arbitrary instructions. Always show plan before routing.
         if(q.contains(" and ")||q.contains(";")||q.contains(" except ")||q.contains(" without ")||q.contains("don't ")||q.contains("do not ")||q.contains(" not "))return -1;
         // Copy-only optimization is local and requires an explicit, single-category request.
-        if(q.matches("(?:(?:please |can you |help me )?compress (?:my |a |some |the )?(?:photos?|pictures?|images?)|(?:open |start )(?:the )?photo compressor|(?:my |mere )?(?:photos?|images?) (?:ko )?compress (?:karo|kar do|karde)|(?:फोटो|फ़ोटो) (?:को )?(?:कंप्रेस|छोटा) (?:करो|कर दो))[?!. ]*"))return PHOTO_COMPRESS;
-        if(q.matches("(?:(?:please |can you |help me )?compress (?:my |a |some |the )?videos?|(?:open |start )(?:the )?video compressor|(?:my |mere )?videos? (?:ko )?compress (?:karo|kar do|karde)|वीडियो (?:को )?(?:कंप्रेस|छोटा) (?:करो|कर दो))[?!. ]*"))return VIDEO_COMPRESS;
+        if(q.matches("(?:(?:please |can you |help me )?compress (?:my |a |some |the )?(?:photos?|pictures?|images?)|(?:open |start )(?:the )?photo compressor|(?:my |mere |meri |mera )?(?:photos?|images?) (?:ko )?compress (?:karo|kar do|karde)|(?:फोटो|फ़ोटो) (?:को )?(?:कंप्रेस|छोटा) (?:करो|कर दो))[?!. ]*"))return PHOTO_COMPRESS;
+        if(q.matches("(?:(?:please |can you |help me )?compress (?:my |a |some |the )?videos?|(?:open |start )(?:the )?video compressor|(?:my |mere |meri |mera )?videos? (?:ko )?compress (?:karo|kar do|karde)|वीडियो (?:को )?(?:कंप्रेस|छोटा) (?:करो|कर दो))[?!. ]*"))return VIDEO_COMPRESS;
         if(q.matches("(review|find|show)( my)? (exact )?duplicate (photos|pictures|images)"))return 1;
         if(q.matches("(find|review|show)( my)? (unused apps|apps i rarely use|rarely used apps)"))return 2;
         if(q.matches("(protect|review|manage)( my)? (files|photos|file protection|protection settings)"))return 3;

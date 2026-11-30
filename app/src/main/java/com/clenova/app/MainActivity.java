@@ -444,8 +444,8 @@ public final class MainActivity extends Activity {
         // Do not retain visible media results across backgrounding; selected-photo access may change.
         if(dupTrashPending||verifyingCleanup||requestingScan||agentPermissionPending)return;
         if(manualMedia()){if(runningScan!=null){runningScan.cancel();runningScan=null;}clearScanRequest();scanResult=null;showTools();return;}
-        if(runningScan!=null){runningScan.cancel();runningScan=null;scanVisible=false;scanReviewVisible=false;scanResult=null;showClean();}
-        else if(scanResult!=null){scanResult=null;if(cleanVisible&&!settingsVisible)showClean();}
+        if(runningScan!=null){runningScan.cancel();runningScan=null;scanVisible=false;scanReviewVisible=false;scanResult=null;if(agentTaskOrigin)showAgent();else showClean();}
+        else if(scanResult!=null){scanResult=null;if(cleanVisible&&!settingsVisible){if(agentTaskOrigin)showAgent();else showClean();}}
     }
     @Override protected void onDestroy(){
         cancelAgentDeviceJob();
@@ -862,7 +862,7 @@ public final class MainActivity extends Activity {
         final int accessAtStart=ToolAccess.mediaMask(this);
         final SmartMediaScan job=new SmartMediaScan(this,prefs,protectedFiles,protectedFolders);agentScan=job;final String chat=activeChat.id;showAgent();
         new Thread(()->{try{SmartMediaScan.Progress callback=(stage,done,total)->{if(done!=total&&done%16!=0)return;runOnUiThread(()->{if(agentScan!=job||isDestroyed()||!agentForeground)return;agentWorkState=AgentOrbState.scanStage(stage);if(agentWorkOrb!=null)agentWorkOrb.setState(agentWorkState);agentStage=tr(new String[]{"Reading media library","Checking exact duplicates","Classifying media","Comparing similar photos"}[stage]);if(agentProgressText!=null)agentProgressText.setText(agentStage+(total>0?" · "+done+" / "+total:""));if(agentProgressBar!=null){agentProgressBar.setIndeterminate(total<=0);if(total>0){agentProgressBar.setMax(total);agentProgressBar.setProgress(done);}}});};
-            SmartMediaScan.Result result=task==5?job.runVideos(callback):task==0?job.run(callback):job.runPhotos(callback);
+            SmartMediaScan.Result result=task==5?job.runVideos(callback):task==0?job.run(callback):(task==1||task==6)?job.runExactAndScreenshots(callback):job.runPhotos(callback);
             runOnUiThread(()->{if(agentScan!=job||isDestroyed()||activeChat==null||!activeChat.id.equals(chat))return;agentScan=null;if(accessAtStart!=ToolAccess.mediaMask(this)||!agentHasAccess(task)){appendAgent(false,"Media access changed. No results are available.",-1);showAgent();return;}agentLiveResult=result;agentResultChat=chat;agentResultTask=task;agentResultAccess=accessAtStart;scanResult=result;if(result.imagesScanned||result.videosScanned)recordHistory(null,"agent_scan","Agent scan finished",(result.partial||result.limited?"Partial coverage · ":"")+"Accessible media checked. No files removed.",0,result.examined,false);appendAgent(false,AgentReplyLanguage.scan(prefs.resolvedAgentLanguage(),result.examined,result.partial||result.limited),-1);showAgent();});
         }catch(Exception ex){runOnUiThread(()->{if(agentScan!=job||isDestroyed())return;agentScan=null;appendAgent(false,"Analysis could not finish. No files were removed.",-1);showAgent();});}},"Clenova-agent-scan").start();
     }
@@ -1107,6 +1107,8 @@ public final class MainActivity extends Activity {
         if(cleanScroll!=null){cleanScrollY=cleanScroll.getScrollY();cleanScroll=null;}
         scanVisible=true;scanReviewVisible=false;scanResult=null;
         final boolean videoOnly=videoAfterScan,photoOnly=dupAfterScan||similarAfterScan||shotAfterScan;
+        // Home combines photo selections across categories, so keep its shared full photo scan.
+        final boolean exactOnly=homePhotoCategory==0&&(dupAfterScan||shotAfterScan);
         final int accessAtStart=ToolAccess.mediaMask(this);
         final SmartMediaScan job=new SmartMediaScan(this,prefs,protectedFiles,protectedFolders);runningScan=job;
         LinearLayout root=scanShell(manualDuplicates?"Duplicates":manualSimilar?"Similar photos":manualShots?"Screenshots":videoOnly?"Large videos":"Smart Scan",this::cancelSmartScan),body=scanBody(root);
@@ -1118,7 +1120,7 @@ public final class MainActivity extends Activity {
         LinearLayout status=card();scanStatus=txt("Reading media library",15,INK,600);add(status,scanStatus,-1,-2);space(status,13);
         scanBar=new android.widget.ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
         scanBar.setIndeterminate(true);scanBar.setIndeterminateTintList(ColorStateList.valueOf(BLUE));scanBar.setProgressTintList(ColorStateList.valueOf(BLUE));add(status,scanBar,-1,dp(8));space(status,12);
-        add(status,txt(videoOnly?"Large videos":photoOnly?"Duplicate photos · Similar photos · Screenshots":"Duplicate photos · Similar photos · Large videos · Screenshots",12,GRAY,400),-1,-2);add(body,status,-1,-2);space(body,16);
+        add(status,txt(videoOnly?"Large videos":exactOnly?"Duplicate photos · Screenshots":photoOnly?"Duplicate photos · Similar photos · Screenshots":"Duplicate photos · Similar photos · Large videos · Screenshots",12,GRAY,400),-1,-2);add(body,status,-1,-2);space(body,16);
         add(body,centered("Your files are safe during scanning.",12,GREEN,500),-1,-2);
         scanButton(root,"Cancel scan",false,this::cancelSmartScan);setContentView(root);
         new Thread(()->{
@@ -1130,7 +1132,7 @@ public final class MainActivity extends Activity {
                         scanBar.setIndeterminate(total<=0);if(total>0){scanBar.setMax(total);scanBar.setProgress(done);scanProgress.setText(done+" / "+total);}else scanProgress.setText(tr("Scanning"));
                     });
                 };
-                SmartMediaScan.Result result=videoOnly?job.runVideos(callback):photoOnly?job.runPhotos(callback):job.run(callback);
+                SmartMediaScan.Result result=videoOnly?job.runVideos(callback):exactOnly?job.runExactAndScreenshots(callback):photoOnly?job.runPhotos(callback):job.run(callback);
                 runOnUiThread(()->{if(runningScan!=job||isFinishing()||isDestroyed())return;runningScan=null;
                     if((homePhotoCategory!=0?!HomePlanPolicy.sameAccess(accessAtStart,ToolAccess.mediaMask(this),homePhotoCategory==3?2:1):accessAtStart!=ToolAccess.mediaMask(this))||!ToolAccess.has(this,scanScope())){scanResult=null;returnFromScan();folderToast("Media access changed. Scan again.");return;}
                     scanResult=result;
@@ -1405,7 +1407,8 @@ public final class MainActivity extends Activity {
     private void refreshFluidMedia(String message){
         fluidRefreshing=true;fluidStatus("Refreshing results");final boolean videos=manualVideos;
         final SmartMediaScan job=new SmartMediaScan(this,prefs,protectedFiles,protectedFolders);runningScan=job;
-        new Thread(()->{SmartMediaScan.Result fresh;try{fresh=videos?job.runVideos((stage,done,total)->{}):job.runPhotos((stage,done,total)->{});}catch(Exception e){fresh=new SmartMediaScan.Result();fresh.partial=true;fresh.limited=true;}final SmartMediaScan.Result updated=fresh;
+        final boolean exactOnly=manualDuplicates||manualShots;
+        new Thread(()->{SmartMediaScan.Result fresh;try{fresh=videos?job.runVideos((stage,done,total)->{}):exactOnly?job.runExactAndScreenshots((stage,done,total)->{}):job.runPhotos((stage,done,total)->{});}catch(Exception e){fresh=new SmartMediaScan.Result();fresh.partial=true;fresh.limited=true;}final SmartMediaScan.Result updated=fresh;
             runOnUiThread(()->{if(isDestroyed()||isFinishing()||runningScan!=job)return;runningScan=null;fluidRefreshing=false;verifyingCleanup=false;scanResult=updated;realDupSelected.clear();realSimilarSelected.clear();realVideoSelected.clear();shotSelected.clear();renderManualMedia();fluidNotice(message);});
         },"Clenova-fluid-refresh").start();
     }
@@ -1422,7 +1425,7 @@ public final class MainActivity extends Activity {
         scanButton(root,"Cancel",false,()->{job.cancel();runningScan=null;showRealDuplicates();});setContentView(root);}
         new Thread(()->{
             try{
-                SmartMediaScan.Result fresh=job.runPhotos((stage,done,total)->{});java.util.List<android.net.Uri> approved=DuplicateApproval.verified(before,fresh,selected);
+                SmartMediaScan.Result fresh=job.runExactAndScreenshots((stage,done,total)->{});java.util.List<android.net.Uri> approved=DuplicateApproval.verified(before,fresh,selected);
                 runOnUiThread(()->{
                     if(runningScan!=job||isDestroyed()||isFinishing())return;runningScan=null;
                     if(!ToolAccess.has(this,ToolAccess.PHOTOS)||!AccessDecision.sameScope(accessAtStart,ToolAccess.mediaMask(this),ToolAccess.PHOTOS)){scanResult=null;realDupSelected.clear();openRealDuplicates(false);folderToast("Media access changed. Review again.");return;}
@@ -1905,7 +1908,7 @@ public final class MainActivity extends Activity {
         final SmartMediaScan job=new SmartMediaScan(this,prefs,protectedFiles,protectedFolders);runningScan=job;
         realShotReview=true;Runnable cancel=()->{job.cancel();runningScan=null;showRealScreenshots();};if(manualShots)fluidStatus("Checking selected screenshots");else{LinearLayout root=scanShell("Review cleanup",cancel),body=scanBody(root);add(body,centered("Rechecking screenshot safety",20,INK,600),-1,-2);space(body,12);add(body,new android.widget.ProgressBar(this),dp(42),dp(42));scanButton(root,"Cancel",false,cancel);setContentView(root);}
         new Thread(()->{try{
-            SmartMediaScan.Result fresh=job.runPhotos((stage,done,total)->{});java.util.List<android.net.Uri> approved=ScreenshotApproval.verify(before,fresh,selected,keep);
+            SmartMediaScan.Result fresh=job.runExactAndScreenshots((stage,done,total)->{});java.util.List<android.net.Uri> approved=ScreenshotApproval.verify(before,fresh,selected,keep);
             runOnUiThread(()->{if(runningScan!=job||isDestroyed()||isFinishing())return;runningScan=null;
                 if(!ToolAccess.has(this,ToolAccess.PHOTOS)||!AccessDecision.sameScope(accessAtStart,ToolAccess.mediaMask(this),ToolAccess.PHOTOS)){scanResult=null;shotSelected.clear();openRealScreenshots(false);folderToast("Media access changed. Review again.");return;}
                 if(approved.isEmpty()){java.util.Arrays.fill(scanSelected,false);dupCache.evictAll();scanResult=fresh;shotSelected.clear();showRealScreenshots();folderToast("Files or protection changed. Review again.");return;}

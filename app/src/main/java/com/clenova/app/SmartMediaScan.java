@@ -68,6 +68,8 @@ final class SmartMediaScan {
     }
     Result run(Progress progress)throws Exception{return run(progress,true,true,true,true,true);}
     Result runPhotos(Progress progress)throws Exception{return run(progress,true,false,true,true,true);}
+    /** Exact hashing still runs to retain a copy and exclude duplicates from screenshots. */
+    Result runExactAndScreenshots(Progress progress)throws Exception{return run(progress,true,false,true,false,true);}
     Result runScheduled(Progress progress,boolean photos,boolean videos,boolean exact,boolean similar)throws Exception{
         return run(progress,photos,videos,exact,similar,false);
     }
