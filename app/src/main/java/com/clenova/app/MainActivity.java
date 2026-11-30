@@ -1386,7 +1386,7 @@ public final class MainActivity extends Activity {
         space(root,7);add(root,centered("Your originals stay safe.",12,GRAY,400),-1,-2);updateDuplicateFooter(count,amount,review);setContentView(root);
     }
     private void dismissDuplicateSheet(){
-        duplicateSafetyOverlay=null;AgentSmartSheet sheet=duplicateSheet;duplicateSheet=null;if(sheet!=null)sheet.dismiss();
+        if(duplicateSheet!=null)homeCleaningSurface=null;duplicateSafetyOverlay=null;AgentSmartSheet sheet=duplicateSheet;duplicateSheet=null;if(sheet!=null)sheet.dismiss();
     }
     private void presentDuplicateWorkspace(LinearLayout root,String title,boolean full,boolean oldHeader,Runnable back){
         if(isDestroyed()||isFinishing())return;
@@ -1398,7 +1398,7 @@ public final class MainActivity extends Activity {
         if(oldHeader&&root.getChildCount()>0)root.removeViewAt(0);
         root.setBackgroundColor(WHITE);root.setPadding(0,0,0,0);duplicateSheet.setWorkspace(tr(title),root,back,full);
     }
-    private void closeDuplicateTool(){if(dupTrashPending||verifyingCleanup)return;if(runningScan!=null){runningScan.cancel();runningScan=null;}clearScanRequest();showTools();}
+    private void closeDuplicateTool(){if(dupTrashPending||verifyingCleanup)return;if(duplicateSafetyOverlay!=null){cancelDuplicateSafety();return;}if(runningScan!=null){runningScan.cancel();runningScan=null;}clearScanRequest();showTools();}
     private void refreshDuplicates(){if(runningScan!=null||dupTrashPending||verifyingCleanup)return;scanResult=null;realDupVisible=false;duplicateSessionKeep.clear();openRealDuplicates(false);}
     private boolean duplicateSelectable(SmartMediaScan.Item item){return !item.protectedItem&&!duplicateSessionKeep.contains(item.uri.toString());}
     private void toggleDuplicate(SmartMediaScan.Item item){
@@ -1426,7 +1426,7 @@ public final class MainActivity extends Activity {
         if(scanResult.partial||scanResult.limited)add(body,txt("Partial scan results",12,GRAY,500),-1,-2);
         if(android.os.Build.VERSION.SDK_INT<30)add(body,txt("Android 11 or later is required to move files to Trash.",12,GRAY,500),-1,-2);
         thinRule(root);space(root,8);LinearLayout footer=row(),metric=column();add(metric,count,-1,-2);space(metric,3);add(metric,amount,-1,-2);weight(footer,metric);gap(footer,10);
-        tap(clean,BLUE,UiPolish.BUTTON_RADIUS,this::recheckDuplicateTrash);clean.setContentDescription(tr("Delete"));footer.addView(clean,new LinearLayout.LayoutParams(0,dp(52),1));add(root,footer,-1,-2);space(root,5);add(root,centered("Selected copies move to Android Trash.",11,GRAY,400),-1,-2);
+        tap(clean,BLUE,UiPolish.BUTTON_RADIUS,this::recheckDuplicateTrash);clean.setContentDescription(tr("Clean"));footer.addView(clean,new LinearLayout.LayoutParams(0,dp(52),1));add(root,footer,-1,-2);space(root,5);add(root,centered("Selected copies move to Android Trash.",11,GRAY,400),-1,-2);
         update.run();presentDuplicateWorkspace(root,"Duplicates",false,false,this::closeDuplicateTool);
     }
     private void duplicatePager(LinearLayout body,int page,int pages,Runnable previous,Runnable next){

@@ -91,7 +91,7 @@ adb shell pm grant "$pkg" android.permission.READ_MEDIA_IMAGES
 adb shell pm grant "$pkg" android.permission.READ_MEDIA_VIDEO
 adb shell appops set "$pkg" GET_USAGE_STATS ignore
 start_tools all
-route duplicates 'Duplicates' 'Duplicates' 'Delete' 'Delete'
+route duplicates 'Duplicates' 'Duplicates' 'Clean' 'Clean'
 route similar 'Similar photos' 'Similar photos' 'Delete' 'Delete'
 route videos 'Large videos' 'Large videos' 'Delete' 'Delete'
 route screenshots 'Screenshots' 'Screenshots' 'Delete' 'Delete'

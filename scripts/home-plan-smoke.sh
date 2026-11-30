@@ -130,6 +130,8 @@ wait_label home_after_cancel 'Review plan'
 tap home_after_cancel Tools
 wait_label tools 'Duplicates'
 tap tools 'Duplicates'
+wait_label manual_duplicates 'Expand sheet'
+tap manual_duplicates 'Expand sheet'
 wait_label manual_duplicates 'clenova-qa-b.png'
 # Read the exact locked and selectable fixture identities, regardless of MediaStore ordering.
 mapfile -t fixture_roles < <(python3 - build/home-plan-evidence/manual_duplicates.xml <<'PY'
@@ -154,9 +156,14 @@ remove="${fixture_roles[1]}"
 [[ "$keep" =~ ^clenova-qa-[ab]\.png$ && "$remove" =~ ^clenova-qa-[ab]\.png$ && "$keep" != "$remove" ]]
 adb shell test -f "$fixture/$keep"
 adb shell test -f "$fixture/$remove"
+tap manual_duplicates "$remove"
+wait_label manual_photo_preview "Photo preview"
+grep -F "Resolution" build/home-plan-evidence/manual_photo_preview.xml
+tap manual_photo_preview Done
+wait_label manual_duplicates "$remove, Not selected"
 tap manual_duplicates "$remove, Not selected"
 wait_label manual_selected '1 selected'
-tap manual_selected Delete
+tap manual_selected Clean
 # Confirm only an Android system MediaProvider consent button, never an in-app lookalike.
 consent=""
 for attempt in $(seq 1 25); do
@@ -194,7 +201,10 @@ done
 adb shell test -f "$fixture/$keep"
 if adb shell test -f "$fixture/$remove"; then echo 'Selected fixture still present' >&2; exit 1; fi
 adb shell ls -a "$fixture" | grep -F ".trashed-" | grep -F "$remove"
-wait_label manual_after_trash 'No removable duplicates found'
+wait_label manual_after_trash 'Cleanup complete'
+grep -F '1 / 1 files confirmed in Android Trash' build/home-plan-evidence/manual_after_trash.xml
+tap manual_after_trash 'Back to Tools'
+wait_label manual_return_tools 'Tools, selected'
 echo 'Manual duplicate native Trash and retained fixture verified'
 
 
