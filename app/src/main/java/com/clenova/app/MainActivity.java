@@ -604,13 +604,14 @@ public final class MainActivity extends Activity {
             space(this,6);add(this,navigation(),-1,navHeight());refresh();
         }
         @Override protected void onAttachedToWindow(){super.onAttachedToWindow();AutopilotScheduler.state(MainActivity.this).registerOnSharedPreferenceChangeListener(autoListener);post(()->{if(isAttachedToWindow())refresh();});}
-        @Override protected void onDetachedFromWindow(){AutopilotScheduler.state(MainActivity.this).unregisterOnSharedPreferenceChangeListener(autoListener);clearPreviews();super.onDetachedFromWindow();}
-        private void clearPreviews(){
+        @Override protected void onDetachedFromWindow(){AutopilotScheduler.state(MainActivity.this).unregisterOnSharedPreferenceChangeListener(autoListener);clearPreviews(false);super.onDetachedFromWindow();}
+        private void clearPreviews(){clearPreviews(true);}
+        private void clearPreviews(boolean invalidateThumbnails){
             if(previewDeadline!=null){previewHandler.removeCallbacks(previewDeadline);previewDeadline=null;}
             if(previewJob!=null){previewJob.cancel();previewJob=null;}
             previewKey="";previewMask=-1;previewOverviewChecked=-1;
             for(android.widget.ImageView image:images)if(image!=null)image.setImageDrawable(null);
-            nextThumbGeneration();
+            if(invalidateThumbnails)nextThumbGeneration();
         }
         private void refreshPreviews(AutopilotScheduler.Evidence evidence,DeviceOverview.Snapshot data){
             if(!isAttachedToWindow()||!overviewForeground||evidence==null||evidence.count<=0||!data.finished){if(!previewKey.isEmpty()||previewJob!=null)clearPreviews();return;}
@@ -665,18 +666,32 @@ public final class MainActivity extends Activity {
     /** Draw only real capacity segments. Unknown storage never receives a fabricated percentage. */
     private final class HomeStorageVisual extends View {
         private final boolean circular;private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF bounds=new RectF();private long[] segments={0,0,0,0};private long total=-1;private int percent=-1;
+        private final RectF bounds=new RectF();private long[] segments={0,0,0,0};private long total=-1;private int percent=-1;private float drawnPercent=-1;private ValueAnimator ringMotion;
+        private final android.graphics.Path barClip=new android.graphics.Path();
         private final int[] colors={0xffffffff,0xff77dcff,0xffb5aeff,0x40ffffff};
         HomeStorageVisual(Context c,boolean circle){super(c);circular=circle;setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
-        void update(DeviceOverview.Snapshot data){total=data.storageKnown()?data.total:-1;percent=data.usedPercent();segments=data.segments();invalidate();}
+        void update(DeviceOverview.Snapshot data){
+            total=data.storageKnown()?data.total:-1;int next=data.usedPercent();segments=data.segments();
+            if(next!=percent||(!isAttachedToWindow()&&drawnPercent!=next)){
+                if(ringMotion!=null){ringMotion.cancel();ringMotion=null;}
+                percent=next;
+                if(circular&&next>=0&&isAttachedToWindow()&&ValueAnimator.areAnimatorsEnabled()){
+                    ringMotion=ValueAnimator.ofFloat(Math.max(0,drawnPercent),next);
+                    ringMotion.setDuration(UiPolish.STANDARD_MOTION_MS);
+                    ringMotion.setInterpolator(new android.view.animation.DecelerateInterpolator());
+                    ringMotion.addUpdateListener(a->{drawnPercent=(Float)a.getAnimatedValue();invalidate();});ringMotion.start();
+                }else drawnPercent=next;
+            }invalidate();
+        }
+        @Override protected void onDetachedFromWindow(){if(ringMotion!=null){ringMotion.cancel();ringMotion=null;}drawnPercent=percent;super.onDetachedFromWindow();}
         @Override protected void onDraw(Canvas canvas){super.onDraw(canvas);float w=getWidth(),h=getHeight();if(w<=0||h<=0)return;
             if(circular){float stroke=dp(8),r=Math.min(w,h)/2-stroke;if(r<=0)return;float x=w/2,y=h/2;bounds.set(x-r,y-r,x+r,y+r);
                 paint.setStyle(Paint.Style.STROKE);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeWidth(stroke);paint.setColor(0x40ffffff);canvas.drawCircle(x,y,r,paint);
-                if(total>0&&percent>0){paint.setColor(Color.WHITE);canvas.drawArc(bounds,-90,360f*percent/100f,false,paint);}
+                if(total>0&&drawnPercent>0){paint.setColor(Color.WHITE);canvas.drawArc(bounds,-90,360f*drawnPercent/100f,false,paint);}
                 paint.setStyle(Paint.Style.FILL);paint.setTextAlign(Paint.Align.CENTER);paint.setTypeface(UiKit.font(700));paint.setColor(Color.WHITE);paint.setTextSize(dp(22));canvas.drawText(percent<0?"—":percent+"%",x,y+dp(2),paint);
                 paint.setTypeface(UiKit.font(400));paint.setTextSize(dp(10));paint.setColor(0xffe8efff);canvas.drawText(percent<0?"":tr("Used"),x,y+dp(17),paint);
             }else{paint.setStyle(Paint.Style.FILL);paint.setColor(0x40ffffff);bounds.set(0,0,w,h);canvas.drawRoundRect(bounds,h/2,h/2,paint);if(total<=0)return;
-                canvas.save();android.graphics.Path clip=new android.graphics.Path();clip.addRoundRect(bounds,h/2,h/2,android.graphics.Path.Direction.CW);canvas.clipPath(clip);float x=0;for(int i=0;i<segments.length;i++){float width=(float)(w*(double)segments[i]/total);if(width>0){paint.setColor(colors[i]);canvas.drawRect(x,0,Math.min(w,x+width),h,paint);x+=width;}}canvas.restore();
+                canvas.save();barClip.reset();barClip.addRoundRect(bounds,h/2,h/2,android.graphics.Path.Direction.CW);canvas.clipPath(barClip);float x=0;for(int i=0;i<segments.length;i++){float width=(float)(w*(double)segments[i]/total);if(width>0){paint.setColor(colors[i]);canvas.drawRect(x,0,Math.min(w,x+width),h,paint);x+=width;}}canvas.restore();
             }
         }
     }
