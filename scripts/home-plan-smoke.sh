@@ -195,3 +195,96 @@ adb shell ls -a "$fixture" | grep -F ".trashed-" | grep -F "$remove"
 wait_label manual_after_trash 'No removable duplicates found'
 echo 'Manual duplicate native Trash and retained fixture verified'
 
+
+# Combined Home plan completion: use a fresh, uniquely colored fixture pair.
+adb shell am force-stop "$pkg"
+python3 - "$tmp" <<'PY'
+import sys,struct,zlib,pathlib
+p=pathlib.Path(sys.argv[1])
+def chunk(t,d): return struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d)&0xffffffff)
+raw=b'\x00'+bytes([29,193,74])*16
+png=b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',16,16,8,2,0,0,0))+chunk(b'IDAT',zlib.compress(raw*16))+chunk(b'IEND',b'')
+(p/'clenova-plan-c.png').write_bytes(png);(p/'clenova-plan-d.png').write_bytes(png)
+PY
+for name in clenova-plan-c.png clenova-plan-d.png; do
+  adb push "$tmp/$name" "$fixture/$name" >/dev/null
+  adb shell touch -t 202001010000 "$fixture/$name"
+  adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file://$fixture/$name" >/dev/null
+done
+for attempt in $(seq 1 30); do
+  rows=$(adb shell content query --uri content://media/external/images/media --projection _display_name)
+  if grep -q clenova-plan-c.png <<<"$rows" && grep -q clenova-plan-d.png <<<"$rows"; then break; fi
+  sleep 1
+done
+grep -q clenova-plan-c.png <<<"$rows"; grep -q clenova-plan-d.png <<<"$rows"
+adb shell am start -W -n "$pkg/.MainActivity" >/dev/null
+wait_label combined_home 'Review plan'
+tap combined_home 'Review plan'
+wait_label combined_plan 'Expand sheet'
+tap combined_plan 'Expand sheet'
+wait_label combined_plan 'Duplicate photos'
+tap combined_plan 'Duplicate photos'
+wait_label combined_gallery 'Save selection'
+mapfile -t combined_roles < <(python3 - build/home-plan-evidence/combined_gallery.xml <<'PY'
+import sys,xml.etree.ElementTree as E
+nodes=list(E.parse(sys.argv[1]).iter('node'))
+roles={}
+for name in ('clenova-plan-c.png','clenova-plan-d.png'):
+    for n in nodes:
+        label=n.get('content-desc','')
+        if label==name+', Keep':
+            roles['keep']=name
+        elif label==name+', Not selected' and n.get('clickable')=='true' and n.get('enabled')=='true':
+            roles['remove']=name
+assert len(roles)==2 and roles['keep']!=roles['remove'], 'Combined plan retained-copy protection missing'
+print(roles['keep']);print(roles['remove'])
+PY
+)
+[[ "${#combined_roles[@]}" -eq 2 ]]
+keep="${combined_roles[0]}"; remove="${combined_roles[1]}"
+[[ "$keep" =~ ^clenova-plan-[cd]\.png$ && "$remove" =~ ^clenova-plan-[cd]\.png$ && "$keep" != "$remove" ]]
+adb shell test -f "$fixture/$keep"
+adb shell test -f "$fixture/$remove"
+tap combined_gallery "$remove, Not selected"
+wait_label combined_selected '1 selected'
+tap combined_selected 'Save selection'
+wait_label combined_saved 'Review &amp; approve'
+tap combined_saved 'Review & approve'
+wait_label combined_final 'Final review'
+grep -F '1 files selected' build/home-plan-evidence/combined_final.xml
+tap combined_final 'Approve cleanup'
+# Confirm only an Android system MediaProvider consent button, never an in-app lookalike.
+consent=""
+for attempt in $(seq 1 25); do
+  dump combined_android_consent
+  consent=$(python3 - build/home-plan-evidence/combined_android_consent.xml <<'PY'
+import sys,re,xml.etree.ElementTree as E
+nodes=list(E.parse(sys.argv[1]).iter('node'))
+for n in nodes:
+    pkg=n.get('package','')
+    label=n.get('text','').strip().lower()
+    if pkg not in ('com.android.providers.media','com.android.providers.media.module','com.google.android.providers.media','com.google.android.providers.media.module','com.android.permissioncontroller','com.google.android.permissioncontroller'):
+        continue
+    if label not in ('move to trash','trash','move to bin','move','allow') or n.get('clickable')!='true' or n.get('enabled')!='true':
+        continue
+    if label=='allow' and not (n.get('resource-id','').endswith(':id/button1') and any(('trash' in x.get('text','').lower() or 'bin' in x.get('text','').lower()) and x.get('package')==pkg for x in nodes)):
+        continue
+    a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds')))
+    if c>a and d>b:
+        print((a+c)//2,(b+d)//2)
+        break
+PY
+)
+  [[ -n "$consent" ]] && break
+  sleep 1
+done
+[[ -n "$consent" ]] || { echo 'Native Trash consent button not found; no deletion authorized' >&2; cat build/home-plan-evidence/combined_android_consent.xml >&2; exit 1; }
+adb shell input tap $consent
+wait_label combined_completion 'Cleanup complete'
+grep -F '1 / 1 files confirmed in Android Trash' build/home-plan-evidence/combined_completion.xml
+adb shell test -f "$fixture/$keep"
+if adb shell test -f "$fixture/$remove"; then echo 'Combined selected fixture still present' >&2; exit 1; fi
+adb shell ls -a "$fixture" | grep -F ".trashed-" | grep -F "$remove"
+tap combined_completion 'Back to Home'
+wait_label combined_return_home 'Review plan'
+echo 'Combined Home cleanup receipt, protected original and completion verified'
