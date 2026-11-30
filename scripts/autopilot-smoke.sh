@@ -34,6 +34,8 @@ pref_auto(){ adb shell run-as "$pkg" cat shared_prefs/clenova_preferences.xml; }
 sleep 2
 dump_auto controls_home
 tap_auto controls_home 'Autopilot settings'
+dump_auto controls_half
+tap_auto controls_half 'Expand sheet'
 dump_auto controls_active
 grep -F 'Always one step ahead.' build/autopilot-evidence/controls_active.xml
 tap_auto controls_active Autopilot
@@ -61,7 +63,7 @@ pref_auto | grep -F 'name="discover_duplicates" value="false"'
 tap_auto discovery_disabled 'Duplicate photos'
 dump_auto discovery_enabled
 pref_auto | grep -F 'name="discover_duplicates" value="true"'
-tap_auto discovery_enabled 'Back to Home'
+tap_auto discovery_enabled 'Close sheet'
 sleep 1
 adb shell cmd jobscheduler get-job-state "$pkg" "$job" | tee build/autopilot-evidence/scheduled.txt
 adb shell cmd jobscheduler run -f "$pkg" "$job"

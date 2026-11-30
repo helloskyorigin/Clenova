@@ -62,6 +62,7 @@ final class AgentSmartSheet extends Dialog {
         UiPolish.Palette colors=UiPolish.palette(UiKit.dark(activity,new AppPreferences(activity).appearance()));
         header.addView(UiKit.headerIcon(activity,icon,label,colors.accent,UiKit.dark(activity,new AppPreferences(activity).appearance()),action),1,new LinearLayout.LayoutParams(dp(48),dp(48)));
     }
+    void hideExpandControl(){expand.setVisibility(View.GONE);expand.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
     LinearLayout body(){return body;}
     boolean expanded(){return expanded;}
     void resetContent(){body.removeAllViews();}
