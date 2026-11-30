@@ -75,12 +75,18 @@ python3 - <<'PY'
 import xml.etree.ElementTree as ET
 nodes=list(ET.parse('build/home-evidence/home_review_plan.xml').iter('node'))
 texts={n.get('text') for n in nodes}
-for label in ('Cleanup plan','Agent discovery','Duplicate photos','Similar photos','Large videos','Review & approve'):
+for label in ('Cleanup plan','Agent discovery','Quick scan','Duplicate photos','Similar photos','Large videos','Review & approve'):
     assert label in texts, 'Missing plan face content: '+label
 assert any(n.get('text')=='Review & approve' and n.get('enabled')=='false' for n in nodes), 'Unchecked plan must not authorize cleanup'
 assert '4.2 GB' not in texts and '86 files' not in texts, 'Synthetic plan data leaked'
 assert not any(n.get('content-desc') in ('Home, selected','Tools','Agent') and n.get('clickable')=='true' for n in nodes), 'Unexpected bottom navigation'
 PY
+tools_tap build/home-evidence/home_review_plan.xml "Quick scan"
+tools_dump home_quick_permission
+grep -F "Media access needed" build/home-evidence/home_quick_permission.xml
+adb shell input keyevent 4
+sleep 1
+tools_dump home_review_plan
 tools_tap build/home-evidence/home_review_plan.xml "Duplicate photos"
 tools_dump home_duplicate_permission
 grep -F "Media access needed" build/home-evidence/home_duplicate_permission.xml

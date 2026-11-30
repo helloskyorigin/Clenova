@@ -60,7 +60,7 @@ final class SmartMediaScan {
     }
     Result runVideos(Progress progress){
         Result r=new Result();List<Item> all=new ArrayList<>();r.videosScanned=hasVideoAccess(context);r.limited=!r.videosScanned||(Build.VERSION.SDK_INT>=33&&!granted(android.Manifest.permission.READ_MEDIA_VIDEO));
-        progress.update(0,0,0);if(r.videosScanned)read(false,all,r);r.examined=all.size();int done=0;
+        progress.update(0,0,0);if(r.videosScanned)read(false,all,r,false,LARGE_VIDEO);r.examined=all.size();int done=0;
         for(Item i:all){check();i.protectedItem=explicitlyProtected(i)||(favorite&&!Boolean.FALSE.equals(i.favorite))||(recent&&(i.modified<=0||i.modified>=now-ProtectionPolicy.RECENT_WINDOW_MS));
             if(i.protectedItem)r.protectedCount++;else if(i.bytes>=LARGE_VIDEO)r.groups.get(VIDEOS).add(i);
             if(++done%128==0||done==all.size())progress.update(2,done,all.size());}
@@ -81,7 +81,7 @@ final class SmartMediaScan {
         r.limited=(includePhotos&&!photos)||(includeVideos&&!videos);
         r.imagesScanned=includePhotos&&(photos||foreground&&selected);r.videosScanned=includeVideos&&(videos||foreground&&selected);
         progress.update(0,0,0);
-        if(r.imagesScanned)read(true,all,r);if(r.videosScanned)read(false,all,r);
+        if(r.imagesScanned)read(true,all,r);if(r.videosScanned)read(false,all,r,false,LARGE_VIDEO);
         r.examined=all.size();check();
         Map<Long,List<Item>> bySize=new HashMap<>();for(Item i:all){
             i.protectedItem=explicitlyProtected(i)||(favorite&&!Boolean.FALSE.equals(i.favorite))||(recent&&(i.modified<=0||i.modified>=now-ProtectionPolicy.RECENT_WINDOW_MS));
@@ -89,12 +89,12 @@ final class SmartMediaScan {
         }
         List<Item> hashItems=new ArrayList<>();for(List<Item> batch:bySize.values())if(batch.size()>1&&(exactEnabled||similarEnabled))hashItems.addAll(batch);
         hashItems.sort(Comparator.comparingLong((Item i)->i.bytes).thenComparing(i->i.uri.toString()));
-        Map<String,List<Item>> exact=new HashMap<>();long remaining=HASH_BUDGET;int done=0;
+        Map<String,List<Item>> exact=new HashMap<>();long remaining=HASH_BUDGET;int done=0;byte[] hashBuffer=hashItems.isEmpty()?null:new byte[65536];
         progress.update(1,0,hashItems.size());
         for(Item i:hashItems){
             check();if(i.bytes>remaining){r.partial=true;break;}
             remaining-=i.bytes;
-            try{String hash=hash(i);exact.computeIfAbsent(i.bytes+":"+hash,k->new ArrayList<>()).add(i);}
+            try{String hash=hash(i,hashBuffer);exact.computeIfAbsent(i.bytes+":"+hash,k->new ArrayList<>()).add(i);}
             catch(OperationCanceledException e){throw e;}catch(Exception e){r.failed++;r.partial=true;}
             progress.update(1,++done,hashItems.size());
         }
@@ -174,7 +174,8 @@ final class SmartMediaScan {
             &&old.volume!=null&&old.path!=null;
     }
     private void read(boolean image,List<Item> out,Result r){read(image,out,r,false);}
-    private void read(boolean image,List<Item> out,Result r,boolean newestFirst){
+    private void read(boolean image,List<Item> out,Result r,boolean newestFirst){read(image,out,r,newestFirst,0);}
+    private void read(boolean image,List<Item> out,Result r,boolean newestFirst,long minBytes){
         final int start=out.size();Map<String,String> versions=new HashMap<>();
         if(Build.VERSION.SDK_INT>=30)try{for(String volume:MediaStore.getExternalVolumeNames(context))try{versions.put(volume,MediaStore.getVersion(context,volume));}catch(RuntimeException ignored){}}catch(RuntimeException ignored){}
         Uri base=image?MediaStore.Images.Media.EXTERNAL_CONTENT_URI:MediaStore.Video.Media.EXTERNAL_CONTENT_URI;
@@ -182,7 +183,7 @@ final class SmartMediaScan {
         if(Build.VERSION.SDK_INT>=29){cols.add("relative_path");cols.add("volume_name");}
         if(Build.VERSION.SDK_INT>=30)cols.add("is_favorite");
         if(!image)cols.add("duration");cols.addAll(Arrays.asList("width","height","mime_type"));if(Build.VERSION.SDK_INT>=30)cols.addAll(Arrays.asList("generation_modified","generation_added"));
-        try(Cursor c=resolver.query(base,cols.toArray(new String[0]),null,null,newestFirst?"date_modified DESC, _id DESC":"_id ASC",cancel)){
+        try(Cursor c=resolver.query(base,cols.toArray(new String[0]),minBytes>0?"_size >= ?":null,minBytes>0?new String[]{Long.toString(minBytes)}:null,newestFirst?"date_modified DESC, _id DESC":"_id ASC",cancel)){
             if(c==null){r.partial=true;r.failed++;return;}
             int read=0;while(c.moveToNext()){
                 check();if(read++>=ROW_LIMIT){r.partial=true;break;}
@@ -224,10 +225,10 @@ final class SmartMediaScan {
         for(String part:path.split("/"))if(part.equals("screenshots")||part.equals("screenshot"))return true;
         return false;
     }
-    private String hash(Item i)throws Exception{
+    private String hash(Item i,byte[] buf)throws Exception{
         MessageDigest digest=MessageDigest.getInstance("SHA-256");long read=0;
         try(InputStream in=resolver.openInputStream(i.uri)){
-            if(in==null)throw new IOException("Unreadable media");byte[] buf=new byte[65536];int n;
+            if(in==null)throw new IOException("Unreadable media");int n;
             while((n=in.read(buf))!=-1){check();read+=n;if(read>i.bytes)throw new IOException("Media changed");digest.update(buf,0,n);}
         }
         if(read!=i.bytes)throw new IOException("Media size changed");
