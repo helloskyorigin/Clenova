@@ -73,9 +73,27 @@ tap selected 'Save selection'
 wait_label saved 'Review &amp; approve'
 grep -F '1 selected' build/home-plan-evidence/saved.xml
 tap saved 'Review & approve'
-wait_label approval 'Ready to clean?'
+wait_label approval 'Final review'
 grep -F '1 files selected' build/home-plan-evidence/approval.xml
-tap approval 'Cancel'
+tap approval 'Open Duplicate photos'
+wait_label edit_duplicates 'Save selection'
+tap edit_duplicates 'Deselect all'
+wait_label deselected '0 selected'
+tap deselected 'Save selection'
+wait_label empty_approval 'Final review'
+python3 - build/home-plan-evidence/empty_approval.xml <<'PY'
+import sys,xml.etree.ElementTree as E
+nodes=list(E.parse(sys.argv[1]).iter('node'))
+assert any(n.get('content-desc')=='Approve cleanup' and n.get('enabled')=='false' for n in nodes), 'Empty final review must not approve'
+PY
+tap empty_approval 'Open Duplicate photos'
+wait_label edit_again 'Save selection'
+tap edit_again 'Select recommended'
+wait_label reselected '1 selected'
+tap reselected 'Save selection'
+wait_label edited_approval 'Final review'
+grep -F '1 files selected' build/home-plan-evidence/edited_approval.xml
+tap edited_approval 'Back to cleanup plan'
 wait_label cancelled 'Review &amp; approve'
 grep -F '1 selected' build/home-plan-evidence/cancelled.xml
 # Read-only safety check: both fixtures still exist.
