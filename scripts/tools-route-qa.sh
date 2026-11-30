@@ -63,10 +63,16 @@ start_tools(){
 find_tile(){
   local file="$1" label="$2" width height
   read -r width height < <(adb shell wm size | tr -d '\r' | tail -1 | sed -E 's/.* ([0-9]+)x([0-9]+)$/\1 \2/')
-  for i in $(seq 1 5); do
-    dump "$file"
-    if has "$file" "$label" 2>/dev/null; then return 0; fi
-    adb shell input swipe "$((width/2))" "$((height*3/4))" "$((width/2))" "$((height/3))" 350
+  for direction in down up; do
+    for i in $(seq 1 7); do
+      dump "$file"
+      if has "$file" "$label" 2>/dev/null; then return 0; fi
+      if [[ "$direction" == down ]]; then
+        adb shell input swipe "$((width/2))" "$((height*3/4))" "$((width/2))" "$((height/3))" 350
+      else
+        adb shell input swipe "$((width/2))" "$((height/3))" "$((width/2))" "$((height*3/4))" 350
+      fi
+    done
   done
   echo "Tool tile unavailable: $label" >&2; return 1
 }

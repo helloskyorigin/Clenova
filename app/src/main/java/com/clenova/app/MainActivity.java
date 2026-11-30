@@ -1048,34 +1048,64 @@ public final class MainActivity extends Activity {
         LinearLayout top=row();top.setMinimumHeight(dp(48));weight(top,txt("Tools",UiPolish.TITLE_SP,INK,700));
         add(top,headerControl("settings",tr("Settings"),INK,this::openSettings),dp(48),dp(48));add(root,top,-1,-2);space(root,6);
         ScrollView scroll=new ScrollView(this);toolsScroll=scroll;scroll.setVerticalScrollBarEnabled(false);scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        LinearLayout body=column();body.setPadding(0,v(4),0,v(8));scroll.addView(body,new ScrollView.LayoutParams(-1,-2));root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1f));
-        add(body,txt("Clean",15,INK,600),-1,-2);space(body,8);
-        toolGrid(body,new String[][]{{"copy","Duplicates"},{"images","Similar photos"},{"video","Large videos"},{"screenshot","Screenshots"},{"folder","Large files"},{"apps","Unused apps"}},new Runnable[]{
-            ()->openExistingCleanTool(0),()->openExistingCleanTool(1),()->openExistingCleanTool(2),()->openExistingCleanTool(3),()->openExistingCleanTool(4),()->openExistingCleanTool(5)});
-        space(body,15);add(body,txt("Optimize",15,INK,600),-1,-2);space(body,8);
-        toolGrid(body,new String[][]{{"tool_swipe","Swipe photos"},{"images","Photo compressor"},{"video","Video compressor"},{"folder","Manage files"}},new Runnable[]{
-            ()->startActivity(new android.content.Intent(this,SwipePhotosActivity.class)),
-            ()->startActivity(new android.content.Intent(this,PhotoCompressorActivity.class)),
-            ()->startActivity(new android.content.Intent(this,VideoCompressorActivity.class)),
-            ()->openExistingCleanTool(6)});
+        LinearLayout body=column();body.setPadding(0,dp(4),0,dp(10));scroll.addView(body,new ScrollView.LayoutParams(-1,-2));root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1f));
+        add(body,txt("Clean",UiPolish.SECTION_SP,INK,700),-1,-2);space(body,8);
+        String[][] clean={{"copy","Duplicates"},{"images","Similar photos"},{"video","Large videos"},{"screenshot","Screenshots"},{"document","Large files"},{"apps","Unused apps"}};
+        int[] cleanTones={0,1,0,2,3,4};
+        int columns=UiPolish.toolColumns(getResources().getConfiguration().screenWidthDp,getResources().getConfiguration().fontScale);
+        for(int i=0;i<clean.length;i+=columns){
+            if(i>0)space(body,8);LinearLayout line=row();line.setGravity(Gravity.TOP);
+            for(int j=0;j<columns;j++){
+                if(j>0)gap(line,9);int n=i+j;
+                if(n>=clean.length){line.addView(new View(this),new LinearLayout.LayoutParams(0,1,1f));continue;}
+                final int category=n;LinearLayout tile=column();tile.setPadding(dp(13),dp(12),dp(13),dp(12));tile.setMinimumHeight(dp(98));
+                LinearLayout head=row();add(head,toolsBadge(clean[n][0],cleanTones[n],42),dp(42),dp(42));head.addView(new View(this),new LinearLayout.LayoutParams(0,1,1f));add(head,new Glyph(this,"chevron",GRAY),dp(16),dp(16));add(tile,head,-1,-2);space(tile,9);
+                add(tile,txt(clean[n][1],14,INK,600),-1,-2);styleToolsAction(tile,clean[n][1],()->openExistingCleanTool(category));
+                line.addView(tile,new LinearLayout.LayoutParams(0,-2,1f));
+            }add(body,line,-1,-2);
+        }
+        space(body,17);add(body,txt("Optimize",UiPolish.SECTION_SP,INK,700),-1,-2);space(body,8);
+        String[][] optimize={{"tool_swipe","Swipe photos","Keep what matters"},{"images","Photo compressor","Smaller photos, more space"},{"compress","Video compressor","Reduce video file size"},{"folder","Manage files","Explore your files"}};
+        int[] optimizeTones={2,1,0,4};
+        Runnable[] routes={
+            ()->launchToolsActivity(SwipePhotosActivity.class),
+            ()->launchToolsActivity(PhotoCompressorActivity.class),
+            ()->launchToolsActivity(VideoCompressorActivity.class),
+            ()->openExistingCleanTool(6)};
+        for(int i=0;i<optimize.length;i++){
+            if(i>0)space(body,8);LinearLayout tile=row();tile.setPadding(dp(12),dp(12),dp(12),dp(12));tile.setMinimumHeight(dp(74));
+            add(tile,toolsBadge(optimize[i][0],optimizeTones[i],44),dp(44),dp(44));gap(tile,12);
+            LinearLayout copy=column();add(copy,txt(optimize[i][1],14,INK,600),-1,-2);space(copy,4);add(copy,txt(optimize[i][2],12,GRAY,400),-1,-2);weight(tile,copy);gap(tile,8);
+            add(tile,new Glyph(this,"chevron",GRAY),dp(17),dp(17));styleToolsAction(tile,optimize[i][1],routes[i]);add(body,tile,-1,-2);
+        }
         space(root,6);add(root,navigation(),-1,navHeight());return root;
     }
-    private void toolGrid(LinearLayout body,String[][] entries,Runnable[] actions){
-        for(int i=0;i<entries.length;i+=2){
-            if(i>0)space(body,8);LinearLayout tiles=row();tiles.setGravity(Gravity.TOP);
-            for(int j=0;j<2;j++){int n=i+j;if(j>0)gap(tiles,9);
-                LinearLayout tile=column();pad(tile,13,10);tile.setMinimumHeight(dp(78));
-                add(tile,new Glyph(this,entries[n][0],BLUE),dp(25),dp(25));space(tile,7);
-                TextView label=txt(entries[n][1],14,INK,600);add(tile,label,-1,-2);
-                tap(tile,WHITE,15,actions[n]);tile.setContentDescription(tr(entries[n][1]));markNavigationRole(tile);
-                tiles.addView(tile,new LinearLayout.LayoutParams(0,-2,1f));
-            }add(body,tiles,-1,-2);
+    private FrameLayout toolsBadge(String glyph,int tone,int size){
+        FrameLayout badge=new FrameLayout(this);badge.setBackground(round(UiPolish.toolTint(dark,tone),12));
+        badge.addView(new Glyph(this,glyph,UiPolish.toolInk(dark,tone)),new FrameLayout.LayoutParams(dp(24),dp(24),Gravity.CENTER));return badge;
+    }
+    private void styleToolsAction(View tile,String label,Runnable action){
+        tap(tile,WHITE,UiPolish.CARD_RADIUS,action);tile.setContentDescription(tr(label));markNavigationRole(tile);
+        // Native ripple plus a brief press scale; no delayed action, respects reduced motion.
+        if(navigationMotion()){
+            android.animation.StateListAnimator states=new android.animation.StateListAnimator();
+            states.addState(new int[]{android.R.attr.state_pressed,android.R.attr.state_enabled},toolsScale(tile,.98f,90));
+            states.addState(new int[]{},toolsScale(tile,1f,UiPolish.FAST_MOTION_MS));tile.setStateListAnimator(states);
         }
+    }
+    private android.animation.AnimatorSet toolsScale(View tile,float scale,long duration){
+        android.animation.AnimatorSet animation=new android.animation.AnimatorSet();
+        animation.playTogether(android.animation.ObjectAnimator.ofFloat(tile,"scaleX",scale),android.animation.ObjectAnimator.ofFloat(tile,"scaleY",scale));animation.setDuration(duration);return animation;
+    }
+    private void launchToolsActivity(Class<? extends android.app.Activity> target){
+        if(requestingScan||runningScan!=null||downloadsBusy||unusedUninstallPending||dupTrashPending||verifyingCleanup)return;
+        if(toolsScroll!=null)toolsScrollY=toolsScroll.getScrollY();
+        try{startActivity(new android.content.Intent(this,target));}catch(android.content.ActivityNotFoundException e){folderToast("Tool unavailable");}
     }
     // Landing-only phase: retain the working legacy cleanup entry and existing feature internals.
     private void openExistingCleanTool(int category){
         if(requestingScan||runningScan!=null||downloadsBusy||unusedUninstallPending||dupTrashPending||verifyingCleanup)return;
-        showClean();
+        int previousScroll=toolsScroll==null?toolsScrollY:toolsScroll.getScrollY();showClean();toolsScrollY=previousScroll;
         switch(category){
             case 0:manualDuplicates=true;openRealDuplicates(false);break;
             case 1:manualSimilar=true;openRealSimilar(false);break;
@@ -4781,6 +4811,7 @@ public final class MainActivity extends Activity {
                 case "info":c.drawCircle(12,12,10,p);path(c,12,11,12,17);p.setStyle(Paint.Style.FILL);c.drawCircle(12,7,1.2f,p);break;
                 case "play":path(c,8,4,20,12,8,20,8,4);break;
                 case "video": c.drawRoundRect(new RectF(3,6,16,18),3,3,p);path(c,16,10,21,7,21,17,16,14);break;
+                case "compress":path(c,3,3,9,9,9,4);path(c,9,9,4,9);path(c,21,3,15,9,20,9);path(c,15,9,15,4);path(c,3,21,9,15,4,15);path(c,9,15,9,20);path(c,21,21,15,15,15,20);path(c,15,15,20,15);break;
                 case "selected": p.setStyle(Paint.Style.FILL);c.drawCircle(12,12,11,p);p.setStyle(Paint.Style.STROKE);p.setColor(Color.WHITE);path(c,7,12,10.5f,15.5f,17,9);break;
                 case "unselected": c.drawCircle(12,12,10,p);break;
                 case "right":path(c,4,12,20,12);path(c,14,6,20,12,14,18);break;

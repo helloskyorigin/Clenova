@@ -26,6 +26,13 @@ PY
 dump home
 tap_text build/clean-evidence/home.xml Tools
 dump tools
+for attempt in $(seq 1 7); do
+  if grep -Fq 'content-desc="Manage files"' build/clean-evidence/tools.xml; then break; fi
+  read -r width height < <(adb shell wm size | tr -d '\r' | tail -1 | sed -E 's/.* ([0-9]+)x([0-9]+)$/\1 \2/')
+  adb shell input swipe "$((width/2))" "$((height*3/4))" "$((width/2))" "$((height/3))" 350
+  sleep 1
+  dump tools
+done
 tap_text build/clean-evidence/tools.xml 'Manage files'
 dump manage-files
 grep -F 'Manage Files' build/clean-evidence/manage-files.xml

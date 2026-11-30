@@ -36,6 +36,38 @@ PY
   adb shell input tap $xy
   sleep 1
 }
+# Tools has a fixed navigation bar and a scrollable dashboard.
+tools_scroll_find() {
+  local file="$1" label="$2" direction
+  for direction in down up; do
+    for attempt in $(seq 1 7); do
+      tools_dump "$file"
+      if python3 - "build/home-evidence/$file.xml" "$label" <<'PY'
+import sys,re,xml.etree.ElementTree as E
+for n in E.parse(sys.argv[1]).iter('node'):
+    if n.get('content-desc')==sys.argv[2] and n.get('clickable')=='true':
+        a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds')))
+        if c>a and d>b: sys.exit(0)
+sys.exit(1)
+PY
+      then return 0; fi
+      local xy
+      xy=$(python3 - "build/home-evidence/$file.xml" "$direction" <<'PY'
+import sys,re,xml.etree.ElementTree as E
+nodes=[n for n in E.parse(sys.argv[1]).iter('node') if n.get('class')=='android.widget.ScrollView']
+assert nodes, 'Missing scrollable Tools body'
+a,b,c,d=map(int,re.findall(r'\d+',nodes[0].get('bounds')))
+x=(a+c)//2;y1=b+(d-b)*3//4;y2=b+(d-b)//4
+if sys.argv[2]=='up': y1,y2=y2,y1
+print(x,y1,x,y2)
+PY
+)
+      adb shell input swipe $xy 350
+      sleep 1
+    done
+  done
+  echo "Missing Tools action: $label" >&2; return 1
+}
 verify_home_primary() {
   python3 - "$1" <<'PY'
 import sys, re, xml.etree.ElementTree as ET
@@ -159,11 +191,12 @@ verify_nav build/home-evidence/tools.xml Tools
 python3 - <<'PY2'
 import xml.etree.ElementTree as ET
 nodes=list(ET.parse('build/home-evidence/tools.xml').iter('node'))
-labels=('Duplicates','Similar photos','Large videos','Screenshots','Large files','Unused apps','Swipe photos','Photo compressor','Video compressor','Manage files')
+labels=('Duplicates','Similar photos','Large videos','Screenshots','Large files','Unused apps')
 for label in labels:
     assert any(n.get('content-desc')==label and n.get('clickable')=='true' for n in nodes), 'Missing tile '+label
 assert not any(n.get('text') in ('Contacts Cleaner','App Manager','Speaker Cleaner','Internet Speed Test','Storage cleanup') for n in nodes), 'Unexpected legacy tool on face'
 PY2
+tools_scroll_find tools 'Duplicates'
 tools_tap build/home-evidence/tools.xml 'Duplicates'
 tools_dump manual_duplicates_permission
 grep -F 'Media access needed' build/home-evidence/manual_duplicates_permission.xml
@@ -171,6 +204,7 @@ adb shell input keyevent 4
 sleep 1
 tools_dump tools_after_duplicate_cancel
 verify_nav build/home-evidence/tools_after_duplicate_cancel.xml Tools
+tools_scroll_find tools_after_duplicate_cancel 'Similar photos'
 tools_tap build/home-evidence/tools_after_duplicate_cancel.xml 'Similar photos'
 tools_dump manual_similar_permission
 grep -F 'Media access needed' build/home-evidence/manual_similar_permission.xml
@@ -178,6 +212,7 @@ adb shell input keyevent 4
 sleep 1
 tools_dump tools_after_similar_cancel
 verify_nav build/home-evidence/tools_after_similar_cancel.xml Tools
+tools_scroll_find tools_after_similar_cancel 'Large videos'
 tools_tap build/home-evidence/tools_after_similar_cancel.xml 'Large videos'
 tools_dump manual_videos_permission
 grep -F 'Media access needed' build/home-evidence/manual_videos_permission.xml
@@ -185,6 +220,7 @@ adb shell input keyevent 4
 sleep 1
 tools_dump tools_after_video_cancel
 verify_nav build/home-evidence/tools_after_video_cancel.xml Tools
+tools_scroll_find tools_after_video_cancel 'Screenshots'
 tools_tap build/home-evidence/tools_after_video_cancel.xml 'Screenshots'
 tools_dump manual_shots_permission
 grep -F 'Media access needed' build/home-evidence/manual_shots_permission.xml
@@ -192,6 +228,7 @@ adb shell input keyevent 4
 sleep 1
 tools_dump tools_after_shots_cancel
 verify_nav build/home-evidence/tools_after_shots_cancel.xml Tools
+tools_scroll_find tools_after_shots_cancel 'Large files'
 tools_tap build/home-evidence/tools_after_shots_cancel.xml 'Large files'
 tools_dump manual_large_files
 grep -F 'Choose files' build/home-evidence/manual_large_files.xml
@@ -200,6 +237,7 @@ adb shell input keyevent 4
 sleep 1
 tools_dump tools_after_large_cancel
 verify_nav build/home-evidence/tools_after_large_cancel.xml Tools
+tools_scroll_find tools_after_large_cancel 'Unused apps'
 tools_tap build/home-evidence/tools_after_large_cancel.xml 'Unused apps'
 tools_dump manual_unused_permission
 grep -F 'Usage access required' build/home-evidence/manual_unused_permission.xml
@@ -207,6 +245,7 @@ adb shell input keyevent 4
 sleep 1
 tools_dump tools_after_unused_cancel
 verify_nav build/home-evidence/tools_after_unused_cancel.xml Tools
+tools_scroll_find tools_after_unused_cancel 'Swipe photos'
 tools_tap build/home-evidence/tools_after_unused_cancel.xml 'Swipe photos'
 tools_dump swipe_entry
 grep -F 'Swipe Photos' build/home-evidence/swipe_entry.xml
@@ -214,6 +253,7 @@ adb shell input keyevent 4
 sleep 1
 tools_dump tools_after_swipe
 verify_nav build/home-evidence/tools_after_swipe.xml Tools
+tools_scroll_find tools_after_swipe 'Video compressor'
 tools_tap build/home-evidence/tools_after_swipe.xml 'Video compressor'
 tools_dump video_compressor
 grep -F 'Video Compressor' build/home-evidence/video_compressor.xml
@@ -222,6 +262,7 @@ adb shell input keyevent 4
 sleep 1
 tools_dump tools_after_video
 verify_nav build/home-evidence/tools_after_video.xml Tools
+tools_scroll_find tools_after_video 'Photo compressor'
 tools_tap build/home-evidence/tools_after_video.xml 'Photo compressor'
 tools_dump photo_compressor
 grep -F 'Photo Compressor' build/home-evidence/photo_compressor.xml
@@ -229,6 +270,8 @@ adb shell input keyevent 4
 sleep 1
 tools_dump tools_restored
 verify_nav build/home-evidence/tools_restored.xml Tools
+tools_scroll_find tools_optimize_bottom 'Manage files'
+verify_nav build/home-evidence/tools_optimize_bottom.xml Tools
 tools_tap build/home-evidence/tools_restored.xml Settings
 tools_dump tools_settings
 tools_tap build/home-evidence/tools_settings.xml 'Back to Tools'
