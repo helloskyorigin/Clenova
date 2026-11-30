@@ -134,7 +134,7 @@ public final class SwipePhotosActivity extends Activity {
         if(fluid==null||fluid.getParent()!=host){clearFluid();fluid=new FluidCleanOverlay(this);host.addView(fluid,new FrameLayout.LayoutParams(-1,-1));}
         notices.removeCallbacksAndMessages(null);fluid.setClickable(true);fluid.setFocusable(true);fluid.status(tr(message));
     }
-    private void fluidNotice(String message){fluidStatus(message);FluidCleanOverlay current=fluid;if(current==null)return;current.setClickable(false);current.setFocusable(false);notices.postDelayed(()->{if(fluid==current)clearFluid();},2200);}
+    private void fluidNotice(String message){clearFluid();FrameLayout host=findViewById(android.R.id.content);if(host==null)return;fluid=new FluidCleanOverlay(this);host.addView(fluid,new FrameLayout.LayoutParams(-1,-1));FluidCleanOverlay current=fluid;current.quietNotice(tr(message));current.setClickable(false);current.setFocusable(false);notices.postDelayed(()->{if(fluid==current)clearFluid();},2200);}
     private int countDecision(int action){int count=0;for(Integer value:decisions.values())if(value==action)count++;return count;}
     private void render(){
         if(destroyed||loading||approvedPending||verifying)return;clearFluid();reviewing=false;imageEpoch++;if(previewTask!=null)previewTask.cancel(true);previewReady=false;animating=false;shown=null;
@@ -239,7 +239,7 @@ public final class SwipePhotosActivity extends Activity {
     }
     private void verifyTrash(boolean approved){
         verificationApproved=approved;verifying=true;loading=true;fluidStatus("Verifying Trash");
-        CleanupReceipt.verifyAsync(this,cleanupReceipt,approved,verified->{
+        CleanupReceipt.verifyAsync(this,cleanupReceipt,approved,(checked,total)->{if(fluid!=null)fluid.progress(tr("Cleaning"),checked,total);},verified->{
             if(destroyed)return;
             String notice=verified.count()>0?"Photo moved to Trash":approved?"Cleanup not verified":"Trash cancelled";if(!verified.logged)notice+=" · History unavailable";final String message=notice;
             Runnable finish=()->{if(destroyed)return;cleanupReceipt=null;verificationApproved=false;clearFluid();verifying=false;loading=false;

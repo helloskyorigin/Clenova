@@ -201,9 +201,10 @@ done
 adb shell test -f "$fixture/$keep"
 if adb shell test -f "$fixture/$remove"; then echo 'Selected fixture still present' >&2; exit 1; fi
 adb shell ls -a "$fixture" | grep -F ".trashed-" | grep -F "$remove"
-wait_label manual_after_trash 'Cleanup complete'
-grep -F '1 / 1 files confirmed in Android Trash' build/home-plan-evidence/manual_after_trash.xml
-tap manual_after_trash 'Back to Tools'
+wait_label manual_after_trash 'No removable duplicates found'
+grep -F 'Duplicates' build/home-plan-evidence/manual_after_trash.xml
+if grep -Fq 'Back to Tools' build/home-plan-evidence/manual_after_trash.xml; then echo 'Unexpected completion page' >&2; exit 1; fi
+adb shell input keyevent 4
 wait_label manual_return_tools 'Tools, selected'
 echo 'Manual duplicate native Trash and retained fixture verified'
 

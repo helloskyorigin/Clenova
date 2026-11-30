@@ -83,6 +83,7 @@ final class AgentSmartSheet extends Dialog {
         root.addView(layer,new FrameLayout.LayoutParams(-1,-1));layer.requestFocus();
         if(motion){scrollBox.setAlpha(0f);scrollBox.setScaleX(.96f);scrollBox.setScaleY(.96f);scrollBox.animate().alpha(1).scaleX(1).scaleY(1).setDuration(UiPolish.STANDARD_MOTION_MS).start();}
     }
+    FrameLayout effectHost(){return root;}
     void clearBlockingOverlay(){
         if(blockingOverlay!=null){root.removeView(blockingOverlay);blockingOverlay=null;panel.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);}
     }
