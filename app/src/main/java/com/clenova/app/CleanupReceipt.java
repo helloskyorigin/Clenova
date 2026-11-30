@@ -55,6 +55,8 @@ final class CleanupReceipt {
     interface Done{void finish(Result result);}
     interface Progress{void checked(int examined,int total);}
     int requestedCount(){return uris.size();}
+    /** Receipt order matches the observation loop, not a simulated category timer. */
+    int[] examinedByCategory(int examined){int[] counts=new int[3];for(int i=0;i<Math.min(categories.length,Math.max(0,examined));i++){int c=categories[i];if(c>=0&&c<counts.length)counts[c]++;}return counts;}
     static void verifyAsync(Activity host,CleanupReceipt receipt,boolean approved,Done done){verifyAsync(host,receipt,approved,null,done);}
     static void verifyAsync(Activity host,CleanupReceipt receipt,boolean approved,Progress progress,Done done){
         Context context=host.getApplicationContext();
