@@ -233,3 +233,7 @@ Quick scan is an explicit read-only action in an empty cleanup plan; one combine
 ## Premium Tools landing — approved grid and vertical rows
 
 Clean uses six two-column cards with colored icon badges and chevrons; Optimize uses four full-width rows with short descriptions. At very narrow widths or large font scales the Clean grid becomes one column. The shared Home/Tools + Agent navigation, system bars and fixed header remain unchanged; only the body scrolls. Native ripple and optional press scale respect motion settings. Existing ten entry routes remain connected, with scroll restoration when returning. No internal tool redesign or new functionality in this phase. JVM palette/layout tests and scroll-aware emulator smoke routes added; Android runtime verification pending.
+
+## Tools internal 01 — Duplicates
+
+The Tools dashboard stays mounted beneath a dedicated expandable modal. Exact read-only scanning, bounded group previews and paged full-group rows, actual media thumbnails, file metadata, swipe/previous-next and pinch-scale photo previews, session keep marks and a shared selection set. Retained/protected copies are never selectable. Refresh discards the old draft. A real fresh exact scan and all-or-nothing identity verification precede native Android Trash approval; a shared animated safety overlay and receipt-driven Energy Clean and verified completion surface show actual outcomes, with Back to Tools. Pending consent and receipt recovery are retained; no new file deletion mechanism. Build/device testing pending.
