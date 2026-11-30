@@ -27,6 +27,7 @@ final class FluidCleanOverlay extends FrameLayout {
     private float originalAlpha;
     private boolean originalEnabled;
     private final GradientDrawable buttonFill=new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,new int[]{blue,violet});
+    private android.graphics.drawable.LayerDrawable progressFill;
     FluidCleanOverlay(Context context){this(context,false);}
     FluidCleanOverlay(Context context,boolean legacyPixelMode){
         super(context);
@@ -54,25 +55,26 @@ final class FluidCleanOverlay extends FrameLayout {
     }
     void status(String label){
         bindAction();message.setText(label);message.setContentDescription(label);message.setVisibility(action==null?VISIBLE:GONE);
-        if(action!=null){action.setText(label);action.setContentDescription(label);buttonFill.setColors(new int[]{blue,violet});}
+        if(action!=null){action.setBackground(buttonFill);action.setText(label);action.setContentDescription(label);buttonFill.setColors(new int[]{blue,violet});}
         aurora.setStrength(.8f);
     }
     void progress(String label,int examined,int total){
         if(total<=0){status(label);return;}
         int pct=(int)(100L*Math.max(0,Math.min(examined,total))/total);
         status(label+" "+pct+"%");float p=pct/100f;
-        if(action!=null){buttonFill.setColors(new int[]{blue,blue,violet,violet});buttonFill.setOrientation(GradientDrawable.Orientation.LEFT_RIGHT);/* exact count is the text, not an invented timer */action.setContentDescription(label+" "+examined+" / "+total);}
+        if(action!=null){GradientDrawable track=new GradientDrawable();track.setColor(0xff6577b0);track.setCornerRadius(dp(UiPolish.BUTTON_RADIUS));GradientDrawable fill=new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,new int[]{blue,violet});fill.setCornerRadius(dp(UiPolish.BUTTON_RADIUS));android.graphics.drawable.ClipDrawable clip=new android.graphics.drawable.ClipDrawable(fill,Gravity.START,android.graphics.drawable.ClipDrawable.HORIZONTAL);progressFill=new android.graphics.drawable.LayerDrawable(new Drawable[]{track,clip});action.setBackground(progressFill);clip.setLevel(pct*100);action.setContentDescription(label+" "+examined+" / "+total);}
         aurora.setStrength(.55f+.25f*p);
     }
     private void collect(View v,Set<String> ids){
         if(v==this)return;Object tag=v.getTag();if(tag instanceof String&&((String)tag).startsWith(PREFIX)&&ids.contains(((String)tag).substring(PREFIX.length()))){if(animated.size()<24&&v.isShown()&&v.getGlobalVisibleRect(new Rect()))animated.add(v);return;}
         if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++)collect(g.getChildAt(i),ids);}
     }
-    void success(View root,Set<String> ids,String label,Runnable finish){
+    void success(View root,Set<String> ids,String label,Runnable finish){success(root,ids,label,false,finish);}
+    void success(View root,Set<String> ids,String label,boolean complete,Runnable finish){
         status(label);
         if(ids.isEmpty()){aurora.setStrength(0);finish.run();return;}
         // The button carries the verified count, not an unconditional success claim.
-        if(action!=null){action.setText(label);buttonFill.setColors(new int[]{blue,violet});}
+        if(action!=null){action.setText(complete?"✓ Cleaned":label);action.setContentDescription(label);buttonFill.setColors(complete?new int[]{green,green}:new int[]{blue,violet});}
         if(!motion||!isAttachedToWindow()){finish.run();return;}
         collect(root,ids);done=finish;
         dissolve=ValueAnimator.ofFloat(0f,1f);dissolve.setDuration(680);dissolve.setInterpolator(new android.view.animation.DecelerateInterpolator());
@@ -92,7 +94,7 @@ final class FluidCleanOverlay extends FrameLayout {
         aurora.stop();
     }
     void dispose(){done=null;if(dissolve!=null){dissolve.removeAllListeners();dissolve.cancel();dissolve=null;}restore();if(getParent() instanceof ViewGroup)((ViewGroup)getParent()).removeView(this);}
-    @Override protected void onDetachedFromWindow(){Runnable callback=done;done=null;if(dissolve!=null){dissolve.removeAllListeners();dissolve.cancel();dissolve=null;}restore();super.onDetachedFromWindow();if(callback!=null)post(callback);}
+    @Override protected void onDetachedFromWindow(){Runnable callback=done;done=null;if(dissolve!=null){dissolve.removeAllListeners();dissolve.cancel();dissolve=null;}restore();super.onDetachedFromWindow();if(callback!=null)new android.os.Handler(android.os.Looper.getMainLooper()).post(callback);}
     /** Three soft radial gradients only: no strokes, outlines, scan lines, particles or bitmap blur. */
     private static final class Aurora extends View{
         private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);

@@ -247,7 +247,7 @@ public final class SwipePhotosActivity extends Activity {
                 if(items.isEmpty()||!SmartMediaScan.hasPhotoAccess(this)){open();return;}
                 entering=verified.count()>0;render();fluidNotice(message);
             };
-            FrameLayout host=findViewById(android.R.id.content);if(verified.count()>0&&fluid!=null&&host!=null){fluid.success(host,verified.confirmed,tr(message),finish);}else finish.run();
+            FrameLayout host=findViewById(android.R.id.content);if(verified.count()>0&&fluid!=null&&host!=null){fluid.success(host,verified.confirmed,tr(message),verified.complete(),finish);}else finish.run();
         });
     }
     private void toast(String s){Toast.makeText(this,tr(s),Toast.LENGTH_SHORT).show();}

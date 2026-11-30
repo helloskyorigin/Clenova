@@ -1566,10 +1566,11 @@ public final class MainActivity extends Activity {
         if(fluidOverlay==null||fluidOverlay.getParent()!=content){clearFluid();fluidOverlay=new FluidCleanOverlay(this,manualManageFiles);content.addView(fluidOverlay,new FrameLayout.LayoutParams(-1,-1));}
         fluidHandler.removeCallbacksAndMessages(null);fluidOverlay.setClickable(true);fluidOverlay.setFocusable(true);fluidOverlay.status(tr(message));
     }
-    private void fluidSuccess(java.util.Set<String> ids,String message,Runnable next){
+    private void fluidSuccess(java.util.Set<String> ids,String message,Runnable next){fluidSuccess(ids,message,false,next);}
+    private void fluidSuccess(java.util.Set<String> ids,String message,boolean complete,Runnable next){
         fluidStatus(message);FrameLayout content=fluidHost();
         if(fluidOverlay==null||content==null||ids.isEmpty()){next.run();return;}
-        fluidAnimating=true;fluidOverlay.success(content,ids,tr(message),()->{fluidAnimating=false;next.run();});
+        fluidAnimating=true;fluidOverlay.success(content,ids,tr(message),complete,()->{fluidAnimating=false;next.run();});
     }
     private void fluidNotice(String message){clearFluid();FrameLayout host=fluidHost();if(host==null)return;fluidOverlay=new FluidCleanOverlay(this);host.addView(fluidOverlay,new FrameLayout.LayoutParams(-1,-1));final FluidCleanOverlay current=fluidOverlay;current.quietNotice(tr(message));current.setClickable(false);current.setFocusable(false);fluidHandler.postDelayed(()->{if(fluidOverlay==current)clearFluid();},2300);}
     private void renderManualMedia(){
@@ -1583,7 +1584,7 @@ public final class MainActivity extends Activity {
         final SmartMediaScan job=new SmartMediaScan(this,prefs,protectedFiles,protectedFolders);runningScan=job;
         final boolean exactOnly=manualDuplicates||manualShots;
         new Thread(()->{SmartMediaScan.Result fresh;try{fresh=videos?job.runVideos((stage,done,total)->{}):exactOnly?job.runExactAndScreenshots((stage,done,total)->{}):job.runPhotos((stage,done,total)->{});}catch(Exception|OutOfMemoryError e){fresh=new SmartMediaScan.Result();fresh.partial=true;fresh.limited=true;}final SmartMediaScan.Result updated=fresh;
-            runOnUiThread(()->{if(isDestroyed()||isFinishing()||runningScan!=job)return;runningScan=null;fluidRefreshing=false;verifyingCleanup=false;mediaVerificationPending=false;cleanupReceipt=null;scanResult=updated;realDupSelected.clear();realSimilarSelected.clear();realVideoSelected.clear();shotSelected.clear();renderManualMedia();fluidNotice(message);});
+            runOnUiThread(()->{if(isDestroyed()||isFinishing()||runningScan!=job)return;runningScan=null;fluidRefreshing=false;verifyingCleanup=false;mediaVerificationPending=false;cleanupReceipt=null;scanResult=updated;realDupSelected.clear();realSimilarSelected.clear();realVideoSelected.clear();shotSelected.clear();if(!overviewForeground){showTools();return;}renderManualMedia();fluidNotice(message);});
         },"Clenova-fluid-refresh").start();
     }
     private void cancelDuplicateSafety(){if(!duplicateRechecking)return;if(runningScan!=null){runningScan.cancel();runningScan=null;}duplicateRechecking=false;realDupReview=false;clearFluid();showRealDuplicates();}
@@ -4168,7 +4169,7 @@ public final class MainActivity extends Activity {
     }
     private void finishMediaCleanup(boolean approved){
         final CleanupReceipt receipt=cleanupReceipt;dupTrashPending=false;verifyingCleanup=true;mediaVerificationPending=true;mediaVerificationApproved=approved;
-        final boolean duplicate=manualDuplicates;final boolean fluid=manualMedia();if(!fluid){scanResult=null;realDupSelected.clear();realSimilarSelected.clear();realVideoSelected.clear();shotSelected.clear();}agentLiveResult=null;dupCache.evictAll();
+        final boolean fluid=manualMedia();if(!fluid){scanResult=null;realDupSelected.clear();realSimilarSelected.clear();realVideoSelected.clear();shotSelected.clear();}agentLiveResult=null;dupCache.evictAll();
         final boolean combined=approved&&(receipt!=null&&"Agent cleanup plan".equals(receipt.label)||receipt==null&&homeReviewOrigin&&!fluid);
         final HomeCleaningSurface cleaning;
         if(combined){homePlanVisible=false;cleaning=showHomeCleaningProgress(receipt);}
@@ -4181,7 +4182,7 @@ public final class MainActivity extends Activity {
             if(combined){homeCleanupState().edit().putBoolean("actual_mode",true).putInt("confirmed",result.count()).putInt("requested",result.requested).apply();
                 // Invalidate old background aggregates and any in-flight discovery revision.
                 AutopilotScheduler.changed(this,prefs);clearHomePhotoPlan();showHomeCleanupCompletion(new HomeCleanupSummary(result));}
-            else if(fluid){verifyingCleanup=true;AutopilotScheduler.changed(this,prefs);homeCleanupState().edit().putBoolean("actual_mode",true).putInt("confirmed",result.count()).putInt("requested",result.requested).apply();String message=result.count()==0?tr("Cleanup not verified"):result.count()+" / "+result.requested+" "+tr("confirmed in Trash");if(!result.logged)message+=" · "+tr("History unavailable");final String notice=message;fluidSuccess(result.confirmed,notice,()->refreshFluidMedia(notice));}
+            else if(fluid){verifyingCleanup=true;AutopilotScheduler.changed(this,prefs);homeCleanupState().edit().putBoolean("actual_mode",true).putInt("confirmed",result.count()).putInt("requested",result.requested).apply();String message=result.count()==0?tr("Cleanup not verified"):result.count()+" / "+result.requested+" "+tr("confirmed in Trash");if(!result.logged)message+=" · "+tr("History unavailable");final String notice=message;fluidSuccess(result.confirmed,notice,result.complete(),()->refreshFluidMedia(notice));}
             else showCleanupOutcome(result.title(),result.detail(),result.count(),result.bytes,result.complete(),result.logged);
         });
     }
