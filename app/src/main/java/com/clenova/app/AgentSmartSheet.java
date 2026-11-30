@@ -17,7 +17,7 @@ final class AgentSmartSheet extends Dialog {
     private final LinearLayout panel,body,header;
     private final ScrollView scroll;
     private final TextView expand,heading,closeControl;
-    private View workspace;
+    private View workspace,blockingOverlay;
     private Runnable workspaceBack;
     private final float density;
     private ValueAnimator animation;
@@ -65,9 +65,24 @@ final class AgentSmartSheet extends Dialog {
         header.addView(UiKit.headerIcon(activity,icon,label,colors.accent,UiKit.dark(activity,new AppPreferences(activity).appearance()),action),1,new LinearLayout.LayoutParams(dp(48),dp(48)));
     }
     void setWorkspace(String title,View content,Runnable back,boolean full){
+        clearBlockingOverlay();
         if(workspace!=null)panel.removeView(workspace);else panel.removeView(scroll);
         workspace=content;workspaceBack=back;heading.setText(title);panel.addView(content,new LinearLayout.LayoutParams(-1,0,1));
         if(full){expanded=true;snap(true,true);}
+    }
+    void showBlockingOverlay(View content){
+        clearBlockingOverlay();
+        FrameLayout layer=new FrameLayout(activity);layer.setBackgroundColor(0x990d1724);layer.setClickable(true);layer.setFocusable(true);
+        ScrollView scrollBox=new ScrollView(activity);scrollBox.setVerticalScrollBarEnabled(false);scrollBox.setFillViewport(false);
+        scrollBox.addView(content,new ScrollView.LayoutParams(-1,-2));
+        int width=Math.min(dp(390),Math.max(dp(1),activity.getResources().getDisplayMetrics().widthPixels-dp(32)));
+        FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(width,-2,Gravity.CENTER);p.setMargins(dp(16),dp(12),dp(16),dp(12));
+        layer.addView(scrollBox,p);blockingOverlay=layer;panel.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        root.addView(layer,new FrameLayout.LayoutParams(-1,-1));layer.requestFocus();
+        if(motion){scrollBox.setAlpha(0f);scrollBox.setScaleX(.96f);scrollBox.setScaleY(.96f);scrollBox.animate().alpha(1).scaleX(1).scaleY(1).setDuration(UiPolish.STANDARD_MOTION_MS).start();}
+    }
+    void clearBlockingOverlay(){
+        if(blockingOverlay!=null){root.removeView(blockingOverlay);blockingOverlay=null;panel.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);}
     }
     @Override public void onBackPressed(){close();}
     void hideExpandControl(){expand.setVisibility(View.GONE);expand.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
@@ -84,5 +99,5 @@ final class AgentSmartSheet extends Dialog {
         animation=ValueAnimator.ofInt(panel.getHeight(),end);animation.setDuration(UiPolish.STANDARD_MOTION_MS);animation.setInterpolator(new android.view.animation.DecelerateInterpolator());animation.addUpdateListener(a->setHeight((int)a.getAnimatedValue()));animation.start();
     }
     void close(){if(closing)return;if(workspaceBack!=null){workspaceBack.run();return;}closing=true;cancelAnimation();panel.animate().cancel();if(motion&&panel.getHeight()>0)panel.animate().translationY(panel.getHeight()).setDuration(UiPolish.SHEET_CLOSE_MS).withEndAction(()->{if(isShowing())dismiss();}).start();else dismiss();}
-    @Override public void dismiss(){cancelAnimation();panel.animate().cancel();super.dismiss();}
+    @Override public void dismiss(){clearBlockingOverlay();cancelAnimation();panel.animate().cancel();super.dismiss();}
 }

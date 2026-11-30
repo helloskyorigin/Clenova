@@ -93,7 +93,24 @@ wait_label reselected '1 selected'
 tap reselected 'Save selection'
 wait_label edited_approval 'Final review'
 grep -F '1 files selected' build/home-plan-evidence/edited_approval.xml
-tap edited_approval 'Back to cleanup plan'
+# Exercise real recheck and cancel the native consent (no deletion).
+tap edited_approval 'Approve cleanup'
+consent_seen=false
+for attempt in $(seq 1 30); do
+  dump plan_native_consent
+  if python3 - build/home-plan-evidence/plan_native_consent.xml <<'PY'
+import sys,xml.etree.ElementTree as E
+nodes=list(E.parse(sys.argv[1]).iter('node'))
+pkgs=('com.android.providers.media','com.android.providers.media.module','com.google.android.providers.media','com.google.android.providers.media.module','com.android.permissioncontroller','com.google.android.permissioncontroller')
+assert any(n.get('package') in pkgs and ('trash' in n.get('text','').lower() or 'bin' in n.get('text','').lower()) for n in nodes)
+PY
+  then consent_seen=true; break; fi
+  sleep 1
+done
+[[ "$consent_seen" == true ]] || { echo 'Real native Trash consent not observed'; exit 1; }
+adb shell input keyevent 4
+wait_label returned_approval 'Final review'
+tap returned_approval 'Back to cleanup plan'
 wait_label cancelled 'Review &amp; approve'
 grep -F '1 selected' build/home-plan-evidence/cancelled.xml
 # Read-only safety check: both fixtures still exist.

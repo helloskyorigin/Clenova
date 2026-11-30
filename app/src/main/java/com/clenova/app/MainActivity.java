@@ -111,6 +111,7 @@ public final class MainActivity extends Activity {
     private boolean realDupVisible,realDupReview,dupAfterScan,dupFromResults,dupAll,dupTrashPending;
     private CleanupReceipt cleanupReceipt;
     private boolean homePlanRechecking;
+    private HomeSafetyOverlay homeSafetyOverlay;
     private boolean verifyingCleanup;
     private String pendingUninstallPackage="",pendingUninstallName="",pendingUninstallId="";
     private int dupPage;
@@ -446,7 +447,7 @@ public final class MainActivity extends Activity {
         if(downloadsVisible){if(downloadsBusy){if(downloadsSignal!=null)downloadsSignal.cancel();return;}if(downloadsPicking||downloadsOpening)return;if(manualLargeFiles)showTools();else if(agentTaskOrigin)showAgent();else showClean();}
         // Do not retain visible media results across backgrounding; selected-photo access may change.
         if(dupTrashPending||verifyingCleanup||requestingScan||agentPermissionPending)return;
-        if(homePlanSheet!=null){if(runningScan!=null){runningScan.cancel();runningScan=null;}stopRealVideo();clearScanRequest();clearHomePhotoPlan();scanResult=null;homePlanRechecking=false;realDupVisible=false;realSimilarVisible=false;realVideoVisible=false;realVideoPreview=false;scanVisible=false;showHomePlan();return;}
+        if(homePlanSheet!=null){clearHomeSafetyOverlay();if(runningScan!=null){runningScan.cancel();runningScan=null;}stopRealVideo();clearScanRequest();clearHomePhotoPlan();scanResult=null;homePlanRechecking=false;realDupVisible=false;realSimilarVisible=false;realVideoVisible=false;realVideoPreview=false;scanVisible=false;showHomePlan();return;}
         if(manualMedia()){if(runningScan!=null){runningScan.cancel();runningScan=null;}clearScanRequest();scanResult=null;showTools();return;}
         if(runningScan!=null){runningScan.cancel();runningScan=null;scanVisible=false;scanReviewVisible=false;scanResult=null;if(agentTaskOrigin)showAgent();else showClean();}
         else if(scanResult!=null){scanResult=null;if(cleanVisible&&!settingsVisible){if(agentTaskOrigin)showAgent();else showClean();}}
@@ -2773,7 +2774,7 @@ public final class MainActivity extends Activity {
     private void leaveAgentPreferences(){
         if(agentPreferencesFromHome){agentPreferencesFromHome=false;restoreHomeScroll=true;showHome();}else openSettings();
     }
-    @Override protected void onPause(){splashHandler.removeCallbacks(finishSplash);if(onboardingIntro!=null)onboardingIntro.setActive(false);if(onboardingUnified!=null)onboardingUnified.setActive(false);if(onboardingAutopilot!=null)onboardingAutopilot.setActive(false);if(onboardingAgent!=null)onboardingAgent.setActive(false);
+    @Override protected void onPause(){if(homePlanRechecking){if(runningScan!=null)runningScan.cancel();runningScan=null;homePlanRechecking=false;clearHomeSafetyOverlay();clearHomePhotoPlan();showHomePlan();}splashHandler.removeCallbacks(finishSplash);if(onboardingIntro!=null)onboardingIntro.setActive(false);if(onboardingUnified!=null)onboardingUnified.setActive(false);if(onboardingAutopilot!=null)onboardingAutopilot.setActive(false);if(onboardingAgent!=null)onboardingAgent.setActive(false);
         overviewForeground=false;if(dashboardView instanceof HomeDashboard)((HomeDashboard)dashboardView).clearPreviews();stopOverviewObserver();overviewHandler.removeCallbacks(finishPreparation);cancelOverview();deviceOverview=null;preparationReady=false;super.onPause();}
     @Override protected void onResume(){
         super.onResume();AutopilotScheduler.reconcile(this,prefs);overviewForeground=true;observeOverview();
@@ -4156,6 +4157,7 @@ public final class MainActivity extends Activity {
     }
     /** Review Plan face only. No sample item can enter a real cleanup request. */
     private void dismissHomePlanSheet(){
+        homeSafetyOverlay=null;
         AgentSmartSheet sheet=homePlanSheet;homePlanSheet=null;if(sheet!=null){homePlanClosing=true;sheet.dismiss();homePlanClosing=false;}
     }
     private void closeHomeWorkspace(){
@@ -4292,46 +4294,113 @@ public final class MainActivity extends Activity {
         space(root,4);TextView back=centered("Back to cleanup plan",14,GRAY,600);tap(back,WHITE,12,this::showHomePlan);add(root,back,-1,dp(48));
         presentHomeWorkspace(root,"Final review",true,false);
     }
+    private void clearHomeSafetyOverlay(){
+        homeSafetyOverlay=null;if(homePlanSheet!=null)homePlanSheet.clearBlockingOverlay();
+    }
     private void cancelHomeRecheck(){
-        if(!homePlanRechecking)return;if(runningScan!=null)runningScan.cancel();runningScan=null;homePlanRechecking=false;if(homeFinalReview)renderHomeFinalReview();else showHomePlan();
+        if(!homePlanRechecking)return;if(runningScan!=null)runningScan.cancel();runningScan=null;homePlanRechecking=false;clearHomeSafetyOverlay();
+        if(homeFinalReview)renderHomeFinalReview();else showHomePlan();
     }
     private void invalidateHomeReview(){
-        homePlanRechecking=false;clearHomePhotoPlan();showHomePlan();folderToast("Files, access or protection changed. Review again.");
+        boolean wasFinal=homeFinalReview;homePlanRechecking=false;clearHomeSafetyOverlay();clearHomePhotoPlan();if(wasFinal)renderHomeFinalReview();else showHomePlan();folderToast("Files, access or protection changed. Review again.");
+    }
+    private void postHomeSafetyScan(SmartMediaScan job,HomeSafetyOverlay overlay,boolean video,int stage,int done,int total){
+        if(done>0&&done!=total&&done%64!=0)return;
+        runOnUiThread(()->{if(runningScan==job&&homeSafetyOverlay==overlay&&!isDestroyed()&&!isFinishing())overlay.scan(video,stage,done,total);});
+    }
+    private void postHomeSafetySelection(SmartMediaScan job,HomeSafetyOverlay overlay,int done,int total){
+        runOnUiThread(()->{if(runningScan==job&&homeSafetyOverlay==overlay&&!isDestroyed()&&!isFinishing())overlay.checkingSelection(done,total);});
+    }
+    private final class HomeSafetyOverlay {
+        final LinearLayout root;final TextView detail;final android.widget.ProgressBar progress;
+        final TextView[] labels=new TextView[3],marks=new TextView[3];
+        HomeSafetyOverlay(){
+            root=column();root.setBackground(round(WHITE,UiPolish.SHEET_RADIUS));pad(root,20,16);root.setGravity(Gravity.CENTER_HORIZONTAL);
+            boolean compactScreen=UiPolish.compactHeight(getResources().getConfiguration().screenHeightDp,getResources().getConfiguration().fontScale);
+            FrameLayout visual=new FrameLayout(MainActivity.this);visual.addView(new SafetyEnergyView(MainActivity.this,dark,navigationMotion()),new FrameLayout.LayoutParams(-1,-1));
+            FrameLayout shield=new FrameLayout(MainActivity.this);shield.setBackground(round(PALE,40));shield.addView(new Glyph(MainActivity.this,"shield",BLUE),new FrameLayout.LayoutParams(dp(42),dp(42),Gravity.CENTER));visual.addView(shield,new FrameLayout.LayoutParams(dp(76),dp(76),Gravity.CENTER));
+            add(root,visual,dp(compactScreen?126:168),dp(compactScreen?126:168));space(root,5);
+            add(root,centered("Making sure it's safe.",22,INK,700),-1,-2);space(root,6);
+            detail=centered("Verifying your selected files",13,GRAY,500);detail.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);add(root,detail,-1,-2);space(root,13);
+            progress=new android.widget.ProgressBar(MainActivity.this,null,android.R.attr.progressBarStyleHorizontal);progress.setIndeterminateTintList(ColorStateList.valueOf(BLUE));progress.setProgressTintList(ColorStateList.valueOf(BLUE));progress.setProgressBackgroundTintList(ColorStateList.valueOf(UiPolish.palette(dark).divider));progress.setIndeterminate(true);add(root,progress,-1,dp(6));space(root,14);
+            String[] texts={"Media access verified","Checking protected files","Verifying final selection"};
+            for(int i=0;i<3;i++){
+                LinearLayout line=row();marks[i]=centered("",18,GRAY,600);marks[i].setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);add(line,marks[i],dp(26),dp(32));gap(line,8);
+                labels[i]=txt(texts[i],13,INK,500);weight(line,labels[i]);add(root,line,-1,-2);
+            }
+            state(1);space(root,12);
+            TextView cancel=centered("Cancel",14,GRAY,600);tap(cancel,WHITE,12,MainActivity.this::cancelHomeRecheck);add(root,cancel,-1,dp(48));
+        }
+        void state(int active){
+            for(int i=0;i<3;i++){
+                boolean done=i<active,current=i==active;
+                marks[i].setText(done?"✓":current?"◉":"○");marks[i].setTextColor(done?GREEN:current?BLUE:GRAY);labels[i].setTextColor(done||current?INK:GRAY);
+                labels[i].setContentDescription(labels[i].getText()+", "+tr(done?"Completed":current?"In progress":"Pending"));
+            }
+        }
+        void meter(int done,int total){
+            progress.setIndeterminate(total<=0);if(total>0){progress.setMax(total);progress.setProgress(Math.max(0,Math.min(done,total)));}
+        }
+        void scan(boolean video,int stage,int done,int total){
+            String name=stage==0?"Reading media library":stage==1?"Checking exact duplicates":stage==2?"Checking media and protection":"Comparing similar photos";
+            detail.setText(tr(video?"Videos":"Photos")+" · "+tr(name)+(total>0?"\n"+done+" / "+total:""));
+            state(1);meter(done,total);
+        }
+        void checkingSelection(int done,int total){
+            state(2);detail.setText(tr("Verifying final selection")+"\n"+done+" / "+total);meter(done,total);
+        }
+    }
+    /** Decorative energy only; progress and completion are provided by real scanner callbacks. */
+    private final class SafetyEnergyView extends View{
+        private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);private final RectF bounds=new RectF();private final boolean animate,night;
+        private ValueAnimator clock;private float phase;
+        SafetyEnergyView(Context c,boolean darkMode,boolean motion){super(c);night=darkMode;animate=motion;setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
+        @Override protected void onAttachedToWindow(){super.onAttachedToWindow();if(animate&&clock==null){clock=ValueAnimator.ofFloat(0f,360f);clock.setDuration(1800);clock.setRepeatCount(ValueAnimator.INFINITE);clock.setInterpolator(new android.view.animation.LinearInterpolator());clock.addUpdateListener(a->{phase=(Float)a.getAnimatedValue();invalidate();});clock.start();}}
+        @Override protected void onDetachedFromWindow(){if(clock!=null){clock.cancel();clock=null;}super.onDetachedFromWindow();}
+        @Override protected void onDraw(Canvas c){super.onDraw(c);float x=getWidth()/2f,y=getHeight()/2f,r=Math.min(x,y);if(r<=dp(10))return;
+            paint.setStyle(Paint.Style.FILL);paint.setColor(night?0x224080ff:0x160055ff);c.drawCircle(x,y,r*.95f,paint);
+            paint.setStyle(Paint.Style.STROKE);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeWidth(dp(1));paint.setColor(night?0x4478afff:0x280055ff);
+            for(int i=0;i<3;i++)c.drawCircle(x,y,r*(.58f+i*.15f),paint);
+            float outer=r*.85f;bounds.set(x-outer,y-outer,x+outer,y+outer);paint.setStrokeWidth(dp(3));paint.setColor(night?0xff80b0ff:UiPolish.BRAND_BLUE);c.drawArc(bounds,phase-90,108,false,paint);
+            float inner=r*.73f;bounds.set(x-inner,y-inner,x+inner,y+inner);paint.setStrokeWidth(dp(2));paint.setColor(night?0xfff0b5c8:UiPolish.MAROON);c.drawArc(bounds,-phase+40,66,false,paint);
+            paint.setStyle(Paint.Style.FILL);for(int i=0;i<8;i++){double a=Math.toRadians(i*45+phase*.3);paint.setColor(i%3==0?(night?0xfff0b5c8:UiPolish.MAROON):(night?0xff80b0ff:UiPolish.BRAND_BLUE));c.drawCircle(x+(float)Math.cos(a)*r*.96f,y+(float)Math.sin(a)*r*.96f,dp(i%3==0?2:1),paint);}
+        }
     }
     private void recheckHomePlan(){
         if(android.os.Build.VERSION.SDK_INT<30||!HomePlanPolicy.validCount(homePlanCount())||runningScan!=null||dupTrashPending||verifyingCleanup)return;
         if(!homePlanAccessValid()){invalidateHomeReview();return;}
-        dismissHomePlanSheet();
+        if(homePlanSheet==null||!homeFinalReview)return;
         final SmartMediaScan.Result photos=homePhotoResult,videos=homeVideoResult;
         final java.util.Set<String> duplicates=new java.util.HashSet<>(planDuplicates),similar=new java.util.HashSet<>(planSimilar),video=new java.util.HashSet<>(planVideos),keepSimilar=new java.util.HashSet<>(planSimilarKeep),keepVideo=new java.util.HashSet<>(planVideoKeep);
         final int expected=duplicates.size()+similar.size()+video.size(),mask=ToolAccess.mediaMask(this);
         final boolean needsPhotos=!duplicates.isEmpty()||!similar.isEmpty(),needsVideos=!video.isEmpty();
         final SmartMediaScan job=new SmartMediaScan(this,prefs,protectedFiles,protectedFolders);runningScan=job;homePlanRechecking=true;homePlanVisible=false;
-        LinearLayout root=scanShell("Review cleanup",this::cancelHomeRecheck),body=scanBody(root);
-        add(body,centered("Rechecking file safety",22,INK,700),-1,-2);space(body,10);
-        add(body,centered("Verifying your selected files and protection rules.",13,GRAY,400),-1,-2);space(body,16);
-        android.widget.ProgressBar spinner=new android.widget.ProgressBar(this);add(body,spinner,dp(44),dp(44));scanButton(root,"Cancel",false,this::cancelHomeRecheck);setContentView(root);
+        HomeSafetyOverlay overlay=new HomeSafetyOverlay();homeSafetyOverlay=overlay;homePlanSheet.showBlockingOverlay(overlay.root);
         new Thread(()->{try{
-            SmartMediaScan.Progress callback=(stage,done,total)->{};
-            SmartMediaScan.Result freshPhotos=needsPhotos?job.runPhotos(callback):null,freshVideos=needsVideos?job.runVideos(callback):null;
+            SmartMediaScan.Progress photoProgress=(stage,done,total)->postHomeSafetyScan(job,overlay,false,stage,done,total);
+            SmartMediaScan.Progress videoProgress=(stage,done,total)->postHomeSafetyScan(job,overlay,true,stage,done,total);
+            SmartMediaScan.Result freshPhotos=needsPhotos?job.runPhotos(photoProgress):null,freshVideos=needsVideos?job.runVideos(videoProgress):null;
+            runOnUiThread(()->{if(runningScan==job&&homeSafetyOverlay==overlay&&!isDestroyed())overlay.checkingSelection(0,expected);});
             java.util.List<android.net.Uri> approved=new java.util.ArrayList<>();
-            if(!duplicates.isEmpty())approved.addAll(DuplicateApproval.verified(photos,freshPhotos,duplicates));
-            if(!similar.isEmpty())approved.addAll(SimilarPhotoScan.verify(photos,freshPhotos,similar,keepSimilar));
-            if(!video.isEmpty())approved.addAll(VideoApproval.verify(videos,freshVideos,video,keepVideo));
+            int examined=0;
+            if(!duplicates.isEmpty()){approved.addAll(DuplicateApproval.verified(photos,freshPhotos,duplicates));examined+=duplicates.size();postHomeSafetySelection(job,overlay,examined,expected);}
+            if(!similar.isEmpty()){approved.addAll(SimilarPhotoScan.verify(photos,freshPhotos,similar,keepSimilar));examined+=similar.size();postHomeSafetySelection(job,overlay,examined,expected);}
+            if(!video.isEmpty()){approved.addAll(VideoApproval.verify(videos,freshVideos,video,keepVideo));examined+=video.size();postHomeSafetySelection(job,overlay,examined,expected);}
             java.util.Set<android.net.Uri> unique=new java.util.HashSet<>(approved);
             // Fail closed on any missing, overlapping, protected or changed candidate.
             boolean valid=HomePlanPolicy.completeBatch(expected,approved.size(),unique.size());
             java.util.List<SmartMediaScan.Item> items=new java.util.ArrayList<>();if(freshPhotos!=null){items.addAll(freshPhotos.groups.get(0));items.addAll(freshPhotos.groups.get(3));}if(freshVideos!=null)items.addAll(freshVideos.groups.get(1));
             runOnUiThread(()->{if(runningScan!=job||isDestroyed()||isFinishing())return;runningScan=null;homePlanRechecking=false;
                 if(!valid||mask!=ToolAccess.mediaMask(this)||!homePlanAccessValid()){invalidateHomeReview();return;}
+                if(!overviewForeground){clearHomeSafetyOverlay();clearHomePhotoPlan();showHomePlan();return;}
                 try{
                     java.util.Map<String,Integer> categoryByUri=new java.util.HashMap<>();for(String id:duplicates)categoryByUri.put(id,0);for(String id:similar)categoryByUri.put(id,1);for(String id:video)categoryByUri.put(id,2);
                     cleanupReceipt=CleanupReceipt.capture(this,"Agent cleanup plan",approved,items,categoryByUri);
                     android.app.PendingIntent pending=android.provider.MediaStore.createTrashRequest(getContentResolver(),approved,true);
-                    homeReviewOrigin=true;dupTrashPending=true;startIntentSenderForResult(pending.getIntentSender(),REQUEST_HOME_PLAN_TRASH,null,0,0,0);
-                }catch(Exception e){dupTrashPending=false;cleanupReceipt=null;showHomePlan();folderToast("Could not open Android trash approval");}
+                    homeReviewOrigin=true;dupTrashPending=true;dismissHomePlanSheet();startIntentSenderForResult(pending.getIntentSender(),REQUEST_HOME_PLAN_TRASH,null,0,0,0);
+                }catch(Exception e){dupTrashPending=false;cleanupReceipt=null;clearHomeSafetyOverlay();renderHomeFinalReview();folderToast("Could not open Android trash approval");}
             });
-        }catch(Exception e){runOnUiThread(()->{if(runningScan!=job||isDestroyed()||isFinishing())return;runningScan=null;homePlanRechecking=false;showHomePlan();folderToast("Safety recheck failed. No files removed.");});}},"Clenova-plan-recheck").start();
+        }catch(Exception e){runOnUiThread(()->{if(runningScan!=job||isDestroyed()||isFinishing())return;runningScan=null;homePlanRechecking=false;clearHomeSafetyOverlay();renderHomeFinalReview();folderToast("Safety recheck failed. No files removed.");});}},"Clenova-plan-recheck").start();
     }
     private LinearLayout homePlanRow(String icon,String title,String count,String amount){
         LinearLayout line=row();line.setMinimumHeight(dp(64));line.setPadding(0,dp(8),0,dp(8));
