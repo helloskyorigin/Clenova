@@ -50,19 +50,19 @@ PY
 }
 verify_home_primary build/home-evidence/home.xml
 tools_tap build/home-evidence/home.xml 'Storage details'
+tools_dump home_storage_half
+grep -F 'Device storage' build/home-evidence/home_storage_half.xml
+tools_tap build/home-evidence/home_storage_half.xml 'Expand sheet'
 tools_dump home_storage_details
-for label in 'Device storage' 'Storage breakdown' 'Available' 'Photos' 'Videos' 'Apps' 'Other storage' 'Refresh storage'; do
+for label in 'Device storage' 'Storage breakdown' 'Available space' 'Photos' 'Videos' 'Apps &amp; other' 'Refresh storage' 'Collapse sheet'; do
   grep -F "$label" build/home-evidence/home_storage_details.xml
 done
 tools_tap build/home-evidence/home_storage_details.xml 'Refresh storage'
 tools_dump home_storage_refreshed
 grep -F 'Device storage' build/home-evidence/home_storage_refreshed.xml
-python3 - <<'PY2'
-import xml.etree.ElementTree as ET
-nodes=list(ET.parse('build/home-evidence/home_storage_refreshed.xml').iter('node'))
-assert not any(n.get('content-desc') in ('Home, selected','Tools','Agent') and n.get('clickable')=='true' for n in nodes), 'Storage must not display app navigation'
-PY2
-adb shell input keyevent 4
+tools_tap build/home-evidence/home_storage_refreshed.xml 'Collapse sheet'
+tools_dump home_storage_collapsed
+tools_tap build/home-evidence/home_storage_collapsed.xml 'Close sheet'
 sleep 1
 tools_dump home_after_storage
 verify_home_primary build/home-evidence/home_after_storage.xml

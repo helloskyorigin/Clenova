@@ -21,6 +21,11 @@ public final class HomePresentationTest {
         check(HomePresentation.sumCandidateBytes(1,2,3)==6);
         check(HomePresentation.sumCandidateBytes(Long.MAX_VALUE,1,1)==Long.MAX_VALUE);
         check(HomePresentation.sumCandidateBytes(-1,2,3)==0);
+        check(HomePresentation.share(128,32)==250);
+        check(HomePresentation.share(128,0)==0);
+        check(HomePresentation.share(0,0)==-1);
+        check(HomePresentation.share(128,129)==-1);
+        check(HomePresentation.share(128,-1)==-1);
         System.out.println("Home presentation: "+count+" assertions passed");
     }
 }

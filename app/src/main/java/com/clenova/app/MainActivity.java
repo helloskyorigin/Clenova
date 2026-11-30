@@ -133,7 +133,8 @@ public final class MainActivity extends Activity {
     private boolean completionVisible;
     private boolean mediaVerificationPending,mediaVerificationApproved;
     private boolean agentSettingsVisible;
-    private AgentSmartSheet agentSmartSheet;
+    private AgentSmartSheet agentSmartSheet,storageSheet;
+    private StorageSheetContent storageSheetContent;
     private int agentSheetKind=-1;
     private TextView agentLanguageSubtitle;
     private boolean sheetPickerPending;
@@ -304,9 +305,9 @@ public final class MainActivity extends Activity {
     }
     private void renderOverviewDashboard(){
         if(dashboardView==null||!dashboardView.isAttachedToWindow())return;
-        if(!dashboardStorage&&dashboardView instanceof HomeDashboard){((HomeDashboard)dashboardView).refresh();return;}
-        int y=overviewScroll(dashboardView);boolean storage=dashboardStorage;
-        renderingOverview=true;try{setContentView(storage?storageScreen():home());}finally{renderingOverview=false;}
+        if(dashboardView instanceof HomeDashboard){((HomeDashboard)dashboardView).refresh();if(storageSheetContent!=null)storageSheetContent.refresh(overview());return;}
+        int y=overviewScroll(dashboardView);
+        renderingOverview=true;try{setContentView(home());}finally{renderingOverview=false;}
         final View next=dashboardView;if(next!=null)next.post(()->{if(dashboardView==next)restoreOverviewScroll(next,y);});
     }
     private int overviewScroll(View v){
@@ -367,7 +368,7 @@ public final class MainActivity extends Activity {
         if(state!=null && state.getBoolean("agent_settings_visible")&&agentVisible){openAgentSettings();int kind=state.getInt("agent_sheet_kind",-1);sheetPickerPending=state.getBoolean("agent_sheet_picker");if(kind>=0&&kind<5)openAgentSmartSheet(kind,state.getBoolean("agent_sheet_expanded"));return;}
         if(state!=null && state.getBoolean("settings_visible")){openSettings();if(state.getBoolean("rating_open")){ratingStars=Math.max(0,Math.min(5,state.getInt("rating_stars")));showRatingSheet();}return;}
         if(state!=null && (state.getBoolean("home_plan_visible")||state.getInt("home_photo_category")!=0)){homePhotoCategory=0;showHomePlan();return;}
-        if(state!=null && state.getBoolean("storage_visible")){openStorage();return;}
+        if(state!=null && state.getBoolean("storage_visible")){showHome();final boolean expanded=state.getBoolean("storage_expanded");final View restored=dashboardView;if(restored!=null)restored.post(()->{if(dashboardView==restored&&!isFinishing()&&!isDestroyed())openStorage(expanded);});return;}
         if(manualUnused){openUnusedApps();return;}
         if(manualLargeFiles){largeFilesMode=true;clutterMode=false;downloadsFilter=-1;downloadsSort=1;showDownloads();return;}
         if(manualDuplicates||manualSimilar||manualVideos||manualShots){showTools();return;}
@@ -393,7 +394,7 @@ public final class MainActivity extends Activity {
         if(onboardingIntro!=null)state.putFloat("onboarding_story_position",onboardingIntro.storyPosition());
         else if(onboardingUnified!=null)state.putFloat("onboarding_story_position",onboardingUnified.storyPosition());
         else if(onboardingAutopilot!=null)state.putFloat("onboarding_story_position",onboardingAutopilot.storyPosition());
-        state.putBoolean("storage_visible",storageVisible);
+        state.putBoolean("storage_visible",storageSheet!=null&&storageSheet.isShowing());state.putBoolean("storage_expanded",storageSheet!=null&&storageSheet.expanded());
         state.putBoolean("tools_visible",toolsVisible);state.putBoolean("manual_duplicates",manualDuplicates);state.putBoolean("manual_similar",manualSimilar);state.putBoolean("manual_videos",manualVideos);state.putBoolean("manual_shots",manualShots);state.putBoolean("manual_large_files",manualLargeFiles);state.putBoolean("manual_manage_files",manualManageFiles);state.putBoolean("manual_unused",manualUnused);state.putInt("manual_uninstall_requested",manualUninstallRequested);state.putInt("manual_uninstall_confirmed",manualUninstallConfirmed);state.putBoolean("manual_uninstall_logged",manualUninstallLogged);
         state.putInt("tools_scroll_y",toolsScroll==null?toolsScrollY:toolsScroll.getScrollY());
         state.putInt("home_scroll_y",dashboardView instanceof HomeDashboard?overviewScroll(dashboardView):homeScrollY);
@@ -449,6 +450,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onDestroy(){
         cancelAgentDeviceJob();
+        if(storageSheet!=null)storageSheet.dismiss();
         if(agentSmartSheet!=null)agentSmartSheet.dismiss();agentLanguageSubtitle=null;
         clearFluid();fluidHandler.removeCallbacksAndMessages(null);
         splashHandler.removeCallbacks(finishSplash);launchSplash=null;
@@ -3940,56 +3942,84 @@ public final class MainActivity extends Activity {
         animatePreferenceMenu(menu);
     }
 
-    private void openStorage(){rememberHomeScroll();storageVisible=true;setContentView(storageScreen());}
+    private void openStorage(){openStorage(false);}
+    private void openStorage(boolean expanded){
+        if(storageSheet!=null||!(dashboardView instanceof HomeDashboard)||isFinishing()||isDestroyed())return;
+        rememberHomeScroll();storageVisible=true;
+        AgentSmartSheet sheet=new AgentSmartSheet(this,5,tr("Device storage"),dark,navigationMotion(),expanded,tr("Expand sheet"),tr("Collapse sheet"),tr("Close sheet"));
+        storageSheet=sheet;storageSheetContent=new StorageSheetContent(sheet.body());
+        sheet.addHeaderAction("refresh",tr("Refresh storage"),this::refreshStorageDetails);
+        sheet.setOnDismissListener(d->{if(storageSheet==sheet){storageSheet=null;storageSheetContent=null;storageVisible=false;}});
+        sheet.show();if(sheet.getWindow()!=null)UiKit.systemBars(sheet.getWindow(),WHITE,dark);
+        storageSheetContent.refresh(overview());
+        sheet.body().post(()->{if(storageSheet==sheet&&storageSheetContent!=null)storageSheetContent.refresh(overview());});
+        if(deviceOverview==null)beginOverview(false);
+    }
     private void refreshStorageDetails(){
-        if(!storageVisible||dashboardView==null||!dashboardStorage)return;
+        if(storageSheet==null||storageSheetContent==null)return;
         cancelOverview();overviewDirty=false;deviceOverview=null;renderOverviewDashboard();beginOverview(false);
     }
     private void storageToReview(){
-        if(requestingScan||runningScan!=null||agentBusy()||downloadsBusy||unusedUninstallPending||dupTrashPending||verifyingCleanup)return;
-        cancelOverview();storageVisible=false;showHomePlan();
+        if(storageSheet==null||requestingScan||runningScan!=null||agentBusy()||downloadsBusy||unusedUninstallPending||dupTrashPending||verifyingCleanup)return;
+        storageSheet.dismiss();cancelOverview();showHomePlan();
     }
-    private int[] storageColors(){return new int[]{BLUE,dark?0xff8bbcff:0xff66aaff,dark?0xffa29bea:0xffa9a3eb,UiPolish.palette(dark).divider};}
-    private LinearLayout storageScreen(){
-        DeviceOverview.Snapshot data=overview();int[] colors=storageColors();
-        LinearLayout root=column();root.setBackgroundColor(BG);root.setPadding(dp(UiKit.gutter(this)),v(12),dp(UiKit.gutter(this)),v(12));
-        add(root,pageHeader("Device storage",tr("Back to Home"),this::returnToDashboard,"refresh",tr("Refresh storage"),this::refreshStorageDetails),-1,-2);
-        LinearLayout body=scanBody(root);LinearLayout hero=column();hero.setGravity(Gravity.CENTER_HORIZONTAL);
-        FrameLayout chart=new FrameLayout(this);chart.addView(new StorageRing(this,data,colors),new FrameLayout.LayoutParams(-1,-1));
-        LinearLayout center=column();center.setGravity(Gravity.CENTER);add(center,centered("Available",12,GRAY,500),-1,-2);space(center,5);
-        add(center,centered(data.storageKnown()?DeviceOverview.format(data.free):data.finished?"Unavailable":"Checking…",29,INK,700),-1,-2);space(center,4);
-        add(center,centered(data.storageKnown()?"of "+DeviceOverview.format(data.total):"",12,GRAY,400),-1,-2);
-        chart.addView(center,new FrameLayout.LayoutParams(dp(156),-1,Gravity.CENTER));
-        add(hero,chart,dp(204),dp(204));space(hero,9);
-        add(hero,centered(data.storageKnown()?data.usedPercent()+"% "+tr("of storage used"):data.finished?"Storage unavailable":"Reading storage",13,GRAY,500),-1,-2);
-        add(body,hero,-1,-2);space(body,17);
-        add(body,txt("Storage breakdown",17,INK,600),-1,-2);space(body,9);
-        LinearLayout breakdown=card();pad(breakdown,13,4);
-        storageBreakdownRow(breakdown,"images","Photos",data.photos.size(),data.photos.available?(data.photos.partial?"Accessible items only":data.photos.items()):"Access unavailable",colors[0]);thinRule(breakdown);
-        storageBreakdownRow(breakdown,"video","Videos",data.videos.size(),data.videos.available?(data.videos.partial?"Accessible items only":data.videos.items()):"Access unavailable",colors[1]);thinRule(breakdown);
-        storageBreakdownRow(breakdown,"apps","Apps",tr("Unavailable"),data.apps<0?"Included in remaining used storage":data.apps+" "+tr("visible apps · included below"),dark?0xffa29bea:0xff685ee8);thinRule(breakdown);
-        storageBreakdownRow(breakdown,"folder","Other storage",DeviceOverview.format(data.other()),"Remaining used · includes apps and system",colors[2]);
-        add(body,breakdown,-1,-2);space(body,10);
-        add(body,txt(!data.finished?"Refreshing device overview…":data.partial()?"Limited overview · Some data is not measured separately.":"Internal storage · Apps included in other storage.",11,GRAY,400),-1,-2);
-        space(body,14);LinearLayout agent=card();pad(agent,14,12);LinearLayout intro=row();FrameLayout mark=new FrameLayout(this);mark.setBackground(round(PALE,12));mark.addView(new Glyph(this,"sparkles",BLUE),new FrameLayout.LayoutParams(dp(26),dp(26),Gravity.CENTER));add(intro,mark,dp(44),dp(44));gap(intro,10);
-        LinearLayout copy=column();add(copy,txt("Need more space?",15,INK,600),-1,-2);space(copy,4);add(copy,txt("Let your Agent find cleanup opportunities.",12,GRAY,400),-1,-2);weight(intro,copy);add(agent,intro,-1,-2);space(agent,10);
-        homeAction(agent,"Find cleanup opportunities",true,this::storageToReview);add(body,agent,-1,-2);space(body,10);
-        String checked=data.checked>0?java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT).format(new java.util.Date(data.checked)):"";
-        add(body,centered(!checked.isEmpty()?tr("Last checked")+" "+checked:data.finished?"Storage check unavailable":"Checking storage…",11,GRAY,400),-1,-2);
-        attachOverviewDashboard(root,true);return root;
-    }
-    private void storageBreakdownRow(LinearLayout parent,String glyph,String name,String value,String detail,int color){
-        LinearLayout line=row();line.setMinimumHeight(dp(58));pad(line,0,6);FrameLayout mark=new FrameLayout(this);mark.setBackground(round(BG,11));mark.addView(new Glyph(this,glyph,color),new FrameLayout.LayoutParams(dp(21),dp(21),Gravity.CENTER));add(line,mark,dp(37),dp(37));gap(line,10);
-        LinearLayout copy=column();add(copy,txt(name,14,INK,600),-1,-2);space(copy,3);add(copy,txt(detail,11,GRAY,400),-1,-2);weight(line,copy);gap(line,7);TextView size=txt(value,13,INK,600);size.setGravity(Gravity.END);add(line,size,-2,-2);add(parent,line,-1,-2);
-    }
-    /** Actual proportional segments. Unknown media is part of remaining used, not zero measured usage. */
-    private final class StorageRing extends View{
-        private final DeviceOverview.Snapshot snapshot;private final int[] colors;private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
-        StorageRing(Context c,DeviceOverview.Snapshot data,int[] palette){super(c);snapshot=data;colors=palette;setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
-        @Override protected void onDraw(Canvas canvas){super.onDraw(canvas);float stroke=dp(13),diameter=Math.min(getWidth(),getHeight())-stroke-dp(6);if(diameter<=0)return;float cx=getWidth()/2f,cy=getHeight()/2f,r=diameter/2f;
-            RectF bounds=new RectF(cx-r,cy-r,cx+r,cy+r);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(stroke);paint.setStrokeCap(Paint.Cap.BUTT);paint.setColor(colors[3]);canvas.drawCircle(cx,cy,r,paint);
-            if(!snapshot.storageKnown())return;long[] segments=snapshot.segments();float start=-90;
-            for(int i=0;i<segments.length;i++){float sweep=(float)(360d*segments[i]/snapshot.total);if(sweep>0){paint.setColor(colors[i]);canvas.drawArc(bounds,start,sweep,false,paint);}start+=sweep;}
+    /** A live presentation over Home; no second inventory or persisted file identities. */
+    private final class StorageSheetContent {
+        private final TextView available,capacity,status,checked;
+        private final HomeStorageVisual ring,bar;
+        private final TextView[] values=new TextView[3],notes=new TextView[3];
+        private final android.widget.ProgressBar[] tracks=new android.widget.ProgressBar[3];
+        StorageSheetContent(LinearLayout body){
+            final int soft=0xffe8efff;
+            LinearLayout hero=column();hero.setBackground(round(UiPolish.CTA_BLUE,UiPolish.CARD_RADIUS));pad(hero,16,14);
+            LinearLayout figures=row(),copy=column();add(copy,txt("Available space",13,soft,500),-1,-2);space(copy,5);
+            available=txt("",32,Color.WHITE,700);available.setMaxLines(2);add(copy,available,-1,-2);space(copy,4);
+            capacity=txt("",12,soft,400);add(copy,capacity,-1,-2);weight(figures,copy);gap(figures,8);
+            ring=new HomeStorageVisual(MainActivity.this,true);
+            int size=getResources().getConfiguration().screenWidthDp<350||getResources().getConfiguration().fontScale>=1.3f?76:98;
+            add(figures,ring,dp(size),dp(size));add(hero,figures,-1,-2);space(hero,12);
+            bar=new HomeStorageVisual(MainActivity.this,false);add(hero,bar,-1,dp(8));add(body,hero,-1,-2);space(body,16);
+            add(body,txt("Storage breakdown",UiPolish.SECTION_SP,INK,700),-1,-2);space(body,7);
+            String[] titles={"Photos","Videos","Apps & other"},icons={"images","video","folder"};
+            int[] colors={BLUE,dark?0xff80cfff:0xff1688ce,dark?0xffbaaaff:0xff8065d8};
+            int[] tints={PALE,dark?0xff18384a:0xffe5f6ff,dark?0xff302644:0xfff0ebff};
+            for(int i=0;i<3;i++){
+                LinearLayout line=row();line.setMinimumHeight(dp(62));pad(line,0,6);
+                FrameLayout icon=new FrameLayout(MainActivity.this);icon.setBackground(round(tints[i],12));
+                icon.addView(new Glyph(MainActivity.this,icons[i],colors[i]),new FrameLayout.LayoutParams(dp(23),dp(23),Gravity.CENTER));add(line,icon,dp(44),dp(44));gap(line,10);
+                LinearLayout content=column(),heading=row();weight(heading,txt(titles[i],14,INK,600));gap(heading,6);
+                values[i]=txt("",13,INK,700);values[i].setGravity(Gravity.END);add(heading,values[i],-2,-2);add(content,heading,-1,-2);space(content,5);
+                tracks[i]=new android.widget.ProgressBar(MainActivity.this,null,android.R.attr.progressBarStyleHorizontal);tracks[i].setMax(HomePresentation.BAR_MAX);
+                tracks[i].setProgressTintList(ColorStateList.valueOf(colors[i]));tracks[i].setProgressBackgroundTintList(ColorStateList.valueOf(UiPolish.palette(dark).divider));
+                tracks[i].setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);add(content,tracks[i],-1,dp(5));
+                notes[i]=txt("",11,GRAY,400);add(content,notes[i],-1,-2);weight(line,content);add(body,line,-1,-2);
+            }
+            status=txt("",11,GRAY,400);add(body,status,-1,-2);space(body,12);
+            LinearLayout agent=row();agent.setBackground(round(BG,UiPolish.CARD_RADIUS));pad(agent,12,10);
+            add(agent,new LivingAgentOrb(MainActivity.this,AgentOrbState.IDLE,true),dp(44),dp(44));gap(agent,9);
+            LinearLayout help=column();add(help,txt("Need more space?",15,INK,600),-1,-2);space(help,3);add(help,txt("Let your Agent help.",12,GRAY,400),-1,-2);weight(agent,help);add(agent,new Glyph(MainActivity.this,"chevron",BLUE),dp(16),dp(16));add(body,agent,-1,-2);space(body,10);
+            TextView action=homeAction(body,"Review cleanup plan",true,MainActivity.this::storageToReview);action.setContentDescription(tr("Review cleanup plan"));
+            space(body,8);add(body,centered("Your data stays on your device.",11,GRAY,400),-1,-2);
+            checked=centered("",11,GRAY,400);space(body,4);add(body,checked,-1,-2);
+        }
+        void refresh(DeviceOverview.Snapshot data){
+            boolean known=data.storageKnown(),breakdown=data.breakdownKnown();
+            available.setText(known?DeviceOverview.format(data.free):tr(data.finished?"Unavailable":"Checking…"));
+            capacity.setText(known?DeviceOverview.format(data.total)+" "+tr("total storage"):"");
+            ring.update(data);bar.update(data);
+            values[0].setText(data.photos.available?data.photos.size():tr(data.finished?"Not available":"Checking…"));
+            values[1].setText(data.videos.available?data.videos.size():tr(data.finished?"Not available":"Checking…"));
+            values[2].setText(breakdown?DeviceOverview.format(data.other()):tr(data.finished?"Not available":"Checking…"));
+            notes[0].setText(data.photos.available?(data.photos.partial?tr("Accessible items only"):""):tr(data.finished?"Access unavailable":""));
+            notes[1].setText(data.videos.available?(data.videos.partial?tr("Accessible items only"):""):tr(data.finished?"Access unavailable":""));
+            notes[2].setText(tr("Includes apps, system and unmeasured storage"));
+            long[] amounts={data.photos.available?data.photos.bytes:-1,data.videos.available?data.videos.bytes:-1,breakdown?data.other():-1};
+            for(int i=0;i<3;i++){
+                int value=HomePresentation.share(data.total,amounts[i]);tracks[i].setVisibility(value<0?View.GONE:View.VISIBLE);if(value>=0)tracks[i].setProgress(value);
+                notes[i].setVisibility(notes[i].length()==0?View.GONE:View.VISIBLE);
+            }
+            status.setText(tr(HomePresentation.status(known,data.finished,data.partial())));
+            checked.setText(data.checked>0?tr("Last checked")+" "+java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT).format(new java.util.Date(data.checked)):"");
         }
     }
     private void finishUnusedUninstall(boolean approved){

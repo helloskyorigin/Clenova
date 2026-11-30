@@ -18,5 +18,6 @@ final class HomePresentation {
         long first=Long.MAX_VALUE-a<b?Long.MAX_VALUE:a+b;
         return Long.MAX_VALUE-first<c?Long.MAX_VALUE:first+c;
     }
+    static int share(long total,long bytes){if(total<=0||bytes<0||bytes>total)return -1;return (int)Math.round(bytes*(double)BAR_MAX/total);}
     private HomePresentation(){}
 }

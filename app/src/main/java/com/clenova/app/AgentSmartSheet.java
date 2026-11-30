@@ -14,7 +14,7 @@ final class AgentSmartSheet extends Dialog {
     private final boolean motion;
     private final int kind;
     private final FrameLayout root;
-    private final LinearLayout panel,body;
+    private final LinearLayout panel,body,header;
     private final ScrollView scroll;
     private final TextView expand;
     private final float density;
@@ -33,7 +33,7 @@ final class AgentSmartSheet extends Dialog {
         root.addView(panel,new FrameLayout.LayoutParams(-1,0,Gravity.BOTTOM));
         FrameLayout handle=new FrameLayout(activity);View bar=new View(activity);GradientDrawable barBg=new GradientDrawable();barBg.setColor(colors.muted);barBg.setCornerRadius(dp(4));bar.setBackground(barBg);bar.setAlpha(.5f);handle.addView(bar,new FrameLayout.LayoutParams(dp(38),dp(4),Gravity.CENTER));panel.addView(handle,new LinearLayout.LayoutParams(-1,dp(40)));
         handle.setContentDescription(expanded?collapseLabel:expandLabel);handle.setFocusable(true);handle.setOnClickListener(v->snap(!this.expanded,true));
-        LinearLayout header=new LinearLayout(activity);header.setGravity(Gravity.CENTER_VERTICAL);
+        header=new LinearLayout(activity);header.setGravity(Gravity.CENTER_VERTICAL);
         TextView heading=new TextView(activity);heading.setText(title);UiKit.typography(heading,19,colors.ink,700);header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
         expand=control(activity,"⌃",colors);header.addView(expand,new LinearLayout.LayoutParams(dp(48),dp(48)));expand.setOnClickListener(v->snap(!this.expanded,true));
         TextView close=control(activity,"×",colors);close.setContentDescription(closeLabel);close.setOnClickListener(v->close());header.addView(close,new LinearLayout.LayoutParams(dp(48),dp(48)));panel.addView(header,new LinearLayout.LayoutParams(-1,-2));
@@ -58,6 +58,10 @@ final class AgentSmartSheet extends Dialog {
     private void updateLabels(String up,String down,View handle){String label=expanded?down:up;handle.setContentDescription(label);expand.setContentDescription(label);expand.setText(expanded?"⌄":"⌃");}
     private TextView control(Activity a,String label,UiPolish.Palette colors){TextView v=new TextView(a);v.setText(label);UiKit.typography(v,24,colors.muted,500);v.setGravity(Gravity.CENTER);v.setFocusable(true);return v;}
     private int dp(float n){return Math.round(n*density);}
+    void addHeaderAction(String icon,String label,Runnable action){
+        UiPolish.Palette colors=UiPolish.palette(UiKit.dark(activity,new AppPreferences(activity).appearance()));
+        header.addView(UiKit.headerIcon(activity,icon,label,colors.accent,UiKit.dark(activity,new AppPreferences(activity).appearance()),action),1,new LinearLayout.LayoutParams(dp(48),dp(48)));
+    }
     LinearLayout body(){return body;}
     boolean expanded(){return expanded;}
     void resetContent(){body.removeAllViews();}
