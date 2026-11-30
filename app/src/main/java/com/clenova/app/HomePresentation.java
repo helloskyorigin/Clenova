@@ -13,5 +13,10 @@ final class HomePresentation {
         if(!known)return "Storage unavailable · Try again later";
         return partial?"Limited overview · Some data unavailable":"Read from your device";
     }
+    static long sumCandidateBytes(long a,long b,long c){
+        if(a<0||b<0||c<0)return 0;
+        long first=Long.MAX_VALUE-a<b?Long.MAX_VALUE:a+b;
+        return Long.MAX_VALUE-first<c?Long.MAX_VALUE:first+c;
+    }
     private HomePresentation(){}
 }

@@ -18,6 +18,9 @@ public final class HomePresentationTest {
         check(HomePresentation.status(false,true,true).startsWith("Storage unavailable"));
         check(HomePresentation.status(true,true,true).startsWith("Limited overview"));
         check(HomePresentation.status(true,true,false).equals("Read from your device"));
+        check(HomePresentation.sumCandidateBytes(1,2,3)==6);
+        check(HomePresentation.sumCandidateBytes(Long.MAX_VALUE,1,1)==Long.MAX_VALUE);
+        check(HomePresentation.sumCandidateBytes(-1,2,3)==0);
         System.out.println("Home presentation: "+count+" assertions passed");
     }
 }

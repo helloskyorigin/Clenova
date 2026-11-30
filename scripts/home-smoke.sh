@@ -12,6 +12,8 @@ adb pull /sdcard/home.xml build/home-evidence/home.xml
 adb exec-out screencap -p > build/home-evidence/home.png
 grep -F 'Autopilot' build/home-evidence/home.xml
 grep -F 'Reclaim your space.' build/home-evidence/home.xml
+grep -F 'Clenova' build/home-evidence/home.xml
+grep -F 'Device storage' build/home-evidence/home.xml
 grep -F 'Agent' build/home-evidence/home.xml
 grep -F 'Tools' build/home-evidence/home.xml
 # Phase 38: navigate from Home to the Tools landing; check scope and return paths.

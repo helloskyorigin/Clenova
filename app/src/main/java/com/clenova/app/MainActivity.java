@@ -534,95 +534,149 @@ public final class MainActivity extends Activity {
         HomeDashboard root=new HomeDashboard();attachOverviewDashboard(root,false);
         if(restoreHomeScroll){restoreHomeScroll=false;final int y=homeScrollY;root.post(()->{if(dashboardView==root)restoreOverviewScroll(root,y);});}return root;
     }
-    /** Native Home concept. Sample figures are restricted to debuggable builds. */
+    /** Approved premium Home: storage first, inline Autopilot and real review evidence. */
     private final class HomeDashboard extends LinearLayout {
-        private final boolean preview=false;
-        private final TextView status,mode,planState,amount,unit,headline,detail,photos,videos,action,used,total,free,lastChecked;
-        private final LinearLayout categories,storageFigures,amountRow;
-        private final android.widget.ProgressBar usage;
+        private final TextView mode,used,total,free,lastChecked,amount,detail,action;
+        private final View dot;
+        private final HomeStorageVisual ring,bar;
+        private final TextView[] counts=new TextView[3],sizes=new TextView[3];
+        private final FrameLayout[] previews=new FrameLayout[3];
+        private final android.widget.ImageView[] images=new android.widget.ImageView[3];
+        private final String[] glyphs={"copy","images","video"};
+        private final int[] categories={SmartMediaScan.DUPLICATES,SmartMediaScan.SIMILAR,SmartMediaScan.VIDEOS};
+        private final android.os.Handler previewHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+        private SmartMediaScan previewJob;
+        private Runnable previewDeadline;
+        private String previewKey="";
+        private int previewMask=-1;
+        private long previewOverviewChecked=-1;
+        private final android.content.SharedPreferences.OnSharedPreferenceChangeListener autoListener=(store,key)->post(()->{if(isAttachedToWindow())refresh();});
         HomeDashboard(){
-            super(MainActivity.this);setOrientation(VERTICAL);setBackgroundColor(BG);
+            super(MainActivity.this);setOrientation(VERTICAL);setBackgroundColor(WHITE);
+            UiKit.systemBars(getWindow(),WHITE,dark);
             int gutter=dp(UiKit.gutter(MainActivity.this));
             setPadding(gutter,v(8),gutter,v(8));
-            LinearLayout top=row();top.setMinimumHeight(dp(48));weight(top,txt("Home",UiPolish.TITLE_SP,INK,700));
-            add(top,headerControl("settings",tr("Settings"),INK,MainActivity.this::openSettings),dp(48),dp(48));add(this,top,-1,-2);space(this,6);
-            ScrollView scroll=new ScrollView(MainActivity.this);scroll.setFillViewport(false);scroll.setVerticalScrollBarEnabled(false);scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
-            LinearLayout body=column();body.setPadding(0,v(2),0,v(8));scroll.addView(body,new ScrollView.LayoutParams(-1,-2));
-            addView(scroll,new LinearLayout.LayoutParams(-1,0,1f));
+            LinearLayout top=row(),identity=column();top.setMinimumHeight(dp(64));
+            add(identity,txt("Clenova",UiPolish.TITLE_SP,INK,700),-1,-2);
+            LinearLayout auto=row();auto.setMinimumHeight(dp(30));
+            dot=new View(MainActivity.this);dot.setBackground(round(GRAY,5));add(auto,dot,dp(7),dp(7));gap(auto,5);
+            mode=txt("",12,GRAY,600);add(auto,mode,-2,-2);gap(auto,3);add(auto,new Glyph(MainActivity.this,"chevron",GRAY),dp(12),dp(12));
+            tap(auto,WHITE,10,()->{rememberHomeScroll();agentPreferencesFromHome=true;openAgentPreferences();});auto.setContentDescription(tr("Autopilot settings"));add(identity,auto,-2,-2);
+            weight(top,identity);add(top,headerControl("settings",tr("Settings"),INK,MainActivity.this::openSettings),dp(48),dp(48));add(this,top,-1,-2);space(this,6);
+            ScrollView scroll=new ScrollView(MainActivity.this);scroll.setVerticalScrollBarEnabled(false);scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            LinearLayout body=column();body.setPadding(0,v(4),0,v(8));scroll.addView(body,new ScrollView.LayoutParams(-1,-2));addView(scroll,new LinearLayout.LayoutParams(-1,0,1f));
 
-            LinearLayout autopilot=row();autopilot.setMinimumHeight(dp(48));pad(autopilot,2,4);
-            add(autopilot,new Glyph(MainActivity.this,"sparkles",BLUE),dp(30),dp(30));gap(autopilot,10);
-            LinearLayout autoCopy=column();add(autoCopy,txt("Autopilot",16,INK,600),-1,-2);space(autoCopy,3);
-            status=txt("",12,GRAY,400);add(autoCopy,status,-1,-2);weight(autopilot,autoCopy);gap(autopilot,8);
-            mode=centered("",12,GREEN,600);mode.setPadding(dp(10),dp(5),dp(10),dp(5));add(autopilot,mode,-2,-2);gap(autopilot,7);
-            add(autopilot,new Glyph(MainActivity.this,"chevron",GRAY),dp(14),dp(14));
-            tap(autopilot,BG,14,()->{rememberHomeScroll();agentPreferencesFromHome=true;openAgentPreferences();});autopilot.setContentDescription(tr("Autopilot settings"));
-            add(body,autopilot,-1,-2);space(body,10);
+            final int heroBlue=UiPolish.CTA_BLUE,soft=0xffe8efff;
+            LinearLayout storage=column();pad(storage,16,15);tap(storage,heroBlue,UiPolish.CARD_RADIUS,MainActivity.this::openStorage);storage.setContentDescription(tr("Storage details"));
+            LinearLayout header=row();weight(header,txt("Device storage",14,soft,600));add(header,new Glyph(MainActivity.this,"chevron",Color.WHITE),dp(20),dp(20));add(storage,header,-1,-2);space(storage,10);
+            LinearLayout figures=row(),left=column();
+            used=txt("",32,Color.WHITE,700);used.setMaxLines(2);add(left,used,-1,-2);space(left,3);
+            total=txt("",13,soft,400);add(left,total,-1,-2);space(left,10);
+            free=txt("",13,Color.WHITE,600);add(left,free,-1,-2);weight(figures,left);gap(figures,8);
+            ring=new HomeStorageVisual(MainActivity.this,true);
+            int ringSize=getResources().getConfiguration().screenWidthDp<350||getResources().getConfiguration().fontScale>=1.3f?76:104;
+            add(figures,ring,dp(ringSize),dp(ringSize));add(storage,figures,-1,-2);space(storage,12);
+            bar=new HomeStorageVisual(MainActivity.this,false);add(storage,bar,-1,dp(7));space(storage,6);
+            lastChecked=txt("",11,soft,400);add(storage,lastChecked,-1,-2);add(body,storage,-1,-2);space(body,16);
 
-            LinearLayout plan=card();pad(plan,16,12);
-            LinearLayout planTop=row();planState=txt("",13,GRAY,500);weight(planTop,planState);
-            add(planTop,new Glyph(MainActivity.this,"sparkles",BLUE),dp(22),dp(22));add(plan,planTop,-1,-2);space(plan,8);
-            amountRow=row();amountRow.setGravity(Gravity.BOTTOM);amount=txt("",46,INK,700);unit=txt("GB",22,GRAY,500);
-            add(amountRow,amount,-2,-2);gap(amountRow,6);unit.setPadding(0,0,0,dp(5));add(amountRow,unit,-2,-2);add(plan,amountRow,-1,-2);
-            headline=txt("Reclaim your space.",20,INK,700);add(plan,headline,-1,-2);space(plan,5);
-            detail=txt("",13,GRAY,400);add(plan,detail,-1,-2);space(plan,8);
-            categories=column();categories.setBackground(round(BG,14));pad(categories,12,4);
-            photos=category(categories,"images","Photos");thinRule(categories);videos=category(categories,"video","Videos");
-            add(plan,categories,-1,-2);space(plan,8);
-            action=homeAction(plan,"Review plan",true,MainActivity.this::openReview);
-            space(plan,9);LinearLayout privacy=row();privacy.setGravity(Gravity.CENTER);
-            add(privacy,new Glyph(MainActivity.this,"lock",GRAY),dp(13),dp(13));gap(privacy,5);
-            TextView assurance=txt("Nothing removed without your approval.",11,GRAY,400);assurance.setGravity(Gravity.CENTER);weight(privacy,assurance);add(plan,privacy,-1,-2);
-            add(body,plan,-1,-2);space(body,10);
-
-            LinearLayout storage=column();pad(storage,2,4);LinearLayout storageHeader=row();
-            weight(storageHeader,txt("Device storage",15,INK,600));add(storageHeader,new Glyph(MainActivity.this,"chevron",GRAY),dp(14),dp(14));
-            add(storage,storageHeader,-1,-2);space(storage,8);
-            storageFigures=row();storageFigures.setGravity(Gravity.CENTER_VERTICAL);
-            used=txt("",22,INK,700);total=txt("",12,GRAY,400);free=txt("",12,GRAY,500);
-            LinearLayout left=column();add(left,used,-1,-2);add(left,total,-1,-2);weight(storageFigures,left);gap(storageFigures,6);add(storageFigures,free,-2,-2);
-            add(storage,storageFigures,-1,-2);space(storage,8);
-            usage=storageProgress();add(storage,usage,-1,dp(7));space(storage,7);
-            lastChecked=txt("",11,GRAY,400);add(storage,lastChecked,-1,-2);
-            tap(storage,BG,14,MainActivity.this::openStorage);storage.setContentDescription(tr("Storage details"));
-            add(body,storage,-1,-2);
+            LinearLayout heading=row(),headingCopy=column();add(headingCopy,txt("Reclaim your space.",21,INK,700),-1,-2);space(headingCopy,3);
+            add(headingCopy,txt("Recommended by your Agent",12,GRAY,400),-1,-2);weight(heading,headingCopy);
+            add(heading,new LivingAgentOrb(MainActivity.this,AgentOrbState.IDLE,true),dp(46),dp(46));add(body,heading,-1,-2);space(body,10);
+            LinearLayout plan=column();plan.setBackground(round(BG,UiPolish.CARD_RADIUS));pad(plan,13,12);
+            LinearLayout summary=row(),summaryCopy=column();amount=txt("",30,INK,700);add(summaryCopy,amount,-1,-2);space(summaryCopy,3);
+            detail=txt("",12,GRAY,400);add(summaryCopy,detail,-1,-2);weight(summary,summaryCopy);add(summary,new Glyph(MainActivity.this,"sparkles",UiPolish.palette(dark).signature),dp(24),dp(24));add(plan,summary,-1,-2);space(plan,8);
+            String[] names={"Duplicates","Similar photos","Large videos"};
+            for(int i=0;i<3;i++){
+                final int category=i+1;LinearLayout line=row();line.setMinimumHeight(dp(66));pad(line,0,5);
+                FrameLayout preview=new FrameLayout(MainActivity.this);preview.setBackground(round(PALE,12));preview.setClipToOutline(true);
+                preview.addView(new Glyph(MainActivity.this,glyphs[i],BLUE),new FrameLayout.LayoutParams(dp(25),dp(25),Gravity.CENTER));
+                android.widget.ImageView image=new android.widget.ImageView(MainActivity.this);image.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+                image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);preview.addView(image,new FrameLayout.LayoutParams(-1,-1));previews[i]=preview;images[i]=image;add(line,preview,dp(56),dp(56));gap(line,10);
+                LinearLayout copy=column();add(copy,txt(names[i],14,INK,600),-1,-2);space(copy,3);
+                counts[i]=txt("",12,GRAY,400);add(copy,counts[i],-1,-2);weight(line,copy);gap(line,5);
+                sizes[i]=txt("",13,INK,700);sizes[i].setGravity(Gravity.END);add(line,sizes[i],-2,-2);gap(line,5);add(line,new Glyph(MainActivity.this,"chevron",GRAY),dp(13),dp(13));
+                tap(line,BG,12,()->{if(requestingScan||runningScan!=null||agentBusy()||downloadsBusy||unusedUninstallPending||dupTrashPending||verifyingCleanup)return;rememberHomeScroll();showHomePlan();openHomePhotos(category);});
+                line.setContentDescription(tr(names[i]));add(plan,line,-1,-2);
+            }
+            space(plan,8);action=homeAction(plan,"Review cleanup plan",true,MainActivity.this::openReview);action.setContentDescription(tr("Review plan"));add(body,plan,-1,-2);
+            space(body,9);LinearLayout privacy=row();privacy.setGravity(Gravity.CENTER);add(privacy,new Glyph(MainActivity.this,"shield",GRAY),dp(14),dp(14));gap(privacy,5);
+            TextView assurance=txt("Nothing removed without your approval.",11,GRAY,400);assurance.setGravity(Gravity.CENTER);add(privacy,assurance,-2,-2);add(body,privacy,-1,-2);
             space(this,6);add(this,navigation(),-1,navHeight());refresh();
         }
-        private TextView category(LinearLayout parent,String glyph,String label){
-            LinearLayout line=row();line.setMinimumHeight(dp(34));add(line,new Glyph(MainActivity.this,glyph,GRAY),dp(20),dp(20));gap(line,10);
-            weight(line,txt(label,14,INK,500));TextView value=txt("",14,INK,600);add(line,value,-2,-2);add(parent,line,-1,-2);return value;
+        @Override protected void onAttachedToWindow(){super.onAttachedToWindow();AutopilotScheduler.state(MainActivity.this).registerOnSharedPreferenceChangeListener(autoListener);post(()->{if(isAttachedToWindow())refresh();});}
+        @Override protected void onDetachedFromWindow(){AutopilotScheduler.state(MainActivity.this).unregisterOnSharedPreferenceChangeListener(autoListener);clearPreviews();super.onDetachedFromWindow();}
+        private void clearPreviews(){
+            if(previewDeadline!=null){previewHandler.removeCallbacks(previewDeadline);previewDeadline=null;}
+            if(previewJob!=null){previewJob.cancel();previewJob=null;}
+            previewKey="";previewMask=-1;previewOverviewChecked=-1;
+            for(android.widget.ImageView image:images)if(image!=null)image.setImageDrawable(null);
+            nextThumbGeneration();
+        }
+        private void refreshPreviews(AutopilotScheduler.Evidence evidence,DeviceOverview.Snapshot data){
+            if(!isAttachedToWindow()||!overviewForeground||evidence==null||evidence.count<=0||!data.finished){if(!previewKey.isEmpty()||previewJob!=null)clearPreviews();return;}
+            final int mask=ToolAccess.mediaMask(MainActivity.this);
+            final String key=AutopilotScheduler.revision(MainActivity.this)+":"+evidence.checked+":"+mask;
+            if(key.equals(previewKey)&&previewOverviewChecked==data.checked)return;
+            // Do not persist media identities or invent thumbnails for an aggregate. A fresh,
+            // cancellable read-only scan supplies at most one actual candidate per category.
+            clearPreviews();previewKey=key;previewMask=mask;previewOverviewChecked=data.checked;
+            final SmartMediaScan job=new SmartMediaScan(MainActivity.this,prefs,protectedFiles,protectedFolders);previewJob=job;
+            final int generation=dupThumbGeneration,eligible=evidence.eligible;
+            previewDeadline=()->{if(previewJob==job){job.cancel();previewJob=null;}previewDeadline=null;};
+            previewHandler.postDelayed(previewDeadline,15000);
+            new Thread(()->{SmartMediaScan.Result found=null;try{found=job.runScheduled((a,b,c)->{},(eligible&3)!=0,(eligible&4)!=0,(eligible&1)!=0,(eligible&2)!=0);}catch(Exception|OutOfMemoryError ignored){}
+                final SmartMediaScan.Result result=found;
+                post(()->{if(previewJob!=job)return;previewJob=null;if(previewDeadline!=null){previewHandler.removeCallbacks(previewDeadline);previewDeadline=null;}
+                    if(result==null||!isAttachedToWindow()||!overviewForeground||previewMask!=ToolAccess.mediaMask(MainActivity.this)||!key.equals(previewKey))return;
+                    AutopilotScheduler.Evidence current=AutopilotScheduler.evidence(MainActivity.this,prefs);
+                    if(current==null||current.checked!=evidence.checked||!key.equals(AutopilotScheduler.revision(MainActivity.this)+":"+current.checked+":"+mask))return;
+                    int[] expected={current.duplicates,current.similar,current.videos};long[] expectedBytes={current.duplicateBytes,current.similarBytes,current.videoBytes};
+                    for(int i=0;i<3;i++){java.util.List<SmartMediaScan.Item> items=result.groups.get(categories[i]);
+                        if(expected[i]>0&&items.size()==expected[i]&&result.bytes(categories[i])==expectedBytes[i]&&!items.get(0).protectedItem)loadDupThumb(images[i],items.get(0),128,generation);}
+                });
+            },"Clenova-home-candidate-preview").start();
         }
         void refresh(){
-            boolean enabled=prefs.autopilot();
-            boolean scheduled=AutopilotScheduler.scheduled(MainActivity.this);
-            mode.setText(tr(enabled?(scheduled||preview?"Active":"Pending"):"Paused"));
-            mode.setTextColor(enabled&&(scheduled||preview)?GREEN:GRAY);
-            mode.setBackground(round(enabled&&(scheduled||preview)?(dark?0xff203d2b:0xffe5f3ea):UiPolish.palette(dark).divider,20));
-            status.setText(tr(preview?(enabled?"Monitoring your device":"Autopilot paused"):AutopilotScheduler.status(MainActivity.this,prefs)));
-            DeviceOverview.Snapshot data=overview();
-            boolean known=preview||data.storageKnown();
-            usage.setVisibility(known?VISIBLE:GONE);storageFigures.setVisibility(VISIBLE);
-            if(preview){
-                planState.setText(tr("Ready for review"));amount.setText("4.2");unit.setText("GB");
-                headline.setText(tr("Reclaim your space."));detail.setText(tr("Your Agent has prepared a cleanup plan."));
-                photos.setText("1.4 GB");videos.setText("2.8 GB");
-                amountRow.setVisibility(VISIBLE);categories.setVisibility(VISIBLE);
-                action.setText(tr("Review plan"));action.setContentDescription(tr("Review plan"));
-                used.setText("84.6 GB");total.setText("/ 128 GB");free.setText("43.4 GB free");
-                usage.setProgress(HomePresentation.progress(1280,434));
-                lastChecked.setText(tr("Last checked 12 minutes ago"));
+            boolean enabled=prefs.autopilot(),scheduled=enabled&&AutopilotScheduler.scheduled(MainActivity.this)&&AutopilotScheduler.eligible(MainActivity.this,prefs)!=0;
+            mode.setText(tr(!enabled?"Autopilot paused":scheduled?"Autopilot active":"Autopilot pending"));mode.setTextColor(scheduled?GREEN:GRAY);dot.setBackground(round(scheduled?GREEN:GRAY,5));
+            DeviceOverview.Snapshot data=overview();boolean known=data.storageKnown();
+            used.setText(known?DeviceOverview.format(data.used()):tr(data.finished?"Unavailable":"Checking…"));
+            total.setText(known?tr("of")+" "+DeviceOverview.format(data.total)+" "+tr("used"):"");
+            free.setText(known?DeviceOverview.format(data.free)+" "+tr("available"):"");
+            lastChecked.setText(tr(HomePresentation.status(known,data.finished,data.partial())));
+            ring.update(data);bar.update(data);
+            AutopilotScheduler.Evidence evidence=AutopilotScheduler.evidence(MainActivity.this,prefs);
+            if(evidence==null){
+                android.content.SharedPreferences cleanup=homeCleanupState();int confirmed=cleanup.getInt("confirmed",0),requested=cleanup.getInt("requested",0);
+                amount.setText(tr(requested>0?"Last cleanup":"Ready to check"));
+                detail.setText(requested>0?confirmed+" / "+requested+" "+tr("files confirmed in Android Trash"):tr("Start a fresh review to find cleanup candidates."));
             }else{
-                String breakdown=AutopilotScheduler.breakdown(MainActivity.this,prefs);
-                boolean hasCandidates=!breakdown.isEmpty();android.content.SharedPreferences cleanup=homeCleanupState();int confirmed=cleanup.getInt("confirmed",0),requested=cleanup.getInt("requested",0);boolean lastCleanup=requested>0&&!hasCandidates;
-                planState.setText(tr(hasCandidates?"Ready for review":lastCleanup?"Last cleanup":"Agent recommendation"));
-                amountRow.setVisibility(GONE);categories.setVisibility(GONE);
-                headline.setText(tr(hasCandidates?"Review your media":lastCleanup?(confirmed==requested?"Cleanup complete":confirmed>0?"Cleanup partially verified":"Cleanup not verified"):"Reclaim your space."));
-                detail.setText(lastCleanup?confirmed+" / "+requested+" "+tr("files confirmed in Android Trash"):tr(hasCandidates?breakdown:"Start a fresh check to find files you may no longer need."));
-                action.setText(tr("Review plan"));action.setContentDescription(action.getText());
-                used.setText(known?DeviceOverview.format(data.used()):tr(data.finished?"Unavailable":"Checking…"));
-                total.setText(known?"/ "+DeviceOverview.format(data.total):"");free.setText(known?DeviceOverview.format(data.free)+" "+tr("free"):"");
-                if(known)usage.setProgress(HomePresentation.progress(data.total,data.free));
-                lastChecked.setText(tr(HomePresentation.status(known,data.finished,data.partial())));
+                amount.setText(scanBytes(HomePresentation.sumCandidateBytes(evidence.duplicateBytes,evidence.similarBytes,evidence.videoBytes)));
+                detail.setText(tr(evidence.partial?"Observed candidates · Partial check":"Potential cleanup · Review required"));
+            }
+            int[] countsNow=evidence==null?new int[]{0,0,0}:new int[]{evidence.duplicates,evidence.similar,evidence.videos};
+            long[] bytesNow=evidence==null?new long[]{0,0,0}:new long[]{evidence.duplicateBytes,evidence.similarBytes,evidence.videoBytes};
+            for(int i=0;i<3;i++){boolean checked=evidence!=null&&(evidence.eligible&(1<<i))!=0;
+                counts[i].setText(checked?countsNow[i]+" "+tr(i==2?"videos":"photos"):tr("Not checked"));
+                sizes[i].setText(checked?scanBytes(bytesNow[i]):"—");}
+            refreshPreviews(evidence,data);
+        }
+    }
+    /** Draw only real capacity segments. Unknown storage never receives a fabricated percentage. */
+    private final class HomeStorageVisual extends View {
+        private final boolean circular;private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF bounds=new RectF();private long[] segments={0,0,0,0};private long total=-1;private int percent=-1;
+        private final int[] colors={0xffffffff,0xff77dcff,0xffb5aeff,0x40ffffff};
+        HomeStorageVisual(Context c,boolean circle){super(c);circular=circle;setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
+        void update(DeviceOverview.Snapshot data){total=data.storageKnown()?data.total:-1;percent=data.usedPercent();segments=data.segments();invalidate();}
+        @Override protected void onDraw(Canvas canvas){super.onDraw(canvas);float w=getWidth(),h=getHeight();if(w<=0||h<=0)return;
+            if(circular){float stroke=dp(8),r=Math.min(w,h)/2-stroke;if(r<=0)return;float x=w/2,y=h/2;bounds.set(x-r,y-r,x+r,y+r);
+                paint.setStyle(Paint.Style.STROKE);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeWidth(stroke);paint.setColor(0x40ffffff);canvas.drawCircle(x,y,r,paint);
+                if(total>0&&percent>0){paint.setColor(Color.WHITE);canvas.drawArc(bounds,-90,360f*percent/100f,false,paint);}
+                paint.setStyle(Paint.Style.FILL);paint.setTextAlign(Paint.Align.CENTER);paint.setTypeface(UiKit.font(700));paint.setColor(Color.WHITE);paint.setTextSize(dp(22));canvas.drawText(percent<0?"—":percent+"%",x,y+dp(2),paint);
+                paint.setTypeface(UiKit.font(400));paint.setTextSize(dp(10));paint.setColor(0xffe8efff);canvas.drawText(percent<0?"":tr("Used"),x,y+dp(17),paint);
+            }else{paint.setStyle(Paint.Style.FILL);paint.setColor(0x40ffffff);bounds.set(0,0,w,h);canvas.drawRoundRect(bounds,h/2,h/2,paint);if(total<=0)return;
+                canvas.save();android.graphics.Path clip=new android.graphics.Path();clip.addRoundRect(bounds,h/2,h/2,android.graphics.Path.Direction.CW);canvas.clipPath(clip);float x=0;for(int i=0;i<segments.length;i++){float width=(float)(w*(double)segments[i]/total);if(width>0){paint.setColor(colors[i]);canvas.drawRect(x,0,Math.min(w,x+width),h,paint);x+=width;}}canvas.restore();
             }
         }
     }
@@ -2696,7 +2750,7 @@ public final class MainActivity extends Activity {
         if(agentPreferencesFromHome){agentPreferencesFromHome=false;restoreHomeScroll=true;showHome();}else openSettings();
     }
     @Override protected void onPause(){splashHandler.removeCallbacks(finishSplash);if(onboardingIntro!=null)onboardingIntro.setActive(false);if(onboardingUnified!=null)onboardingUnified.setActive(false);if(onboardingAutopilot!=null)onboardingAutopilot.setActive(false);if(onboardingAgent!=null)onboardingAgent.setActive(false);
-        overviewForeground=false;stopOverviewObserver();overviewHandler.removeCallbacks(finishPreparation);cancelOverview();deviceOverview=null;preparationReady=false;super.onPause();}
+        overviewForeground=false;if(dashboardView instanceof HomeDashboard)((HomeDashboard)dashboardView).clearPreviews();stopOverviewObserver();overviewHandler.removeCallbacks(finishPreparation);cancelOverview();deviceOverview=null;preparationReady=false;super.onPause();}
     @Override protected void onResume(){
         super.onResume();AutopilotScheduler.reconcile(this,prefs);overviewForeground=true;observeOverview();
         if(onboardingIntro!=null)onboardingIntro.setActive(true);
