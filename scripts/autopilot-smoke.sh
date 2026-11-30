@@ -74,6 +74,16 @@ done
 grep -F 'name="checked"' build/autopilot-evidence/summary.xml
 grep -F 'name="eligible" value="7"' build/autopilot-evidence/summary.xml
 grep -F 'name="count"' build/autopilot-evidence/summary.xml
+python3 - build/autopilot-evidence/summary.xml <<'PY'
+import sys, xml.etree.ElementTree as E
+m={n.get('name'):n.get('value') for n in E.parse(sys.argv[1]).getroot()}
+assert int(m['evidence_version'])==1
+assert int(m['scheduled_categories'])==7
+counts=[int(m[k]) for k in ('duplicates','similar','videos')]
+sizes=[int(m[k]) for k in ('duplicate_bytes','similar_bytes','video_bytes')]
+assert all(n>=0 and b>=0 and (n==0)==(b==0) for n,b in zip(counts,sizes))
+assert sum(counts)==int(m['count'])
+PY
 # Verify the persisted journal created by the actual job, not a seeded UI fixture.
 for i in $(seq 1 15); do
   adb shell run-as "$pkg" cat shared_prefs/clenova_activity_history.xml > build/autopilot-evidence/journal.xml 2>/dev/null || true

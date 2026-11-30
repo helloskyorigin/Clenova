@@ -536,7 +536,7 @@ public final class MainActivity extends Activity {
     }
     /** Native Home concept. Sample figures are restricted to debuggable builds. */
     private final class HomeDashboard extends LinearLayout {
-        private final boolean preview=(getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0&&!homeCleanupState().getBoolean("actual_mode",false);
+        private final boolean preview=false;
         private final TextView status,mode,planState,amount,unit,headline,detail,photos,videos,action,used,total,free,lastChecked;
         private final LinearLayout categories,storageFigures,amountRow;
         private final android.widget.ProgressBar usage;
@@ -618,7 +618,7 @@ public final class MainActivity extends Activity {
                 amountRow.setVisibility(GONE);categories.setVisibility(GONE);
                 headline.setText(tr(hasCandidates?"Review your media":lastCleanup?(confirmed==requested?"Cleanup complete":confirmed>0?"Cleanup partially verified":"Cleanup not verified"):"Reclaim your space."));
                 detail.setText(lastCleanup?confirmed+" / "+requested+" "+tr("files confirmed in Android Trash"):tr(hasCandidates?breakdown:"Start a fresh check to find files you may no longer need."));
-                action.setText(tr(hasCandidates?"Review plan":"Check my phone"));action.setContentDescription(action.getText());
+                action.setText(tr("Review plan"));action.setContentDescription(action.getText());
                 used.setText(known?DeviceOverview.format(data.used()):tr(data.finished?"Unavailable":"Checking…"));
                 total.setText(known?"/ "+DeviceOverview.format(data.total):"");free.setText(known?DeviceOverview.format(data.free)+" "+tr("free"):"");
                 if(known)usage.setProgress(HomePresentation.progress(data.total,data.free));
@@ -3816,7 +3816,7 @@ public final class MainActivity extends Activity {
             mode.setTextColor(armed?GREEN:GRAY);dot.setBackground(round(armed?GREEN:GRAY,4));orb.setAutopilotArmed(armed);
             rendering[0]=true;try{master.setChecked(enabled);for(int i=0;i<3;i++)toggles[i].setChecked(prefs.discovery(i));}finally{rendering[0]=false;}
             android.content.SharedPreferences state=AutopilotScheduler.state(this);long checked=state.getLong("checked",0);
-            boolean valid=enabled&&allowed!=0&&state.getInt("eligible",0)==allowed&&checked>0&&checked<=System.currentTimeMillis();
+            boolean valid=AutopilotScheduler.evidence(this,prefs)!=null;
             last.setText(valid?java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT).format(new java.util.Date(checked)):tr("Not yet checked"));
             next.setText(tr(!enabled?"Paused":armed?"When charging":"Not scheduled"));
             schedulerStatus.setText(tr(AutopilotScheduler.status(this,prefs)));
@@ -4046,7 +4046,7 @@ public final class MainActivity extends Activity {
     /** Review Plan face only. No sample item can enter a real cleanup request. */
     private void showHomePlan(){
         storageVisible=false;homePlanVisible=true;homeReviewOrigin=false;agentTaskOrigin=false;
-        final boolean preview=(getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0&&!homeCleanupState().getBoolean("actual_mode",false);
+        final boolean preview=false;
         LinearLayout root=column();root.setBackgroundColor(BG);
         root.setPadding(dp(UiKit.gutter(this)),v(8),dp(UiKit.gutter(this)),v(8));
         add(root,pageHeader("Review plan",tr("Back to Home"),this::returnFromHomeReview,null,null,null),-1,-2);

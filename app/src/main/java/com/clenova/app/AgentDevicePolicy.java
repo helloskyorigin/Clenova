@@ -10,6 +10,7 @@ final class AgentDevicePolicy {
         int action=AgentActions.route(request);
         if(action==AgentActions.PHOTO_COMPRESS||action==AgentActions.VIDEO_COMPRESS)return NONE;
         String q=request.toLowerCase(Locale.ROOT).trim().replaceAll("\\s+"," ");
+        if(q.matches("(what (did|has) (my )?autopilot (find|found|discover|discovered)|show (my )?autopilot (results|recommendations)|autopilot ne kya (find|discover|scan) kiya|autopilot ने क्या (ढूँढा|पाया|खोजा))[?!. ]*"))return AUTOPILOT;
         if(q.matches(".*\\b(delete|remove|uninstall|erase|recover|reclaim|free up|clean|compress|protect)\\b.*")&&!q.matches(".*\\b(how many|how much|last|history|already)\\b.*"))return NONE;
         if(q.matches(".*\\b(duplicate|similar|large|unused|screenshots|junk|temporary)\\b.*")||q.matches(".*(डुप्लिकेट|मिलती-जुलती|बड़ी फ़ाइल).*"))return NONE;
         boolean question=q.matches(".*(\\?|\\b(how much|how many|what is|what's|whats|is my|are my|do you have|show me|show my|tell me|check my|status|count|kitna|kitni|kitne|kya|batao)\\b|कितना|कितनी|कितने|क्या|बताओ).*");
