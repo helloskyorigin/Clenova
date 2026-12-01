@@ -30,6 +30,10 @@ public final class SwipePhotosActivity extends Activity {
     private final int violet=0xff8056df;
     private int scanAccess,reviewPage;
     private boolean undoEntering,multiTouch;
+    private final Map<String,String> restoredChoices=new LinkedHashMap<>();
+    private String restoredMonth="All photos";
+    private boolean restoreReview;
+    private final List<Future<?>> reviewPreviews=new ArrayList<>();
     private float zoom=1f,panX,panY,lastTouchX,lastTouchY;
     private ScaleGestureDetector scaleDetector;
     private PrismGlow prismGlow;
@@ -72,9 +76,10 @@ public final class SwipePhotosActivity extends Activity {
         approvedPending=state!=null&&state.getBoolean("trash_pending");cleanupReceipt=CleanupReceipt.restore(state==null?null:state.getBundle("cleanup_receipt"));
         if(state!=null&&state.getBoolean("verifying")){verificationApproved=state.getBoolean("verification_approved");status("Swipe Photos",null);verifyTrash(verificationApproved);return;}
         if(approvedPending){status("Waiting for Android approval",null);return;}
+        if(state!=null){ArrayList<String> keys=state.getStringArrayList("choice_keys"),values=state.getStringArrayList("choice_values");if(keys!=null&&values!=null&&keys.size()==values.size()&&keys.size()<=500)for(int n=0;n<keys.size();n++)restoredChoices.put(keys.get(n),values.get(n));restoredMonth=state.getString("choice_month","All photos");restoreReview=state.getBoolean("choice_review");}
         open();
     }
-    @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putBoolean("trash_pending",approvedPending);state.putBoolean("verifying",verifying);state.putBoolean("verification_approved",verificationApproved);if(cleanupReceipt!=null)state.putBundle("cleanup_receipt",cleanupReceipt.save());}
+    @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putBoolean("trash_pending",approvedPending);state.putBoolean("verifying",verifying);state.putBoolean("verification_approved",verificationApproved);if(cleanupReceipt!=null)state.putBundle("cleanup_receipt",cleanupReceipt.save());if(!approvedPending&&!verifying){ArrayList<String> keys=new ArrayList<>(),values=new ArrayList<>();Iterator<SmartMediaScan.Item> it=undo.descendingIterator();while(it.hasNext()&&keys.size()<500){SmartMediaScan.Item i=it.next();Integer d=decisions.get(key(i));if(d==null)continue;keys.add(key(i));values.add(d+"|"+identity(i));}Collections.reverse(keys);Collections.reverse(values);state.putStringArrayList("choice_keys",keys);state.putStringArrayList("choice_values",values);state.putString("choice_month",month);state.putBoolean("choice_review",reviewing);}}
     private void open(){if(SmartMediaScan.hasPhotoAccess(this))load();else accessScreen();}
     private String tr(String s){return AppStrings.translate(prefs.language(),s);}
     private GradientDrawable rounded(int c,int radius){return UiKit.shape(this,c,radius);}
@@ -119,7 +124,10 @@ public final class SwipePhotosActivity extends Activity {
         permissionPending=false;reload=false;open();
     }
     private SmartMediaScan scan(){return new SmartMediaScan(this,prefs,new ProtectedFiles(this),new ProtectedFolders(this));}
-    private void cancelWork(){clearPrismStatus();epoch++;imageEpoch++;if(swipeAnimator!=null){swipeAnimator.removeAllListeners();swipeAnimator.removeAllUpdateListeners();swipeAnimator.cancel();swipeAnimator=null;}if(job!=null){job.cancel();job=null;}if(previewTask!=null){previewTask.cancel(true);previewTask=null;}previews.purge();loading=false;animating=false;previewReady=false;}
+    private void cancelReviewPreviews(){for(Future<?> f:reviewPreviews)f.cancel(true);reviewPreviews.clear();previews.purge();}
+    private String identity(SmartMediaScan.Item i){return i.bytes+":"+i.modified+":"+i.generation+":"+i.addedGeneration+":"+i.storeVersion;}
+    private void restoreChoices(){if(restoredChoices.isEmpty())return;for(Map.Entry<String,String> e:restoredChoices.entrySet()){SmartMediaScan.Item i=byUri.get(e.getKey());if(i==null)continue;String v=e.getValue();if(v.equals(KEEP+"|"+identity(i))){decisions.put(e.getKey(),KEEP);undo.addLast(i);}else if(v.equals(REMOVE+"|"+identity(i))&&eligible(i)&&queued.size()<HomePlanPolicy.MAX_BATCH){decisions.put(e.getKey(),REMOVE);queued.add(e.getKey());undo.addLast(i);}}month=restoredMonth;restoredChoices.clear();restoredMonth="All photos";}
+    private void cancelWork(){cancelReviewPreviews();clearPrismStatus();epoch++;imageEpoch++;if(swipeAnimator!=null){swipeAnimator.removeAllListeners();swipeAnimator.removeAllUpdateListeners();swipeAnimator.cancel();swipeAnimator=null;}if(job!=null){job.cancel();job=null;}if(previewTask!=null){previewTask.cancel(true);previewTask=null;}previews.purge();loading=false;animating=false;previewReady=false;}
     private void clear(){cancelWork();items.clear();byUri.clear();decisions.clear();queued.clear();verifiedRemoved.clear();undo.clear();versions.clear();monthsByUri.clear();shown=null;reviewing=false;month="All photos";reviewPage=0;}
     private void load(){
         clear();loading=true;status("Loading your photos…",null);final int token=epoch,access=ToolAccess.mediaMask(this);final SmartMediaScan current=scan();job=current;
@@ -128,7 +136,7 @@ public final class SwipePhotosActivity extends Activity {
             if(Build.VERSION.SDK_INT>=30)for(String volume:MediaStore.getExternalVolumeNames(this)){try{snapshot.put(volume,MediaStore.getVersion(this,volume));}catch(RuntimeException e){snapshot.put(volume,"");}}
             SmartMediaScan.Gallery result=current.gallery();
             if(Build.VERSION.SDK_INT>=30)for(String volume:new ArrayList<>(snapshot.keySet())){try{if(!snapshot.get(volume).equals(MediaStore.getVersion(this,volume)))snapshot.put(volume,"");}catch(RuntimeException e){snapshot.put(volume,"");}}
-            runOnUiThread(()->{if(destroyed||token!=epoch)return;job=null;loading=false;if(!AccessDecision.sameScope(access,ToolAccess.mediaMask(this),ToolAccess.PHOTOS)||!SmartMediaScan.hasPhotoAccess(this)){open();return;}items.addAll(result.items);for(SmartMediaScan.Item item:items)byUri.put(key(item),item);versions.putAll(snapshot);scanAccess=access;partial=result.partial;render();});
+            runOnUiThread(()->{if(destroyed||token!=epoch)return;job=null;loading=false;if(!AccessDecision.sameScope(access,ToolAccess.mediaMask(this),ToolAccess.PHOTOS)||!SmartMediaScan.hasPhotoAccess(this)){open();return;}items.addAll(result.items);for(SmartMediaScan.Item item:items)byUri.put(key(item),item);versions.putAll(snapshot);scanAccess=access;partial=result.partial;restoreChoices();if(restoreReview&&!queued.isEmpty()){restoreReview=false;showReview();}else{restoreReview=false;render();}});
         }catch(Exception|OutOfMemoryError e){runOnUiThread(()->{if(destroyed||token!=epoch)return;job=null;loading=false;if(!SmartMediaScan.hasPhotoAccess(this))accessScreen();else status("Could not read your photos.",this::load);});}});
     }
     private String key(SmartMediaScan.Item i){return i.uri.toString();}
@@ -156,7 +164,7 @@ public final class SwipePhotosActivity extends Activity {
     private void syncControls(){if(removeButton!=null){boolean enabled=shown!=null&&previewReady&&eligible(shown)&&queued.size()<HomePlanPolicy.MAX_BATCH&&!animating&&!loading;removeButton.setEnabled(enabled);removeButton.setAlpha(enabled?1f:.35f);}if(keepButton!=null){keepButton.setEnabled(shown!=null&&!animating&&!loading);keepButton.setAlpha(keepButton.isEnabled()?1f:.45f);}if(undoButton!=null){undoButton.setEnabled(!undo.isEmpty()&&!animating&&!loading);undoButton.setAlpha(undoButton.isEnabled()?1f:.4f);}if(reviewButton!=null){reviewButton.setEnabled(!queued.isEmpty()&&!animating&&!loading);reviewButton.setAlpha(reviewButton.isEnabled()?1f:.45f);}}
     private int countDecision(int action){int count=0;for(Integer value:decisions.values())if(value==action)count++;return count;}
     private void render(){
-        if(destroyed||loading||approvedPending||verifying)return;clearPrismStatus();reviewing=false;imageEpoch++;if(previewTask!=null)previewTask.cancel(true);previewReady=false;animating=false;shown=null;zoom=1f;panX=panY=0;photoCard=null;prismGlow=null;removeButton=keepButton=undoButton=reviewButton=null;
+        if(destroyed||loading||approvedPending||verifying)return;cancelReviewPreviews();clearPrismStatus();reviewing=false;imageEpoch++;if(previewTask!=null)previewTask.cancel(true);previewReady=false;animating=false;shown=null;zoom=1f;panX=panY=0;photoCard=null;prismGlow=null;removeButton=keepButton=undoButton=reviewButton=null;
         List<SmartMediaScan.Item> group=group();int done=0;for(SmartMediaScan.Item item:group){if(decisions.containsKey(key(item)))done++;else if(shown==null)shown=item;}
         LinearLayout l=root();header(l,"Swipe Photos",month.equals("All photos")?"Camera roll":month,true);Configuration cfg=getResources().getConfiguration();boolean compact=UiPolish.compactHeight(cfg.screenHeightDp,cfg.fontScale);
         LinearLayout progressRow=row();weight(progressRow,label(Math.min(done+1,group.size())+" of "+group.size()+" "+tr("photos"),12,muted,false));int pct=group.isEmpty()?0:(int)(100L*done/group.size());add(progressRow,label(pct+"%",13,blue,true),-2,-2);add(l,progressRow,-1,-2);gap(l,7);
@@ -256,12 +264,12 @@ public final class SwipePhotosActivity extends Activity {
         previews.submit(()->{Bitmap b=null;try{b=decode(i,1800);}catch(Exception|OutOfMemoryError ignored){}final Bitmap bitmap=b;runOnUiThread(()->{if(!dialog.isShowing()||destroyed){if(bitmap!=null)bitmap.recycle();return;}if(bitmap!=null)image.setImageBitmap(bitmap);else message.setText("Photo unavailable");});});
     }
     private void showReview(){
-        if(loading||animating||approvedPending||verifying||destroyed)return;clearPrismStatus();reviewing=true;imageEpoch++;if(previewTask!=null)previewTask.cancel(true);
+        if(loading||animating||approvedPending||verifying||destroyed)return;cancelReviewPreviews();clearPrismStatus();reviewing=true;imageEpoch++;if(previewTask!=null)previewTask.cancel(true);
         LinearLayout l=root();header(l,"Review photos",queued.size()+" "+tr("selected"),false);add(l,label(size(queuedBytes()),30,ink,true),-1,-2);gap(l,4);add(l,label("Only these photos will be moved to Android Trash after your approval.",13,muted,false),-1,-2);gap(l,10);
         ScrollView scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);LinearLayout list=col();List<String> ids=new ArrayList<>(queued);int pages=Math.max(1,(ids.size()+11)/12);reviewPage=Math.max(0,Math.min(reviewPage,pages-1));int token=imageEpoch;
         if(ids.isEmpty())add(list,label("No photos selected",16,muted,true),-1,-2);
         for(int n=reviewPage*12;n<Math.min(ids.size(),(reviewPage+1)*12);n++){String id=ids.get(n);SmartMediaScan.Item item=byUri.get(id);if(item==null)continue;LinearLayout line=row();line.setPadding(0,dp(6),0,dp(6));ImageView thumb=new ImageView(this);thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);thumb.setBackground(rounded(pale,10));thumb.setClipToOutline(true);thumb.setContentDescription(item.name);add(line,thumb,dp(64),dp(64));gap(line,10);LinearLayout copy=col();TextView name=label(item.name,13,ink,true);name.setMaxLines(2);add(copy,name,-1,-2);gap(copy,3);add(copy,label(size(item.bytes),12,muted,false),-1,-2);weight(line,copy);TextView keep=button("Keep",blue,card,()->{if(loading||approvedPending||verifying)return;queued.remove(id);decisions.put(id,KEEP);showReview();});add(line,keep,-2,dp(44));add(list,line,-1,-2);
-            try{previews.submit(()->{Bitmap b=null;try{b=decode(item,192);}catch(Exception|OutOfMemoryError ignored){}Bitmap result=b;runOnUiThread(()->{if(destroyed||token!=imageEpoch||!reviewing){if(result!=null)result.recycle();return;}if(result!=null)thumb.setImageBitmap(result);});});}catch(RejectedExecutionException ignored){}
+            try{reviewPreviews.add(previews.submit(()->{Bitmap b=null;try{b=decode(item,192);}catch(Exception|OutOfMemoryError ignored){}Bitmap result=b;runOnUiThread(()->{if(destroyed||token!=imageEpoch||!reviewing){if(result!=null)result.recycle();return;}if(result!=null)thumb.setImageBitmap(result);});}));}catch(RejectedExecutionException ignored){}
         }
         scroll.addView(list,new ScrollView.LayoutParams(-1,-2));l.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));if(pages>1){LinearLayout pager=row();TextView prev=button("Previous",blue,card,()->{reviewPage--;showReview();}),next=button("Next",blue,card,()->{reviewPage++;showReview();});prev.setEnabled(reviewPage>0);next.setEnabled(reviewPage+1<pages);weight(pager,prev);TextView p=label((reviewPage+1)+" / "+pages,12,muted,false);p.setGravity(Gravity.CENTER);weight(pager,p);weight(pager,next);add(l,pager,-1,dp(44));}
         TextView trash=button("Move to Trash",0xffffffff,blue,this::approveQueued);trash.setEnabled(!queued.isEmpty()&&queued.size()<=HomePlanPolicy.MAX_BATCH&&Build.VERSION.SDK_INT>=30);trash.setAlpha(trash.isEnabled()?1f:.45f);gap(l,8);add(l,trash,-1,dp(52));gap(l,8);add(l,button("Continue reviewing",blue,card,this::render),-1,dp(44));setContentView(l);
@@ -272,7 +280,7 @@ public final class SwipePhotosActivity extends Activity {
         final Map<String,String> storeVersions=new HashMap<>(versions);final int access=ToolAccess.mediaMask(this);loading=true;prismStatus("Checking photo protection");final int token=++epoch;final SmartMediaScan current=scan();job=current;
         worker.execute(()->{try{
             SmartMediaScan.Gallery fresh=current.gallery();Map<String,SmartMediaScan.Item> found=new HashMap<>();for(SmartMediaScan.Item item:fresh.items)if(snapshot.contains(key(item)))found.put(key(item),item);
-            List<Uri> uris=new ArrayList<>();List<SmartMediaScan.Item> approved=new ArrayList<>();for(String id:snapshot){SmartMediaScan.Item before=originals.get(id),after=found.get(id);String version=storeVersions.getOrDefault(before.volume,"");if(version.isEmpty()||!version.equals(MediaStore.getVersion(this,before.volume))||!SmartMediaScan.sameGalleryItem(before,after))throw new IllegalStateException("Selection changed");uris.add(after.uri);approved.add(after);}
+            List<Uri> uris=new ArrayList<>();List<SmartMediaScan.Item> approved=new ArrayList<>();for(String id:snapshot){SmartMediaScan.Item before=originals.get(id),after=found.get(id);String version=storeVersions.getOrDefault(before.volume,"");if(after==null||after.protectedItem||version.isEmpty()||!version.equals(MediaStore.getVersion(this,before.volume))||!SmartMediaScan.sameGalleryItem(before,after))throw new IllegalStateException("Selection changed");uris.add(after.uri);approved.add(after);}
             if(!HomePlanPolicy.completeBatch(snapshot.size(),uris.size(),new HashSet<>(uris).size()))throw new IllegalStateException("Incomplete batch");
             runOnUiThread(()->{if(destroyed||token!=epoch)return;job=null;loading=false;if(!resumed||!snapshot.equals(queued)||!AccessDecision.sameScope(access,ToolAccess.mediaMask(this),ToolAccess.PHOTOS)||!SmartMediaScan.hasPhotoAccess(this)){clearPrismStatus();toast("Photo access or selection changed. Review again.");if(!SmartMediaScan.hasPhotoAccess(this)){clear();accessScreen();}else showReview();return;}
                 try{PendingIntent intent=MediaStore.createTrashRequest(getContentResolver(),uris,true);cleanupReceipt=CleanupReceipt.capture(this,"Swipe photos",uris,approved);approvedPending=true;prismStatus("Waiting for Android");startIntentSenderForResult(intent.getIntentSender(),TRASH,null,0,0,0);}
@@ -294,7 +302,7 @@ public final class SwipePhotosActivity extends Activity {
     }
     private void toast(String s){Toast.makeText(this,tr(s),Toast.LENGTH_SHORT).show();}
     @Override public void onBackPressed(){
-        if(approvedPending||verifying)return;if(loading){clear();finish();return;}if(animating)return;
+        if(approvedPending||verifying)return;if(loading){if(reviewing){cancelWork();showReview();return;}clear();finish();return;}if(animating)return;
         if(reviewing){render();return;}if(decisions.isEmpty()){finish();return;}
         new AlertDialog.Builder(this,dialogTheme()).setTitle("Leave photo review?").setMessage("Session choices will reset. Photos already confirmed in Android Trash stay there.").setNegativeButton("Stay",null).setPositiveButton("Leave",(d,w)->finish()).show();
     }
