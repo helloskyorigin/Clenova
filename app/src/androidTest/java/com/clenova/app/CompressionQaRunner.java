@@ -78,7 +78,7 @@ public final class CompressionQaRunner extends Instrumentation {
         Context c=getTargetContext();byte[] original=read(getContext().getAssets().open("compression_fixture.mp4"));
         Uri uri=fixture(true,"clenova-compression-qa-"+UUID.randomUUID()+".mp4","video/mp4",original);
         VideoCompressionEngine.Source source=VideoCompressionEngine.inspect(c,uri);
-        require(source.audio&&source.width==1280&&source.height==720,"video fixture metadata");
+        require(source.audio&&source.width==1280&&source.height==720,"video fixture metadata");byte[] inputHash=VideoCompressionEngine.sourceDigest(c,source);
         File target=new File(c.getCacheDir(),"clenova-qa-"+UUID.randomUUID()+".mp4");temporary.add(target);
         CountDownLatch latch=new CountDownLatch(1);Throwable[] failure={null};Transformer[] active={null};
         VideoCompressionEngine.Preset preset=VideoCompressionEngine.Preset.SMALL;
@@ -91,7 +91,7 @@ public final class CompressionQaRunner extends Instrumentation {
             }catch(Throwable e){failure[0]=e;latch.countDown();}});
             require(latch.await(180,TimeUnit.SECONDS),"video encoder timed out");
             if(failure[0]!=null)throw new IOException("video encoder failed",failure[0]);
-            VideoCompressionEngine.Output out=VideoCompressionEngine.validate(c,source,target,preset);
+            VideoCompressionEngine.Output out=VideoCompressionEngine.validate(c,source,target,preset,inputHash);
             require(out.meta.audio&&out.meta.height<=482,"verified video tracks and resolution");
             Uri saved=VideoCompressionEngine.saveGallery(c,out,VideoCompressionEngine.filename(source));owned.add(saved);
             require(VideoCompressionEngine.matches(c,saved,out),"saved video hash");
