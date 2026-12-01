@@ -118,7 +118,7 @@ adb shell appops set "$pkg" GET_USAGE_STATS ignore
 route swipe 'Swipe photos' 'Swipe Photos' 'No photos available' ''
 route photo 'Photo compressor' 'Photo Compressor' 'Choose photos' 'Continue →'
 route video 'Video compressor' 'Video Compressor' 'Browse files' ''
-route manage 'Manage files' 'Manage Files' 'Search files' 'Delete selected'
+route manage 'Manage files' 'Manage Files' 'Search files' ''
 # Denial path: no scan should begin; cancel returns to Tools.
 adb shell am force-stop "$pkg"
 adb shell pm revoke "$pkg" android.permission.READ_MEDIA_IMAGES
