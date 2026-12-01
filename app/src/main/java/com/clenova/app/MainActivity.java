@@ -69,6 +69,7 @@ public final class MainActivity extends Activity {
     private java.util.concurrent.Future<?> relayRequest;
     private void cancelRelayRequest(){if(relayRequest!=null){relayRequest.cancel(true);relayRequest=null;}relayWorker.purge();}
     private int agentGeneration,agentScanTask,agentResultTask=-1,agentResultAccess=-1;
+    private long agentResultChecked;
     private TextView agentProgressText;
     private LivingAgentOrb agentWorkOrb;
     private int agentWorkState=AgentOrbState.SCANNING;
@@ -885,10 +886,27 @@ public final class MainActivity extends Activity {
     private boolean agentCategoryScanned(SmartMediaScan.Result result,int category){
         return category==1?result.videosScanned:category==3?result.similarScanned:result.imagesScanned;
     }
+    /** Aggregate distinct eligible identities within the requested scope; categories can overlap. */
+    private java.util.Map<String,Long> agentCandidateSizes(SmartMediaScan.Result result,int task){
+        java.util.Map<String,Long> sizes=new java.util.LinkedHashMap<>();if(result==null)return sizes;
+        for(int i=0;i<4;i++)if(AgentActions.allowsMediaCategory(task,i)&&agentCategoryScanned(result,i))for(SmartMediaScan.Item item:result.groups.get(i)){
+            if(item==null||item.uri==null||item.protectedItem||item.bytes<=0)continue;String id=item.uri.toString();Long old=sizes.get(id);if(old==null||item.bytes<old)sizes.put(id,item.bytes);
+        }return sizes;
+    }
+    private long agentCandidateBytes(java.util.Map<String,Long> sizes){long bytes=0;for(long size:sizes.values())bytes=AgentDevicePolicy.addNonnegative(bytes,size);return bytes;}
+    private String agentContextAnswer(int question,String language){
+        SmartMediaScan.Result result=agentLiveResult;
+        if(!agentResultCurrent(result)||!AgentIntelligence.freshContext(agentResultChecked,android.os.SystemClock.elapsedRealtime()))return AgentReplyLanguage.contextUnavailable(language);
+        boolean covered=false;for(int i=0;i<4;i++)if(AgentActions.allowsMediaCategory(agentResultTask,i)&&agentCategoryScanned(result,i))covered=true;
+        if(!covered)return AgentReplyLanguage.contextUnavailable(language);
+        java.util.Map<String,Long> sizes=agentCandidateSizes(result,agentResultTask);
+        String reply=question==AgentIntelligence.CONTEXT_COUNT?AgentReplyLanguage.contextCount(language,sizes.size()):question==AgentIntelligence.CONTEXT_SIZE?AgentReplyLanguage.contextSize(language,scanBytes(agentCandidateBytes(sizes))):AgentReplyLanguage.contextWhy(language);
+        return reply+(result.partial||result.limited?AgentReplyLanguage.contextPartial(language):"");
+    }
     private void renderAgentResults(LinearLayout body){
         final SmartMediaScan.Result result=agentLiveResult;final int task=agentResultTask;
-        LinearLayout card=card(),heading=row();long bytes=0;int count=0;boolean covered=false;
-        for(int i=0;i<4;i++)if(AgentActions.allowsMediaCategory(task,i)&&agentCategoryScanned(result,i)){covered=true;bytes+=result.bytes(i);count+=result.groups.get(i).size();}
+        LinearLayout card=card(),heading=row();java.util.Map<String,Long> sizes=agentCandidateSizes(result,task);long bytes=agentCandidateBytes(sizes);int count=sizes.size();boolean covered=false;
+        for(int i=0;i<4;i++)if(AgentActions.allowsMediaCategory(task,i)&&agentCategoryScanned(result,i))covered=true;
         add(heading,new LivingAgentOrb(this,AgentOrbState.result(covered,count),true),dp(60),dp(56));gap(heading,8);weight(heading,txt(!covered?"Check incomplete":count==0?"No eligible candidates":task==0?"Cleanup plan · Review required":AgentActions.TITLES[task],14,INK,600));add(card,heading,-1,-2);space(card,6);
         add(card,txt("Potential space to recover",12,GRAY,500),-1,-2);space(card,6);add(card,txt(covered?scanBytes(bytes):"Unavailable",30,INK,700),-1,-2);space(card,7);
         add(card,txt(!covered?"Requested category could not be checked":result.partial||result.limited?"Partial scan · Accessible media only":"Accessible media reviewed",12,GRAY,400),-1,-2);space(card,10);
@@ -978,7 +996,13 @@ public final class MainActivity extends Activity {
     }
     private void submitAgentCommand(String text){
         expireAgentSession();if(agentBusy())return;String request=text.trim();if(request.isEmpty()||request.length()>600)return;
-        agentVerifiedSuccess=false;agentContextExpanded=false;final int previous=latestAgentProposal();final String language=prefs.resolvedAgentLanguage();
+        final String language=prefs.resolvedAgentLanguage();final int contextual=AgentIntelligence.contextQuestion(request);
+        if(contextual!=AgentIntelligence.CONTEXT_NONE){
+            String answer=agentContextAnswer(contextual,language);boolean fresh=activeChat==null;boolean retain=agentResultCurrent(agentLiveResult)&&AgentIntelligence.freshContext(agentResultChecked,android.os.SystemClock.elapsedRealtime());
+            agentContextExpanded=false;agentVerifiedSuccess=false;appendAgent(true,request,-1);appendAgent(false,answer,-1);agentTransition=fresh;
+            if(!retain){agentLiveResult=null;agentResultChat="";scanResult=null;}showAgent();return;
+        }
+        agentVerifiedSuccess=false;agentContextExpanded=false;final int previous=latestAgentProposal();
         int deviceKind=AgentDevicePolicy.route(request);
         AgentIntelligence.Reply local=deviceKind==AgentDevicePolicy.NONE?AgentIntelligence.local(request,language,previous):null;
         boolean fresh=activeChat==null;appendAgent(true,request,-1);agentTransition=fresh;agentLiveResult=null;agentResultChat="";scanResult=null;
@@ -1057,15 +1081,14 @@ public final class MainActivity extends Activity {
         final SmartMediaScan job=new SmartMediaScan(this,prefs,protectedFiles,protectedFolders);agentScan=job;final String chat=activeChat.id;showAgent();
         new Thread(()->{try{SmartMediaScan.Progress callback=(stage,done,total)->{if(done!=total&&done%16!=0)return;runOnUiThread(()->{if(agentScan!=job||isDestroyed()||!agentForeground)return;agentWorkState=AgentOrbState.scanStage(stage);if(agentWorkOrb!=null)agentWorkOrb.setState(agentWorkState);agentStage=tr(new String[]{"Reading media library","Checking exact duplicates","Classifying media","Comparing similar photos"}[stage]);if(agentProgressText!=null)agentProgressText.setText(agentStage+(total>0?" · "+done+" / "+total:""));if(agentProgressBar!=null){agentProgressBar.setIndeterminate(total<=0);if(total>0){agentProgressBar.setMax(total);agentProgressBar.setProgress(done);}}});};
             SmartMediaScan.Result result=task==5?job.runVideos(callback):task==0?job.run(callback):(task==1||task==6)?job.runExactAndScreenshots(callback):job.runPhotos(callback);
-            runOnUiThread(()->{if(agentScan!=job||isDestroyed()||activeChat==null||!activeChat.id.equals(chat))return;agentScan=null;if(accessAtStart!=ToolAccess.mediaMask(this)||!agentHasAccess(task)){appendAgent(false,"Media access changed. No results are available.",-1);showAgent();return;}agentLiveResult=result;agentResultChat=chat;agentResultTask=task;agentResultAccess=accessAtStart;scanResult=result;if(result.imagesScanned||result.videosScanned)recordHistory(null,"agent_scan","Agent scan finished",(result.partial||result.limited?"Partial coverage · ":"")+"Accessible media checked. No files removed.",0,result.examined,false);appendAgent(false,AgentReplyLanguage.scan(prefs.resolvedAgentLanguage(),result.examined,result.partial||result.limited),-1);showAgent();});
-        }catch(Exception ex){runOnUiThread(()->{if(agentScan!=job||isDestroyed())return;agentScan=null;appendAgent(false,"Analysis could not finish. No files were removed.",-1);showAgent();});}},"Clenova-agent-scan").start();
+            runOnUiThread(()->{if(agentScan!=job||isDestroyed()||activeChat==null||!activeChat.id.equals(chat))return;agentScan=null;if(accessAtStart!=ToolAccess.mediaMask(this)||!agentHasAccess(task)){appendAgent(false,"Media access changed. No results are available.",-1);showAgent();return;}agentLiveResult=result;agentResultChat=chat;agentResultTask=task;agentResultAccess=accessAtStart;agentResultChecked=android.os.SystemClock.elapsedRealtime();scanResult=result;if(result.imagesScanned||result.videosScanned)recordHistory(null,"agent_scan","Agent scan finished",(result.partial||result.limited?"Partial coverage · ":"")+"Accessible media checked. No files removed.",0,result.examined,false);appendAgent(false,AgentReplyLanguage.scan(prefs.resolvedAgentLanguage(),result.examined,result.partial||result.limited),-1);showAgent();});
+        }catch(Exception|OutOfMemoryError ex){runOnUiThread(()->{if(agentScan!=job||isDestroyed())return;agentScan=null;appendAgent(false,"Analysis could not finish. No files were removed.",-1);showAgent();});}},"Clenova-agent-scan").start();
     }
     private void cancelAgentWork(){if(agentDeviceJob!=null){cancelAgentDeviceJob();appendAgent(false,"Device check cancelled. Nothing was changed.",-1);}if(agentScan!=null){agentScan.cancel();agentScan=null;appendAgent(false,"Analysis cancelled. Nothing was removed.",-1);}if(agentCloudBusy){agentCloudBusy=false;agentGeneration++;cancelRelayRequest();appendAgent(false,"Request cancelled.",-1);}if(agentVisible&&!isDestroyed())showAgent();}
     private void newAgentChat(){if(agentBusy()){folderToast("Cancel the current task first");return;}clearAgentSession();agentTransition=true;showAgent();}
     private int currentAgentCandidates(){
         SmartMediaScan.Result result=agentLiveResult;if(!agentResultCurrent(result))return 0;
-        long count=0;for(int i=0;i<4;i++)if(AgentActions.allowsMediaCategory(agentResultTask,i)&&agentCategoryScanned(result,i))count+=result.groups.get(i).size();
-        return (int)Math.min(Integer.MAX_VALUE,count);
+        return agentCandidateSizes(result,agentResultTask).size();
     }
     private String agentControlStatus(){
         int status=AgentControlPolicy.task(agentPermissionPending,agentBusy(),currentAgentCandidates(),latestAgentProposal()>=0,agentVerifiedSuccess,activeChat!=null);
