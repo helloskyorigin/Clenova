@@ -33,6 +33,7 @@ public final class PhotoCompressorActivity extends Activity {
     private final Map<String,String> months=new HashMap<>();
     private List<PhotoCompressionEngine.Source> currentFilter=Collections.emptyList();
     private AppPreferences prefs;private ActivityHistory history;private CleanupReceipt cleanupReceipt;
+    private boolean trashVerifying,trashApproved;
     private int verifiedSessionCopies;
     private PhotoCompressionEngine.Preset preset=PhotoCompressionEngine.Preset.BALANCED;
     private PhotoCompressionEngine.Format format=PhotoCompressionEngine.Format.ORIGINAL;
@@ -72,9 +73,10 @@ public final class PhotoCompressorActivity extends Activity {
         File[] stale=getCacheDir().listFiles((d,n)->n.startsWith("clenova-photo-"));
         if(stale!=null)for(File f:stale)if(System.currentTimeMillis()-f.lastModified()>24L*60*60*1000)f.delete();
         trashPending=state!=null&&state.getBoolean("trash_pending");cleanupReceipt=CleanupReceipt.restore(state==null?null:state.getBundle("cleanup_receipt"));
+        if(state!=null&&state.getBoolean("trash_verifying")){verifyTrashResult(state.getBoolean("trash_approved"));return;}
         if(trashPending){status("Waiting for Android approval");return;}loadGallery();if(state!=null&&state.getBoolean("unsaved_work"))toast("Unsaved compression session reset. Original photos and saved copies are safe.");
     }
-    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt(AgentActionReceipt.SAVED_COPIES,verifiedSessionCopies);b.putBoolean("trash_pending",trashPending);b.putBoolean("unsaved_work",phase==ENCODING||phase==RESULT&&!unsaved().isEmpty());if(cleanupReceipt!=null)b.putBundle("cleanup_receipt",cleanupReceipt.save());}
+    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt(AgentActionReceipt.SAVED_COPIES,verifiedSessionCopies);b.putBoolean("trash_pending",trashPending);b.putBoolean("trash_verifying",trashVerifying);b.putBoolean("trash_approved",trashApproved);b.putBoolean("unsaved_work",phase==ENCODING||phase==RESULT&&!unsaved().isEmpty());if(cleanupReceipt!=null)b.putBundle("cleanup_receipt",cleanupReceipt.save());}
     private void publishAgentReceipt(){
         if(verifiedSessionCopies>0)setResult(RESULT_OK,new Intent().putExtra(AgentActionReceipt.SAVED_COPIES,verifiedSessionCopies));
         else setResult(RESULT_CANCELED);
@@ -320,8 +322,11 @@ public final class PhotoCompressorActivity extends Activity {
         if(request==ACCESS){accessReturned();return;}
         if(request==PICK){pickerPending=false;if(result==RESULT_OK&&data!=null){importPhotos(data);}else if(phase==GALLERY){refreshGallery=false;loadGallery();}return;}
         if(request==FOLDER){folderPending=false;if(result==RESULT_OK&&data!=null&&data.getData()!=null)saveTo(data.getData());return;}
-        if(request==TRASH&&trashPending){final CleanupReceipt receipt=cleanupReceipt;cleanupReceipt=null;trashPending=false;busy=true;status("Checking cleanup result…");
-            CleanupReceipt.verifyAsync(this,receipt,result==RESULT_OK,verified->{busy=false;for(PhotoCompressionEngine.Output o:outputs)if(verified.confirmed.contains(o.source.uri.toString()))o.trashed=true;pendingTrash.clear();toast(verified.detail()+(verified.logged?"":" History could not be saved."));if(outputs.isEmpty())loadGallery();else showResult();});}
+        if(request==TRASH&&trashPending&&!trashVerifying)verifyTrashResult(result==RESULT_OK);
+    }
+    private void verifyTrashResult(boolean approved){
+        if(trashVerifying)return;trashPending=false;trashVerifying=true;trashApproved=approved;busy=true;status("Checking cleanup result…");
+        CleanupReceipt.verifyAsync(this,cleanupReceipt,approved,verified->{if(destroyed)return;cleanupReceipt=null;trashVerifying=false;trashApproved=false;busy=false;for(PhotoCompressionEngine.Output o:outputs)if(verified.confirmed.contains(o.source.uri.toString()))o.trashed=true;pendingTrash.clear();toast(verified.detail()+(verified.logged?"":" History could not be saved."));if(outputs.isEmpty())loadGallery();else showResult();});
     }
     @Override public void onBackPressed(){if(trashPending||resultAnimating||folderPending||pickerPending)return;if(busy){if(phase==ENCODING)confirmCancel();else toast("Current operation is finishing");return;}if(phase==HISTORY||phase==SETTINGS){showGallery();return;}if(phase==RESULT){if(unsaved().isEmpty()){newBatch();return;}dialog().setTitle("Discard unsaved copies?").setMessage("Saved copies and originals stay unchanged.").setNegativeButton("Stay",null).setPositiveButton("Discard",(d,w)->{clearOutputs();showSettings();}).show();return;}finish();}
     @Override protected void onResume(){super.onResume();foreground=true;
