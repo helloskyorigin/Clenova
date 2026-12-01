@@ -40,7 +40,7 @@ final class DeviceOverview {
         long used(){return storageKnown()?total-free:-1;}
         int usedPercent(){return storageKnown()?(int)Math.round(100d*used()/total):-1;}
         // Only primary shared-volume media on emulated internal storage are comparable to /data.
-        boolean breakdownKnown(){return storageKnown()&&photos.available&&videos.available&&photos.bytes<=used()&&videos.bytes<=used()-photos.bytes;}
+        boolean breakdownKnown(){return StorageInventoryPolicy.breakdown(total,free,photos.available,photos.partial,photos.bytes,videos.available,videos.partial,videos.bytes);}
         long other(){return breakdownKnown()?used()-photos.bytes-videos.bytes:-1;}
         long[] segments(){if(!storageKnown())return new long[]{0,0,0,0};if(!breakdownKnown())return new long[]{0,0,used(),free};return new long[]{photos.bytes,videos.bytes,other(),free};}
         boolean partial(){return !storageKnown()||limited||!photos.available||!videos.available||photos.partial||videos.partial||apps<0||!breakdownKnown();}
