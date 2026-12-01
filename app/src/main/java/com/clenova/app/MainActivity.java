@@ -74,6 +74,7 @@ public final class MainActivity extends Activity {
     private boolean agentVerifiedSuccess,agentContextExpanded;
     private android.widget.ProgressBar agentProgressBar;
     private android.app.Dialog agentDrawer;
+    private AgentSmartSheet agentDecisionsSheet;
     private static final int REQUEST_SCAN_MEDIA=96;
     private static final int REQUEST_APP_UNINSTALL=103;
     private boolean unusedVisible,unusedReview,unusedExternal,unusedUninstallPending;
@@ -479,7 +480,7 @@ public final class MainActivity extends Activity {
         onboardingAccess=null;
         if(onboardingAgent!=null){onboardingAgent.setActive(false);onboardingAgent=null;}
         agentSessionHandler.removeCallbacks(agentExpiry);
-        if(agentScan!=null){agentScan.cancel();agentScan=null;}agentGeneration++;cancelRelayRequest();relayWorker.shutdownNow();if(agentDrawer!=null)agentDrawer.dismiss();relayToken="";
+        if(agentScan!=null){agentScan.cancel();agentScan=null;}agentGeneration++;cancelRelayRequest();relayWorker.shutdownNow();if(agentDrawer!=null)agentDrawer.dismiss();if(agentDecisionsSheet!=null)agentDecisionsSheet.dismiss();relayToken="";
         if(runningScan!=null){runningScan.cancel();runningScan=null;}
         if(unusedSignal!=null)unusedSignal.cancel();unusedGeneration++;if(unusedSheet!=null)unusedSheet.dismiss();
         if(downloadsSignal!=null)downloadsSignal.cancel();downloadsGeneration++;if(downloadSheet!=null)downloadSheet.dismiss();
@@ -776,6 +777,7 @@ public final class MainActivity extends Activity {
         scheduleAgentExpiry();
     }
     private void showAgent(){
+        if(agentDrawer!=null)agentDrawer.dismiss();if(agentDecisionsSheet!=null)agentDecisionsSheet.dismiss();
         if(agentSmartSheet!=null)agentSmartSheet.dismiss();agentLanguageSubtitle=null;
         homeReviewOrigin=false;
         toolsVisible=false;toolsScroll=null;toolsScrollY=0;
@@ -986,54 +988,94 @@ public final class MainActivity extends Activity {
     }
     private void cancelAgentWork(){if(agentDeviceJob!=null){cancelAgentDeviceJob();appendAgent(false,"Device check cancelled. Nothing was changed.",-1);}if(agentScan!=null){agentScan.cancel();agentScan=null;appendAgent(false,"Analysis cancelled. Nothing was removed.",-1);}if(agentCloudBusy){agentCloudBusy=false;agentGeneration++;cancelRelayRequest();appendAgent(false,"Request cancelled.",-1);}if(agentVisible&&!isDestroyed())showAgent();}
     private void newAgentChat(){if(agentBusy()){folderToast("Cancel the current task first");return;}clearAgentSession();agentTransition=true;showAgent();}
+    private int currentAgentCandidates(){
+        SmartMediaScan.Result result=agentLiveResult;if(!agentResultCurrent(result))return 0;
+        long count=0;for(int i=0;i<4;i++)if(AgentActions.allowsMediaCategory(agentResultTask,i)&&agentCategoryScanned(result,i))count+=result.groups.get(i).size();
+        return (int)Math.min(Integer.MAX_VALUE,count);
+    }
+    private String agentControlStatus(){
+        int status=AgentControlPolicy.task(agentPermissionPending,agentBusy(),currentAgentCandidates(),latestAgentProposal()>=0,agentVerifiedSuccess,activeChat!=null);
+        return new String[]{"Ready for you","Working on your phone","Waiting for access","Review available","Action suggested","Task complete","Request available"}[status];
+    }
+    private void openAgentSchedule(){
+        if(agentBusy()||!agentVisible)return;restoreAgentWindow();agentShortcut=true;agentPreferencesFromHome=false;openAgentPreferences();
+    }
+    private void showAgentDecisions(){
+        if(isDestroyed()||isFinishing()||!agentVisible||agentBusy())return;
+        if(agentDecisionsSheet!=null)agentDecisionsSheet.dismiss();
+        final AgentSmartSheet sheet=new AgentSmartSheet(this,7,tr("Pending decisions"),dark,navigationMotion(),false,tr("Expand sheet"),tr("Collapse sheet"),tr("Close sheet"));agentDecisionsSheet=sheet;
+        sheet.setOnDismissListener(d->{if(agentDecisionsSheet==sheet)agentDecisionsSheet=null;});
+        LinearLayout body=sheet.body();int candidates=currentAgentCandidates();boolean proposal=latestAgentProposal()>=0;
+        if(candidates>0||proposal){
+            LinearLayout current=card();add(current,txt(candidates>0?"Current review":"Suggested action",16,INK,700),-1,-2);space(current,6);
+            add(current,txt(candidates>0?candidates+" "+tr("review candidates"):tr(AgentActions.TITLES[latestAgentProposal()]),13,GRAY,500),-1,-2);space(current,8);
+            scanButton(current,"Return to task",true,()->{sheet.dismiss();showAgent();});add(body,current,-1,-2);space(body,10);
+        }
+        final AutopilotScheduler.Evidence evidence=AutopilotScheduler.evidence(this,prefs);
+        if(evidence!=null&&evidence.count>0){
+            LinearLayout auto=card();add(auto,txt("Autopilot findings",16,INK,700),-1,-2);space(auto,5);
+            add(auto,txt(evidence.count+" "+tr("review candidates"),23,INK,700),-1,-2);space(auto,5);
+            add(auto,txt(AutopilotScheduler.breakdown(this,prefs),12,GRAY,400),-1,-2);space(auto,5);
+            add(auto,txt("Background findings are not an approved cleanup plan. A fresh check is required.",12,GRAY,400),-1,-2);space(auto,10);
+            scanButton(auto,"Check findings",true,()->{
+                if(agentBusy()||!agentVisible||agentDecisionsSheet!=sheet)return;
+                AutopilotScheduler.Evidence fresh=AutopilotScheduler.evidence(this,prefs);
+                if(fresh==null||fresh.checked!=evidence.checked||fresh.count<=0||fresh.recommendedTask()<0){sheet.dismiss();folderToast("Findings changed. Check again.");return;}
+                Runnable start=()->{if(!agentBusy()&&agentVisible){sheet.dismiss();openAgentTask(fresh.recommendedTask(),"Check Autopilot findings");}};
+                if(currentAgentCandidates()>0||latestAgentProposal()>=0)privacyDialog().setTitle(tr("Start a new task?")).setMessage(tr("The current review will be replaced. Nothing will be removed.")).setNegativeButton(tr("Cancel"),null).setPositiveButton(tr("Continue"),(d,w)->start.run()).show();else start.run();
+            });add(body,auto,-1,-2);
+        }else if(candidates==0&&!proposal){add(body,centered("No pending decisions",19,INK,700),-1,-2);space(body,8);add(body,centered("Your next review will appear here when available.",13,GRAY,400),-1,-2);}
+        space(body,12);add(body,txt("Nothing is removed without your approval.",12,GREEN,500),-1,-2);sheet.show();if(sheet.getWindow()!=null)UiKit.systemBars(sheet.getWindow(),WHITE,dark);
+    }
     private void showAgentDrawer(){
-        if(isFinishing()||isDestroyed())return;
+        if(isFinishing()||isDestroyed()||!agentVisible||settingsVisible)return;
         if(agentDrawer!=null){agentDrawer.dismiss();return;}
         if(agentInput!=null){android.view.inputmethod.InputMethodManager ime=(android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);if(ime!=null)ime.hideSoftInputFromWindow(agentInput.getWindowToken(),0);}
-        final android.app.Dialog dialog=new android.app.Dialog(this);agentDrawer=dialog;
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        LinearLayout layout=column();layout.setBackgroundColor(BG);layout.setPadding(dp(16),dp(16),dp(16),dp(16));
-        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setVerticalScrollBarEnabled(false);
-        scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);scroll.addView(layout,new ScrollView.LayoutParams(-1,-2));
-        LinearLayout header=row();add(header,new LivingAgentOrb(this,AgentOrbState.IDLE,false),dp(48),dp(48));gap(header,8);
-        LinearLayout heading=column();add(heading,txt("Agent",22,INK,700),-1,-2);space(heading,4);
-        add(heading,txt("Your personal phone agent.",11,GRAY,400),-1,-2);weight(header,heading);
-        add(header,agentHeaderButton("close","Close",dialog::dismiss),dp(48),dp(48));add(layout,header,-1,-2);space(layout,18);
-        add(layout,agentDrawerRow("plus","New conversation",true,false,()->{dialog.dismiss();newAgentChat();}),-1,-2);
-        space(layout,24);add(layout,txt("AGENT CONTROLS",11,GRAY,600),-1,-2);space(layout,10);
-        add(layout,agentDrawerRow("bolt","Autopilot",false,false,()->{dialog.dismiss();restoreAgentWindow();agentShortcut=true;agentPreferencesFromHome=false;openAgentPreferences();}),-1,-2);space(layout,7);
-        add(layout,agentDrawerRow("history","Activity history",false,false,()->{dialog.dismiss();restoreAgentWindow();agentShortcut=true;historyFilter=0;historyScrollY=0;openHistory();}),-1,-2);space(layout,7);
-        add(layout,agentDrawerRow("settings","Agent settings",false,false,()->{dialog.dismiss();openAgentSettings();}),-1,-2);
-        space(layout,24);add(layout,txt("PRIVACY",11,GRAY,600),-1,-2);space(layout,10);
+        final android.app.Dialog dialog=new android.app.Dialog(this);agentDrawer=dialog;dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout root=column();root.setBackgroundColor(BG);root.setPadding(dp(14),dp(8),dp(14),dp(10));
+        LinearLayout header=row();add(header,new LivingAgentOrb(this,AgentOrbState.work(agentPermissionPending,agentDeviceJob!=null,agentScan!=null,agentCloudBusy,agentWorkState),false),dp(48),dp(48));gap(header,8);
+        LinearLayout heading=column();add(heading,txt("Your Agent",20,INK,700),-1,-2);space(heading,3);add(heading,txt("Control center",12,GRAY,500),-1,-2);weight(header,heading);
+        add(header,agentHeaderButton("close","Close",dialog::dismiss),dp(48),dp(48));add(root,header,-1,-2);space(root,8);
+        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);scroll.setVerticalScrollBarEnabled(false);scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        LinearLayout layout=column();scroll.addView(layout,new ScrollView.LayoutParams(-1,-2));root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1f));
+        LinearLayout status=card();add(status,txt("Current task",11,GRAY,600),-1,-2);space(status,5);add(status,txt(agentControlStatus(),16,INK,700),-1,-2);
+        if(activeChat!=null){for(int i=activeChat.messages.size()-1;i>=0;i--){AgentChatStore.Message m=activeChat.messages.get(i);if(m.user){TextView request=txt(m.text,12,GRAY,400);request.setMaxLines(2);request.setEllipsize(android.text.TextUtils.TruncateAt.END);space(status,4);add(status,request,-1,-2);break;}}}
+        if(agentBusy()&&!agentPermissionPending){space(status,7);scanButton(status,"Cancel",false,()->{dialog.dismiss();cancelAgentWork();});}else{tap(status,WHITE,14,dialog::dismiss);status.setContentDescription(tr("Current task"));}
+        add(layout,status,-1,-2);space(layout,8);
+        LinearLayout auto=card();LinearLayout autoHeader=row();add(autoHeader,new Glyph(this,"bolt",BLUE),dp(22),dp(22));gap(autoHeader,7);weight(autoHeader,txt("Autopilot",16,INK,700));
+        TextView autoMode=txt("",12,GRAY,600);add(autoHeader,autoMode,-2,-2);add(auto,autoHeader,-1,-2);space(auto,7);TextView autoDetail=txt("",12,GRAY,400);add(auto,autoDetail,-1,-2);space(auto,4);TextView autoLast=txt("",11,GRAY,400);add(auto,autoLast,-1,-2);
+        Runnable refresh=()->{boolean enabled=prefs.autopilot(),scheduled=AutopilotScheduler.scheduled(this);int wanted=AutopilotScheduler.requested(prefs),eligible=AutopilotScheduler.eligible(this,prefs);int mode=AgentControlPolicy.schedule(enabled,scheduled,wanted,eligible);
+            autoMode.setText(tr(new String[]{"Paused","Active","Access needed","Not scheduled","No categories"}[mode]));autoMode.setTextColor(mode==1?GREEN:GRAY);
+            autoDetail.setText(tr(scanLabel(prefs.scanDays()))+" · "+tr(mode==1?"When charging":"Check settings"));AutopilotScheduler.Evidence e=AutopilotScheduler.evidence(this,prefs);
+            autoLast.setText(e==null?tr("No current background findings"):e.count+" "+tr("review candidates")+(e.partial?" · "+tr("Partial check"):""));};
+        refresh.run();tap(auto,WHITE,14,()->{if(agentBusy()){folderToast("Cancel the current task first");return;}dialog.dismiss();openAgentSchedule();});auto.setContentDescription(tr("Autopilot"));markNavigationRole(auto);add(layout,auto,-1,-2);space(layout,10);
+        LinearLayout newTask=agentDrawerRow("plus","New task",true,false,()->{dialog.dismiss();newAgentChat();});newTask.setContentDescription(tr("New conversation"));add(layout,newTask,-1,-2);space(layout,12);
+        add(layout,txt("WORKSPACE",11,GRAY,600),-1,-2);space(layout,5);
+        add(layout,agentDrawerRow("shield","Pending decisions",false,false,()->{dialog.dismiss();showAgentDecisions();}),-1,-2);space(layout,5);
+        add(layout,agentDrawerRow("history","Activity history",false,false,()->{dialog.dismiss();restoreAgentWindow();agentShortcut=true;historyFilter=0;historyScrollY=0;openHistory();}),-1,-2);space(layout,5);
+        add(layout,agentDrawerRow("clock","Scheduled tasks",false,false,()->{dialog.dismiss();openAgentSchedule();}),-1,-2);space(layout,5);
+        add(layout,agentDrawerRow("shield","Agent access",false,false,()->{dialog.dismiss();openAgentSettings();openAgentSmartSheet(3,false);}),-1,-2);space(layout,5);
+        add(layout,agentDrawerRow("settings","Agent settings",false,false,()->{dialog.dismiss();openAgentSettings();}),-1,-2);space(layout,10);
         add(layout,agentDrawerRow("trash","Clear conversation",false,true,()->{
-            dialog.dismiss();
-            if(activeChat==null){folderToast("No conversation to clear");return;}
-            privacyDialog().setTitle(tr("Clear conversation?")).setMessage(tr("This clears your current chat on this device. Your activity history is kept."))
-                .setNegativeButton(tr("Cancel"),null).setPositiveButton(tr("Clear"),(d,w)->{if(!agentBusy()){clearAgentSession();agentTransition=true;showAgent();}}).show();
-        }),-1,-2);
-        space(layout,20);layout.addView(new View(this),new LinearLayout.LayoutParams(1,0,1f));
-        LinearLayout privacy=column();privacy.setBackground(round(PALE,16));privacy.setPadding(dp(12),dp(12),dp(12),dp(12));
-        LinearLayout privacyHeader=row();add(privacyHeader,new Glyph(this,"shield",BLUE),dp(22),dp(22));gap(privacyHeader,8);weight(privacyHeader,txt("Temporary conversation",13,BLUE,600));add(privacy,privacyHeader,-1,-2);space(privacy,8);
-        add(privacy,txt("Chat history stays on your device.",12,INK,400),-1,-2);space(privacy,4);
-        add(privacy,txt("Expires after 24 hours of inactivity.",12,GRAY,400),-1,-2);space(privacy,4);
-        add(privacy,txt("Connected AI requests may be processed online.",11,GRAY,400),-1,-2);add(layout,privacy,-1,-2);
-        dialog.setContentView(scroll);dialog.setCanceledOnTouchOutside(true);dialog.setOnDismissListener(v->{if(agentDrawer==dialog)agentDrawer=null;});
+            dialog.dismiss();if(activeChat==null){folderToast("No conversation to clear");return;}
+            privacyDialog().setTitle(tr("Clear conversation?")).setMessage(tr("This clears your current chat on this device. Your activity history is kept.")).setNegativeButton(tr("Cancel"),null).setPositiveButton(tr("Clear"),(d,w)->{if(!agentBusy()){clearAgentSession();agentTransition=true;showAgent();}}).show();
+        }),-1,-2);space(layout,8);
+        LinearLayout privacy=column();privacy.setBackground(round(PALE,14));pad(privacy,11,10);add(privacy,txt("Temporary conversation",12,BLUE,600),-1,-2);space(privacy,4);add(privacy,txt("Expires after 24 hours of inactivity.",11,GRAY,400),-1,-2);space(privacy,3);add(privacy,txt("Connected AI requests may be processed online.",11,GRAY,400),-1,-2);add(layout,privacy,-1,-2);
+        android.content.SharedPreferences store=AutopilotScheduler.state(this);android.content.SharedPreferences.OnSharedPreferenceChangeListener listener=(sp,key)->root.post(()->{if(agentDrawer==dialog&&root.isAttachedToWindow())refresh.run();});
+        dialog.setContentView(root);dialog.setCanceledOnTouchOutside(true);dialog.setOnDismissListener(v->{store.unregisterOnSharedPreferenceChangeListener(listener);root.animate().cancel();if(agentDrawer==dialog)agentDrawer=null;});
         Window window=dialog.getWindow();
-        if(window!=null){window.setBackgroundDrawableResource(android.R.color.transparent);window.setGravity(Gravity.LEFT|Gravity.TOP);window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);window.setDimAmount(.32f);window.setWindowAnimations(0);window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);}
-        dialog.show();
-        if(window!=null){window.setLayout(Math.min(dp(340),Math.round(getResources().getDisplayMetrics().widthPixels*.83f)),-1);}
-        if(navigationMotion()){scroll.setTranslationX(-Math.min(dp(340),Math.round(getResources().getDisplayMetrics().widthPixels*.83f)));scroll.animate().translationX(0).setDuration(220).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();}
+        if(window!=null){window.setBackgroundDrawableResource(android.R.color.transparent);window.setGravity(Gravity.START|Gravity.TOP);window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);window.setDimAmount(.32f);window.setWindowAnimations(0);window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);}
+        dialog.show();store.registerOnSharedPreferenceChangeListener(listener);
+        int width=Math.min(dp(380),Math.round(getResources().getDisplayMetrics().widthPixels*.90f));
+        if(window!=null){window.setLayout(width,-1);UiKit.systemBars(window,BG,dark);}
+        if(navigationMotion()){root.setTranslationX(getResources().getConfiguration().getLayoutDirection()==View.LAYOUT_DIRECTION_RTL?width:-width);root.animate().translationX(0).setDuration(220).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();}
     }
     private LinearLayout agentDrawerRow(String icon,String title,boolean primary,boolean destructive,Runnable action){
-        LinearLayout line=row();line.setMinimumHeight(dp(primary?50:52));line.setPadding(dp(12),dp(7),dp(12),dp(7));
-        int tint=primary?Color.WHITE:destructive?UiPolish.palette(dark).danger:BLUE;
-        FrameLayout mark=new FrameLayout(this);
-        if(!primary&&!destructive)mark.setBackground(round(PALE,9));
-        mark.addView(new Glyph(this,icon,tint),new FrameLayout.LayoutParams(dp(21),dp(21),Gravity.CENTER));add(line,mark,dp(32),dp(32));gap(line,10);
-        TextView label=txt(title,14,primary?Color.WHITE:destructive?tint:INK,primary?600:500);weight(line,label);
-        if(!primary&&!destructive){gap(line,6);add(line,new Glyph(this,"chevron",GRAY),dp(14),dp(14));}
-        tap(line,primary?UiPolish.CTA_BLUE:WHITE,14,()->{if(agentBusy()){folderToast("Cancel the current task first");return;}action.run();});
-        line.setContentDescription(tr(title));markNavigationRole(line);return line;
+        LinearLayout line=row();line.setMinimumHeight(dp(primary?50:48));line.setPadding(dp(10),dp(5),dp(10),dp(5));int tint=primary?Color.WHITE:destructive?UiPolish.palette(dark).danger:BLUE;
+        FrameLayout mark=new FrameLayout(this);if(!primary&&!destructive)mark.setBackground(round(PALE,9));
+        mark.addView(new Glyph(this,icon,tint),new FrameLayout.LayoutParams(dp(20),dp(20),Gravity.CENTER));add(line,mark,dp(32),dp(32));gap(line,9);
+        weight(line,txt(title,14,primary?Color.WHITE:destructive?tint:INK,primary?600:500));if(!primary&&!destructive){gap(line,4);add(line,new Glyph(this,"chevron",GRAY),dp(14),dp(14));}
+        tap(line,primary?UiPolish.CTA_BLUE:WHITE,12,()->{if(agentBusy()){folderToast("Cancel the current task first");return;}action.run();});line.setContentDescription(tr(title));markNavigationRole(line);return line;
     }
     private void configureAgentRelay(){
         LinearLayout body=column();pad(body,18,12);add(body,txt("Private developer test only. Your typed request and up to 3 previous typed messages in this conversation will be sent to your HTTPS relay and Groq. No photos, file lists or scan results are sent automatically. Do not enter sensitive information. Connection is cleared when the app restarts.",13,GRAY,400),-1,-2);space(body,10);

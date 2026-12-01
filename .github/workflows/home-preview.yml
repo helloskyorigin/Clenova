@@ -51,6 +51,8 @@ jobs:
         run: |
           javac -d /tmp/clenova-tests app/src/main/java/com/clenova/app/AgentOrbState.java tests/AgentOrbStateTest.java
           java -cp /tmp/clenova-tests com.clenova.app.AgentOrbStateTest
+          javac -d /tmp/clenova-tests app/src/main/java/com/clenova/app/AgentControlPolicy.java tests/AgentControlPolicyTest.java
+          java -cp /tmp/clenova-tests com.clenova.app.AgentControlPolicyTest
       - name: Verify Smart Sheet and Agent reply language
         run: |
           javac -d /tmp/clenova-tests app/src/main/java/com/clenova/app/SmartSheetPolicy.java tests/SmartSheetPolicyTest.java app/src/main/java/com/clenova/app/AgentReplyLanguage.java tests/AgentReplyLanguageTest.java
