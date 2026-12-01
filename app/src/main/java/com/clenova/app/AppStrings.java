@@ -5,6 +5,16 @@ import java.util.Map;
 final class AppStrings {
  private static final Map<String,String[]> TEXT=new HashMap<>();
  static {
+  TEXT.put("Clenova Agent",new String[]{"क्लेनोवा एजेंट","Agente Clenova","Agent Clenova","Clenova Agent"});
+  TEXT.put("Your phone, in your control",new String[]{"आपका फ़ोन, आपका नियंत्रण","Tu teléfono, bajo tu control","Votre téléphone, sous votre contrôle","Dein Telefon, deine Kontrolle"});
+  TEXT.put("Task in progress",new String[]{"काम जारी है","Tarea en curso","Tâche en cours","Aufgabe läuft"});
+  TEXT.put("How can I help your phone?",new String[]{"आपके फ़ोन के लिए क्या करूँ?","¿Cómo puedo ayudar a tu teléfono?","Comment aider votre téléphone ?","Wie kann ich deinem Telefon helfen?"});
+  TEXT.put("Tell me what your phone needs...",new String[]{"बताएँ, फ़ोन पर क्या करना है...","Dime qué necesita tu teléfono...","Dites-moi ce dont votre téléphone a besoin...","Was braucht dein Telefon?"});
+  TEXT.put("Phone task instruction",new String[]{"फ़ोन का काम बताएँ","Instrucción del teléfono","Instruction pour le téléphone","Telefonaufgabe"});
+  TEXT.put("Check my storage",new String[]{"मेरा स्टोरेज जाँचें","Comprobar almacenamiento","Vérifier mon stockage","Speicher prüfen"});
+  TEXT.put("Current request",new String[]{"मौजूदा अनुरोध","Solicitud actual","Demande actuelle","Aktuelle Anfrage"});
+  TEXT.put("Earlier requests",new String[]{"पिछले अनुरोध","Solicitudes anteriores","Demandes précédentes","Frühere Anfragen"});
+  TEXT.put("Hide earlier requests",new String[]{"पिछले अनुरोध छिपाएँ","Ocultar solicitudes anteriores","Masquer les demandes précédentes","Frühere Anfragen ausblenden"});
   TEXT.put("Agent",new String[]{"एजेंट","Agente","Agent","Agent"});
   TEXT.put("How can I help?",new String[]{"मैं कैसे मदद करूँ?","¿Cómo puedo ayudar?","Comment puis-je aider ?","Wie kann ich helfen?"});
   TEXT.put("Ready for you",new String[]{"आपके लिए तैयार","Listo para ti","Prêt pour vous","Bereit für dich"});
