@@ -11,6 +11,9 @@ import java.util.*;
 /** Session-only SAF downloads. No broad storage permission or persistent URI grants. */
 final class DownloadFiles {
     static final int LIMIT=200, DELETE_LIMIT=50;
+    private boolean partial;
+    boolean partial(){return partial;}
+    static String identity(Item item){return LargeFilePolicy.identity(item.uri.getAuthority(),item.id);}
     static final long LARGE_MIN=100L*1024*1024;
     static final String EXTERNAL="com.android.externalstorage.documents", DOWNLOADS="com.android.providers.downloads.documents";
     static final int APK=0,ARCHIVE=1,DOC=2,OTHER=3;
@@ -33,42 +36,28 @@ final class DownloadFiles {
         if(n.matches(".*\\.(pdf|docx?|xlsx?|pptx?|txt|csv|rtf|odt|ods|odp|md)$")||m.startsWith("text/")||m.contains("pdf")||m.contains("officedocument")||m.contains("msword")||m.contains("spreadsheet"))return DOC;
         return OTHER;
     }
-    private static boolean externalDownload(String id){
-        if(id==null)return false;int colon=id.indexOf(':');if(colon<=0)return false;
-        String[] parts=id.substring(colon+1).split("/");
-        if(parts.length<2||!parts[0].equalsIgnoreCase("Download"))return false;
-        for(String part:parts)if(part.isEmpty()||part.equals(".")||part.equals(".."))return false;return true;
-    }
-    private static boolean externalPath(String id){
-        if(id==null)return false;int colon=id.indexOf(':');if(colon<=0)return false;
-        String[] parts=id.substring(colon+1).split("/",-1);if(parts.length<2)return false;
-        for(String part:parts)if(part.isEmpty()||part.equals(".")||part.equals(".."))return false;
-        return !parts[0].equalsIgnoreCase("Android");
-    }
-    private static boolean safeRemovalPath(String id){
-        if(!externalPath(id))return false;
-        String root=id.substring(id.indexOf(':')+1).split("/")[0];
-        return root.equalsIgnoreCase("Download")||root.equalsIgnoreCase("Documents");
-    }
+    private static boolean externalDownload(String id){return LargeFilePolicy.safeRoot(id,"Download");}
+    private static boolean externalPath(String id){return LargeFilePolicy.validFile(id);}
+    private static boolean safeRemovalPath(String id){return LargeFilePolicy.safeRoot(id,"Download")||LargeFilePolicy.safeRoot(id,"Documents");}
     // Scan only a folder explicitly granted by the system picker; no automatic whole-device traversal.
     List<Uri> largeFolderUris(Uri tree,CancellationSignal signal){
-        List<Uri> result=new ArrayList<>();if((!largeMode&&!clutterMode&&!manageMode)||tree==null||!EXTERNAL.equals(tree.getAuthority())||!DocumentsContract.isTreeUri(tree))return result;
+        List<Uri> result=new ArrayList<>();if((!largeMode&&!clutterMode&&!manageMode)||tree==null||!EXTERNAL.equals(tree.getAuthority())||!DocumentsContract.isTreeUri(tree)||!granted(tree,Intent.FLAG_GRANT_READ_URI_PERMISSION)){partial=true;return result;}
         String root=DocumentsContract.getTreeDocumentId(tree);
-        if(root==null||root.endsWith(":")||root.substring(root.indexOf(':')+1).toLowerCase(Locale.ROOT).startsWith("android"))return result;
+        if(!LargeFilePolicy.validFolder(root)){partial=true;return result;}
         ArrayDeque<String> dirs=new ArrayDeque<>();Set<String> seen=new HashSet<>();dirs.add(root);int inspected=0;
         while(!dirs.isEmpty()&&inspected<2000&&result.size()<LIMIT){
             signal.throwIfCanceled();String parent=dirs.remove();if(!seen.add(parent))continue;
             Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(tree,parent);
             try(Cursor c=resolver.query(children,new String[]{"document_id","mime_type","_size","_display_name"},null,null,null,signal)){
-                if(c==null)continue;
+                if(c==null){partial=true;continue;}
                 while(c.moveToNext()&&inspected++<2000&&result.size()<LIMIT){
                     signal.throwIfCanceled();String id=c.getString(0),mime=c.getString(1);
-                    if(id==null||!id.startsWith(root+"/")||!externalPath(id))continue;
-                    if(DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)){if(dirs.size()<200)dirs.add(id);}
+                    if(!LargeFilePolicy.childOf(root,id)||!LargeFilePolicy.childOf(parent,id)||!externalPath(id)){partial=true;continue;}
+                    if(DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)){if(dirs.size()<200)dirs.add(id);else partial=true;}
                     else if(manageMode||(clutterMode?ClutterRules.category(c.getString(3),mime)>=0:!c.isNull(2)&&c.getLong(2)>=LARGE_MIN))result.add(DocumentsContract.buildDocumentUriUsingTree(tree,id));
                 }
-            }catch(android.os.OperationCanceledException e){throw e;}catch(RuntimeException ignored){}
-        }return result;
+            }catch(android.os.OperationCanceledException e){throw e;}catch(RuntimeException ignored){partial=true;}
+        }if(!dirs.isEmpty()||inspected>=2000||result.size()>=LIMIT)partial=true;return result;
     }
     private boolean granted(Uri uri,int mode){return context.checkUriPermission(uri,android.os.Process.myPid(),android.os.Process.myUid(),mode)==PackageManager.PERMISSION_GRANTED;}
     Item read(Uri uri,CancellationSignal signal){
@@ -112,9 +101,10 @@ final class DownloadFiles {
     }
     List<Item> readAll(Collection<Uri> uris,CancellationSignal signal){
         List<Item> out=new ArrayList<>();Map<String,Item> unique=new LinkedHashMap<>();
-        for(Uri uri:uris){signal.throwIfCanceled();Item i=read(uri,signal);if(i==null)continue;String key=i.uri.getAuthority()+":"+i.id;Item old=unique.get(key);
+        for(Uri uri:uris){signal.throwIfCanceled();Item i=read(uri,signal);if(i==null)continue;String key=identity(i);Item old=unique.get(key);
             if(old==null&&unique.size()<LIMIT)unique.put(key,i);
             else if(old!=null&&DocumentsContract.isTreeUri(old.uri)&&!DocumentsContract.isTreeUri(i.uri))unique.put(key,i);
+            else if(old==null)partial=true;
         }out.addAll(unique.values());
         out.sort(Comparator.comparingLong((Item i)->i.modified).reversed().thenComparing(i->i.name));return out;
     }
@@ -127,8 +117,8 @@ final class DownloadFiles {
     interface Progress{void checked(int examined,int total);}
     int[] remove(List<Item> selected,CancellationSignal signal,Set<String> removedIds){return remove(selected,signal,removedIds,null);}
     int[] remove(List<Item> selected,CancellationSignal signal,Set<String> removedIds,Progress progress){
-        if(selected.isEmpty()||selected.size()>DELETE_LIMIT)return new int[]{0,selected.size()};
-        Set<String> unique=new HashSet<>();for(Item i:selected){if(i==null||!unique.add(i.uri.getAuthority()+":"+i.id.toLowerCase(Locale.ROOT)))return new int[]{0,selected.size()};}
+        if(selected==null)return new int[]{0,0};if(selected.isEmpty()||selected.size()>DELETE_LIMIT)return new int[]{0,selected.size()};
+        Set<String> unique=new HashSet<>();for(Item i:selected){if(i==null||!unique.add(identity(i)))return new int[]{0,selected.size()};}
         for(Item i:selected){if(signal.isCanceled())return new int[]{0,selected.size()};try{if(!unchanged(i,read(i.uri,signal)))return new int[]{0,selected.size()};}catch(android.os.OperationCanceledException e){return new int[]{0,selected.size()};}}
         int removed=0,failed=0;
         for(Item i:selected){

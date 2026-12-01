@@ -42,7 +42,7 @@ public final class MainActivity extends Activity {
     private FluidCleanOverlay fluidOverlay;
     private boolean fluidRefreshing,fluidAnimating;
     private final android.os.Handler fluidHandler=new android.os.Handler(android.os.Looper.getMainLooper());
-    private boolean manualLargeScanned,manualManageFiles;
+    private boolean manualLargeScanned,manualManageFiles,manualLargePartial;
     private android.net.Uri manualLargeFolder;
     private ScrollView toolsScroll;
     private int toolsScrollY;
@@ -1043,7 +1043,7 @@ public final class MainActivity extends Activity {
         dismissDuplicateSheet();duplicateSessionKeep.clear();homeCleanupSummary=null;
         clearFluid();
         manualUnused=false;manualUninstallActive=false;manualUninstallQueue.clear();unusedVisible=false;unusedReview=false;unusedExternal=false;unusedGeneration++;if(unusedSignal!=null){unusedSignal.cancel();unusedSignal=null;}unusedResult=null;unusedSelected.clear();unusedKeep.clear();if(unusedSheet!=null)unusedSheet.dismiss();
-        manualLargeFiles=false;manualManageFiles=false;manualLargeScanned=false;manualLargeFolder=null;downloadsVisible=false;downloadsReview=false;downloadsGeneration++;if(downloadsSignal!=null&&!downloadsBusy){downloadsSignal.cancel();downloadsSignal=null;}downloadItems.clear();downloadSelected.clear();downloadKeep.clear();
+        manualLargeFiles=false;manualManageFiles=false;manualLargeScanned=false;manualLargePartial=false;manualLargeFolder=null;downloadsVisible=false;downloadsReview=false;downloadsGeneration++;if(downloadsSignal!=null&&!downloadsBusy){downloadsSignal.cancel();downloadsSignal=null;}downloadItems.clear();downloadSelected.clear();downloadKeep.clear();
         manualDuplicates=false;manualSimilar=false;manualVideos=false;manualShots=false;realShotVisible=false;realShotReview=false;realShotPreview=false;shotSelected.clear();shotKeep.clear();stopRealVideo();realVideoVisible=false;realVideoReview=false;realVideoPreview=false;realVideoSelected.clear();realVideoKeep.clear();realDupVisible=false;realDupReview=false;realDupSelected.clear();realSimilarVisible=false;realSimilarReview=false;realSimilarSelected.clear();realSimilarKeep.clear();nextThumbGeneration();
         homeReviewOrigin=false;
         restoreAgentWindow();
@@ -2317,7 +2317,7 @@ public final class MainActivity extends Activity {
     private void openFileManager(boolean large,boolean clutter){
         clutterMode=clutter;largeFilesMode=large;largeFileThreshold=0;
         if(cleanScroll!=null){cleanScrollY=cleanScroll.getScrollY();cleanScroll=null;}
-        downloadsVisible=true;downloadsReview=false;downloadsFilter=-1;downloadsSort=large?1:0;downloadsPage=0;downloadsQuery="";downloadSelected.clear();downloadKeep.clear();downloadItems.clear();scanResult=null;if(manualLargeFiles&&large){manualLargeScanned=false;manualLargeFolder=new SetupFolderAccess(this).current();if(manualLargeFolder!=null){loadLargeFolder(manualLargeFolder);return;}}showDownloads();
+        downloadsVisible=true;downloadsReview=false;downloadsFilter=-1;downloadsSort=large?1:0;downloadsPage=0;downloadsQuery="";downloadSelected.clear();downloadKeep.clear();downloadItems.clear();scanResult=null;if(manualLargeFiles&&large){manualLargeScanned=false;manualLargePartial=false;manualLargeFolder=new SetupFolderAccess(this).current();if(manualLargeFolder!=null){loadLargeFolder(manualLargeFolder);return;}}showDownloads();
     }
     private void pickDownloads(){
         if(downloadsBusy||downloadsPicking)return;
@@ -2353,16 +2353,16 @@ public final class MainActivity extends Activity {
         final java.util.List<android.net.Uri> existing=new java.util.ArrayList<>();for(DownloadFiles.Item i:downloadItems)existing.add(i.uri);
         LinearLayout root=scanShell(fileManagerTitle(),this::leaveAgentTool),body=scanBody(root);add(body,centered("Scanning selected folder",20,INK,600),-1,-2);space(body,12);add(body,new android.widget.ProgressBar(this),dp(40),dp(40));if(manualLargeWorkspace())presentDuplicateWorkspace(root,"Large files",false,true,this::leaveAgentTool);else setContentView(root);
         new Thread(()->{try{
-            java.util.LinkedHashSet<android.net.Uri> uris=new java.util.LinkedHashSet<>(existing);for(android.net.Uri uri:engine.largeFolderUris(tree,signal)){if(uris.size()>=DownloadFiles.LIMIT)break;uris.add(uri);}
+            java.util.LinkedHashSet<android.net.Uri> uris=new java.util.LinkedHashSet<>();for(android.net.Uri uri:existing)if(!android.provider.DocumentsContract.isTreeUri(uri))uris.add(uri);uris.addAll(engine.largeFolderUris(tree,signal));
             java.util.List<DownloadFiles.Item> result=engine.readAll(uris,signal);
-            runOnUiThread(()->{if(generation!=downloadsGeneration||isDestroyed())return;downloadsSignal=null;downloadItems.clear();downloadItems.addAll(result);downloadSelected.clear();downloadsPage=0;if(manualLargeFiles)manualLargeScanned=true;showDownloads();folderToast("Folder scan limited to accessible files");});
-        }catch(Exception e){runOnUiThread(()->{if(generation!=downloadsGeneration||isDestroyed())return;downloadsSignal=null;showDownloads();folderToast("Could not read selected folder");});}},"Clenova-large-folder").start();
+            runOnUiThread(()->{if(generation!=downloadsGeneration||isDestroyed())return;downloadsSignal=null;downloadItems.clear();downloadItems.addAll(result);downloadSelected.clear();downloadsPage=0;if(manualLargeFiles){manualLargeScanned=true;manualLargePartial=engine.partial();}showDownloads();folderToast("Folder scan limited to accessible files");});
+        }catch(Exception e){runOnUiThread(()->{if(generation!=downloadsGeneration||isDestroyed())return;downloadsSignal=null;if(manualLargeFiles)manualLargePartial=true;showDownloads();folderToast("Could not read selected folder");});}},"Clenova-large-folder").start();
     }
     private void loadPickedDownloads(android.content.Intent data){
         java.util.LinkedHashSet<android.net.Uri> uris=new java.util.LinkedHashSet<>();
-        for(DownloadFiles.Item item:downloadItems)uris.add(item.uri);
         if(data.getData()!=null)uris.add(data.getData());
         android.content.ClipData clip=data.getClipData();if(clip!=null)for(int i=0;i<clip.getItemCount()&&i<DownloadFiles.LIMIT;i++){android.net.Uri uri=clip.getItemAt(i).getUri();if(uri!=null)uris.add(uri);}
+        for(DownloadFiles.Item item:downloadItems)uris.add(item.uri);
         readDownloads(uris);
     }
     private void refreshDownloads(){
@@ -2375,8 +2375,8 @@ public final class MainActivity extends Activity {
         final DownloadFiles engine=downloadEngine();
         new Thread(()->{try{
             java.util.List<DownloadFiles.Item> result=engine.readAll(uris,signal);
-            runOnUiThread(()->{if(generation!=downloadsGeneration||isDestroyed())return;downloadsSignal=null;downloadItems.clear();downloadItems.addAll(result);if(manualLargeFiles)manualLargeScanned=true;showDownloads();if(result.size()<uris.size())folderToast(clutterMode?"Some selected files did not match review categories":manualManageFiles?"Some files were unavailable or outside supported locations":largeFilesMode?"Some files were unavailable, too small or outside supported locations":"Some files were unavailable or outside supported Downloads locations");});
-        }catch(Exception e){runOnUiThread(()->{if(generation!=downloadsGeneration||isDestroyed())return;downloadsSignal=null;showDownloads();folderToast("Could not read selected files");});}},"Clenova-downloads-read").start();
+            runOnUiThread(()->{if(generation!=downloadsGeneration||isDestroyed())return;downloadsSignal=null;downloadItems.clear();downloadItems.addAll(result);if(manualLargeFiles){manualLargeScanned=true;manualLargePartial=manualLargePartial||engine.partial();}showDownloads();if(result.size()<uris.size())folderToast(clutterMode?"Some selected files did not match review categories":manualManageFiles?"Some files were unavailable or outside supported locations":largeFilesMode?"Some files were unavailable, too small or outside supported locations":"Some files were unavailable or outside supported Downloads locations");});
+        }catch(Exception e){runOnUiThread(()->{if(generation!=downloadsGeneration||isDestroyed())return;downloadsSignal=null;if(manualLargeFiles)manualLargePartial=true;showDownloads();folderToast("Could not read selected files");});}},"Clenova-downloads-read").start();
     }
     private long downloadBytes(int category){long bytes=0;for(DownloadFiles.Item i:downloadItems)if((category<0||i.type==category)&&i.bytes>0)bytes+=i.bytes;return bytes;}
     private String downloadSize(DownloadFiles.Item i){return i.bytes>=0?scanBytes(i.bytes):tr("Unknown");}
@@ -2384,7 +2384,9 @@ public final class MainActivity extends Activity {
     private String downloadDate(DownloadFiles.Item i){return i.modified>0?java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM,java.util.Locale.forLanguageTag(prefs.language())).format(new java.util.Date(i.modified)):tr("Unknown date");}
     private int downloadColor(int type){return type==0?GREEN:type==1?0xffff9500:type==2?BLUE:GRAY;}
     private String downloadGlyph(int type){return type==0?"apps":type==1?"folder":"document";}
-    private boolean downloadEligible(DownloadFiles.Item i){return i.canDelete&&!downloadKeep.contains(i.uri.toString());}
+    private String downloadKeepKey(DownloadFiles.Item i){return manualLargeWorkspace()?DownloadFiles.identity(i):i.uri.toString();}
+    private boolean downloadEligible(DownloadFiles.Item i){return i!=null&&i.canDelete&&!downloadKeep.contains(downloadKeepKey(i));}
+    private void pruneLargeSelection(){java.util.Set<String> eligible=new java.util.HashSet<>();for(DownloadFiles.Item i:downloadItems)if(downloadEligible(i))eligible.add(i.uri.toString());downloadSelected.retainAll(eligible);}
     private void downloadFooter(TextView count,TextView amount,TextView action){
         long bytes=0;for(DownloadFiles.Item i:downloadItems)if(downloadSelected.contains(i.uri.toString())&&i.bytes>0)bytes+=i.bytes;
         count.setText(downloadSelected.size()+" "+tr("selected"));amount.setText(scanBytes(bytes));action.setEnabled(!downloadSelected.isEmpty());action.setAlpha(downloadSelected.isEmpty()?.45f:1f);
@@ -2475,16 +2477,28 @@ public final class MainActivity extends Activity {
         if(item.type==DownloadFiles.APK)return 0;if("ZIP".equalsIgnoreCase(downloadType(item))||"application/zip".equalsIgnoreCase(item.mime))return 1;if("PDF".equalsIgnoreCase(downloadType(item))||"application/pdf".equalsIgnoreCase(item.mime))return 2;
         String ext=downloadType(item).toLowerCase(java.util.Locale.ROOT);if(item.mime.startsWith("audio/")||java.util.Arrays.asList("mp3","wav","flac","m4a","ogg","aac","opus","wma").contains(ext))return 3;return 4;
     }
-    private void confirmManualLargeClean(){
-        if(downloadsBusy||downloadSelected.isEmpty()||downloadsSignal!=null)return;
-        final java.util.Set<String> snapshot=new java.util.HashSet<>(downloadSelected);long bytes=0;int count=0;for(DownloadFiles.Item item:downloadItems)if(snapshot.contains(item.uri.toString())&&downloadEligible(item)){count++;bytes+=Math.max(0,item.bytes);}
-        if(count!=snapshot.size()||count>DownloadFiles.DELETE_LIMIT){downloadSelected.clear();showDownloads();return;}
-        privacyDialog().setTitle(tr("Permanently remove files?")).setMessage(count+" "+tr("files selected")+" · "+scanBytes(bytes)+"\n"+tr("The selected files may not be recoverable. This does not uninstall any apps. Continue only after reviewing and backing up important files.")).setNegativeButton(tr("Cancel"),null).setPositiveButton(tr("Remove permanently"),(d,w)->{if(manualLargeWorkspace()&&downloadSelected.equals(snapshot))removeDownloads();}).show();
+    private void confirmManualLargeClean(){showManualLargeReview(0);}
+    private void showManualLargeReview(int page){
+        if(!manualLargeWorkspace()||duplicateSheet==null||downloadsBusy||downloadsPicking||downloadsSignal!=null||!overviewForeground)return;
+        pruneLargeSelection();if(downloadSelected.isEmpty()){showDownloads();return;}
+        final java.util.Set<String> snapshot=new java.util.HashSet<>(downloadSelected);
+        java.util.List<DownloadFiles.Item> chosen=new java.util.ArrayList<>();long bytes=0;
+        for(DownloadFiles.Item item:downloadItems)if(snapshot.contains(item.uri.toString())&&downloadEligible(item)){chosen.add(item);bytes+=Math.max(0,item.bytes);}
+        if(chosen.size()!=snapshot.size()||chosen.size()>DownloadFiles.DELETE_LIMIT){downloadSelected.clear();showDownloads();return;}
+        int pages=Math.max(1,(chosen.size()+9)/10),pos=Math.max(0,Math.min(page,pages-1));
+        LinearLayout root=column(),body=scanBody(root);add(body,txt(chosen.size()+" "+tr("files selected"),20,INK,700),-1,-2);space(body,5);add(body,txt(scanBytes(bytes),22,BLUE,600),-1,-2);space(body,8);
+        add(body,txt("Removing documents may be permanent. Review the exact files and back up anything important.",13,GRAY,400),-1,-2);space(body,10);
+        for(int n=pos*10;n<Math.min(chosen.size(),(pos+1)*10);n++){DownloadFiles.Item item=chosen.get(n);LinearLayout line=row();line.setBackground(round(BG,12));pad(line,10,8);LinearLayout copy=column();TextView title=txt(item.name,13,INK,600);title.setMaxLines(3);add(copy,title,-1,-2);space(copy,3);TextView path=txt(item.id,11,GRAY,400);path.setMaxLines(3);add(copy,path,-1,-2);add(copy,txt(downloadSize(item),12,GRAY,500),-1,-2);weight(line,copy);TextView keep=centered("Keep",12,BLUE,600);tap(keep,WHITE,10,()->{downloadSelected.remove(item.uri.toString());downloadKeep.add(downloadKeepKey(item));showManualLargeReview(pos);});add(line,keep,dp(54),dp(48));add(body,line,-1,-2);space(body,6);}
+        if(pages>1)duplicatePager(body,pos,pages,()->showManualLargeReview(pos-1),()->showManualLargeReview(pos+1));
+        final StringBuilder names=new StringBuilder();for(DownloadFiles.Item item:chosen)names.append("\n• ").append(item.name);
+        TextView confirm=centered("Remove permanently",15,Color.WHITE,600);tap(confirm,0xffd92d20,UiPolish.BUTTON_RADIUS,()->privacyDialog().setTitle(tr("Permanently remove files?")).setMessage(tr("The selected files may not be recoverable.")+"\n"+names).setNegativeButton(tr("Cancel"),null).setPositiveButton(tr("Remove permanently"),(d,w)->{if(manualLargeWorkspace()&&overviewForeground&&downloadSelected.equals(snapshot)&&!downloadsBusy&&downloadsSignal==null){showDownloads();removeDownloads();}}).show());add(root,confirm,-1,dp(52));space(root,5);add(root,centered("This does not uninstall any apps.",11,GRAY,400),-1,-2);
+        presentDuplicateWorkspace(root,"Review large files",false,false,this::showDownloads);
     }
     private void showManualLargeFiles(){
+        pruneLargeSelection();
         LinearLayout root=column(),body=scanBody(root);body.setPadding(0,dp(4),0,dp(8));
         java.util.List<DownloadFiles.Item> visible=new java.util.ArrayList<>();long visibleBytes=0;for(DownloadFiles.Item item:downloadItems)if(downloadsFilter<0||largeCategory(item)==downloadsFilter){visible.add(item);visibleBytes+=Math.max(0,item.bytes);}
-        add(body,txt(manualLargeScanned||!downloadItems.isEmpty()?scanBytes(visibleBytes):"—",32,INK,700),-1,-2);space(body,4);add(body,txt(visible.size()+" "+tr("large files"),13,GRAY,400),-1,-2);space(body,10);
+        add(body,txt(manualLargeScanned||!downloadItems.isEmpty()?scanBytes(visibleBytes):"—",32,INK,700),-1,-2);space(body,4);add(body,txt(visible.size()+" "+tr("large files"),13,GRAY,400),-1,-2);space(body,4);if(manualLargePartial)add(body,txt("Partial scan results · Only accessible files are listed.",11,GRAY,500),-1,-2);space(body,6);
         LinearLayout access=row();TextView folder=centered("Scan folder",13,BLUE,600),files=centered("Choose files",13,BLUE,600);
         tap(folder,WHITE,14,this::pickLargeFolder);tap(files,WHITE,14,this::pickDownloads);access.addView(folder,new LinearLayout.LayoutParams(0,dp(44),1f));gap(access,8);access.addView(files,new LinearLayout.LayoutParams(0,dp(44),1f));add(body,access,-1,-2);space(body,5);
         add(body,txt("100 MiB+ · Folder results are read-only. Choose files to enable removal where supported.",11,GRAY,400),-1,-2);space(body,10);
@@ -2492,11 +2506,11 @@ public final class MainActivity extends Activity {
         for(int j=0;j<labels.length;j++){final int category=j-1;if(j>0)gap(filters,5);boolean chosen=downloadsFilter==category;TextView chip=centered(labels[j],13,chosen?Color.WHITE:GRAY,600);tap(chip,chosen?BLUE:BG,12,()->{downloadsFilter=category;downloadsPage=0;showDownloads();});chip.setSelected(chosen);markNavigationRole(chip);chip.setPadding(dp(13),0,dp(13),0);add(filters,chip,-2,dp(42));}strip.addView(filters,new android.widget.FrameLayout.LayoutParams(-2,-2));add(body,strip,-1,-2);strip.post(()->{int index=(downloadsFilter+1)*2;if(index>=0&&index<filters.getChildCount())strip.smoothScrollTo(filters.getChildAt(index).getLeft(),0);});space(body,8);
         java.util.Comparator<DownloadFiles.Item> cmp=downloadsSort==1?java.util.Comparator.comparingLong((DownloadFiles.Item i)->i.bytes).reversed():downloadsSort==2?java.util.Comparator.comparing((DownloadFiles.Item i)->i.name,String.CASE_INSENSITIVE_ORDER):java.util.Comparator.comparingLong((DownloadFiles.Item i)->i.modified).reversed();visible.sort(cmp.thenComparing(i->i.id));
         String[] sorts={"Newest first","Largest first","Name"};LinearLayout toolbar=row();TextView sort=centered(tr(sorts[downloadsSort])+"  ▾",13,INK,500);sort.setPadding(dp(8),0,dp(8),0);sort.setContentDescription(tr("Sort files")+", "+tr(sorts[downloadsSort]));tap(sort,WHITE,16,()->privacyDialog().setTitle(tr("Sort files")).setSingleChoiceItems(new String[]{tr(sorts[0]),tr(sorts[1]),tr(sorts[2])},downloadsSort,(dialog,index)->{downloadsSort=index;downloadsPage=0;dialog.dismiss();showDownloads();}).setNegativeButton(tr("Cancel"),null).show());add(toolbar,sort,-2,dp(44));stretch(toolbar);add(toolbar,UiKit.headerIcon(this,"refresh",tr("Refresh large files"),BLUE,dark,this::refreshManualLarge),dp(44),dp(44));
-        TextView select=centered("",13,BLUE,600);tap(select,BG,8,()->{boolean all=true;for(DownloadFiles.Item item:visible)if(downloadEligible(item)&&!downloadSelected.contains(item.uri.toString()))all=false;if(all){for(DownloadFiles.Item item:visible)downloadSelected.remove(item.uri.toString());}else for(DownloadFiles.Item item:visible){if(downloadSelected.size()>=DownloadFiles.DELETE_LIMIT)break;if(downloadEligible(item))downloadSelected.add(item.uri.toString());}showDownloads();});add(toolbar,select,-2,dp(44));add(body,toolbar,-1,-2);space(body,8);
+        TextView select=centered("",13,BLUE,600);tap(select,BG,8,()->{boolean any=false;for(DownloadFiles.Item item:visible)if(downloadSelected.contains(item.uri.toString()))any=true;if(any){for(DownloadFiles.Item item:visible)downloadSelected.remove(item.uri.toString());}else for(DownloadFiles.Item item:visible){if(downloadSelected.size()>=DownloadFiles.DELETE_LIMIT)break;if(downloadEligible(item))downloadSelected.add(item.uri.toString());}showDownloads();});add(toolbar,select,-2,dp(44));add(body,toolbar,-1,-2);space(body,8);
         TextView amount=txt("",24,INK,700),count=txt("",12,GRAY,400),delete=centered("Clean",16,Color.WHITE,600);
-        Runnable update=()->{long bytes=0;for(DownloadFiles.Item item:downloadItems)if(downloadSelected.contains(item.uri.toString())&&downloadEligible(item))bytes+=Math.max(0,item.bytes);amount.setText(scanBytes(bytes));count.setText(downloadSelected.size()+" "+tr("files selected"));int eligible=0,chosen=0;for(DownloadFiles.Item item:visible)if(downloadEligible(item)){eligible++;if(downloadSelected.contains(item.uri.toString()))chosen++;}select.setText(tr(eligible>0&&chosen==eligible?"Deselect all":eligible>DownloadFiles.DELETE_LIMIT?"Select 50":"Select all"));select.setEnabled(eligible>0);delete.setEnabled(!downloadSelected.isEmpty());delete.setAlpha(delete.isEnabled()?1f:.45f);};
+        Runnable update=()->{long bytes=0;for(DownloadFiles.Item item:downloadItems)if(downloadSelected.contains(item.uri.toString())&&downloadEligible(item))bytes+=Math.max(0,item.bytes);amount.setText(scanBytes(bytes));count.setText(downloadSelected.size()+" "+tr("files selected"));int eligible=0,chosen=0;for(DownloadFiles.Item item:visible)if(downloadEligible(item)){eligible++;if(downloadSelected.contains(item.uri.toString()))chosen++;}select.setText(tr(chosen>0?"Deselect all":eligible>DownloadFiles.DELETE_LIMIT?"Select 50":"Select all"));select.setEnabled(eligible>0);delete.setEnabled(!downloadSelected.isEmpty()&&downloadSelected.size()<=DownloadFiles.DELETE_LIMIT&&downloadsSignal==null);delete.setAlpha(delete.isEnabled()?1f:.45f);};
         LinearLayout list=column();pad(list,0,3);int perPage=20,pages=Math.max(1,(visible.size()+perPage-1)/perPage);downloadsPage=Math.max(0,Math.min(downloadsPage,pages-1));
-        if(visible.isEmpty()){pad(list,14,18);add(list,centered(!manualLargeScanned?"Choose files or a folder": "No matching large files",16,INK,600),-1,-2);space(list,6);add(list,centered("Only accessible, supported files are listed.",12,GRAY,400),-1,-2);}
+        if(visible.isEmpty()){pad(list,14,18);add(list,centered(!manualLargeScanned?"Choose files or a folder":manualLargePartial?"Scan incomplete · Refresh to check":"No matching large files",16,INK,600),-1,-2);space(list,6);add(list,centered("Only accessible, supported files are listed.",12,GRAY,400),-1,-2);}
         for(int n=downloadsPage*perPage;n<Math.min(visible.size(),(downloadsPage+1)*perPage);n++){if(n>downloadsPage*perPage)thinRule(list);add(list,manualLargeRow(visible.get(n),update),-1,-2);}add(body,list,-1,-2);
         if(pages>1){space(body,8);LinearLayout pager=row();TextView prev=centered("Previous",13,BLUE,600),next=centered("Next",13,BLUE,600);tap(prev,WHITE,10,()->{downloadsPage--;showDownloads();});prev.setEnabled(downloadsPage>0);tap(next,WHITE,10,()->{downloadsPage++;showDownloads();});next.setEnabled(downloadsPage+1<pages);weight(pager,prev);weight(pager,centered((downloadsPage+1)+" / "+pages,12,GRAY,400));weight(pager,next);add(body,pager,-1,dp(44));}
         thinRule(root);space(root,8);LinearLayout footer=row(),metric=column();add(metric,amount,-1,-2);space(metric,3);add(metric,count,-1,-2);weight(footer,metric);gap(footer,10);
@@ -2509,7 +2523,7 @@ public final class MainActivity extends Activity {
         int background=category==0?surface(0xfffff4df):category==1?surface(0xffe8f6ed):category==2?surface(0xffffeeee):PALE;
         FrameLayout mark=new FrameLayout(this);mark.setBackground(round(background,10));mark.addView(new Glyph(this,item.type==DownloadFiles.APK?"apps":item.type==DownloadFiles.ARCHIVE?"folder":"document",tint),new FrameLayout.LayoutParams(dp(23),dp(23),Gravity.CENTER));add(line,mark,dp(42),dp(42));gap(line,10);
         LinearLayout details=column();TextView name=txt(item.name,14,INK,600);name.setMaxLines(1);name.setEllipsize(android.text.TextUtils.TruncateAt.END);add(details,name,-1,-2);space(details,4);
-        TextView info=txt(downloadSize(item)+" · "+downloadType(item)+(!downloadEligible(item)?item.protectedItem||downloadKeep.contains(item.uri.toString())?" · Keep":" · Read-only":""),11,GRAY,400);info.setMaxLines(2);add(details,info,-1,-2);tap(details,WHITE,8,()->showDownloadSheet(item));weight(line,details);gap(line,5);
+        TextView info=txt(downloadSize(item)+" · "+downloadType(item)+(!downloadEligible(item)?item.protectedItem||downloadKeep.contains(downloadKeepKey(item))?" · Keep":" · Read-only":""),11,GRAY,400);info.setMaxLines(2);add(details,info,-1,-2);tap(details,WHITE,8,()->showDownloadSheet(item));weight(line,details);gap(line,5);
         FrameLayout hit=new FrameLayout(this);String id=item.uri.toString();boolean eligible=downloadEligible(item);
         Runnable render=()->{boolean chosen=downloadSelected.contains(id);hit.removeAllViews();hit.addView(new Glyph(this,!eligible?"lock":chosen?"selected":"unselected",!eligible?GRAY:chosen?BLUE:0xffa3a3ad),new FrameLayout.LayoutParams(dp(24),dp(24),Gravity.CENTER));hit.setSelected(chosen);hit.setContentDescription(item.name+", "+tr(!eligible?"Read-only":chosen?"Selected":"Not selected"));};
         if(eligible){hit.setOnClickListener(v->{if(!downloadSelected.remove(id)){if(downloadSelected.size()>=DownloadFiles.DELETE_LIMIT){folderToast("Select up to 50 files at a time");return;}downloadSelected.add(id);}render.run();changed.run();});markNavigationRole(hit);}render.run();add(line,hit,dp(44),dp(44));return line;
@@ -2547,9 +2561,9 @@ public final class MainActivity extends Activity {
         String[][] data={{"Type",downloadType(item)},{"Location",location},{"Modified",downloadDate(item)},{"Size",downloadSize(item)},{"Access",item.canDelete?tr("Read and remove"):tr("Read-only")}};
         for(int i=0;i<data.length;i++){if(i>0)thinRule(info);LinearLayout line=row();line.setMinimumHeight(dp(38));weight(line,txt(data[i][0],12,GRAY,500));TextView value=txt(data[i][1],12,INK,600);value.setMaxLines(3);line.addView(value,new LinearLayout.LayoutParams(0,-2,1f));add(info,line,-1,-2);}add(body,info,-1,-2);space(body,8);
         Runnable back=()->{dismissLargeDetailSheet();showDownloads();};if(item.type!=DownloadFiles.APK){TextView open=centered("Open file",14,BLUE,600);tap(open,BG,12,()->{dismissLargeDetailSheet();openDownloadFile(item);});add(body,open,-1,dp(44));}
-        String id=item.uri.toString();LinearLayout actions=row();TextView keep=centered("",13,BLUE,600),select=centered("",13,Color.WHITE,600);Runnable sync=()->{keep.setText(tr(item.protectedItem?"Protected":downloadKeep.contains(id)?"Remove keep mark":"Keep"));keep.setEnabled(!item.protectedItem);select.setText(tr(!item.canDelete?"Read-only":downloadSelected.contains(id)?"Deselect":"Select"));select.setEnabled(downloadEligible(item));select.setAlpha(downloadEligible(item)?1:.45f);};
-        tap(keep,PALE,12,()->{if(item.protectedItem)return;if(!downloadKeep.remove(id)){downloadKeep.add(id);downloadSelected.remove(id);}sync.run();});tap(select,BLUE,12,()->{if(!downloadEligible(item)||downloadsBusy)return;if(!downloadSelected.remove(id)){if(downloadSelected.size()>=DownloadFiles.DELETE_LIMIT){folderToast("Select up to 50 files at a time");return;}downloadSelected.add(id);}sync.run();});weight(actions,keep);gap(actions,8);weight(actions,select);add(root,actions,-1,dp(48));sync.run();
-        sheet.show();if(sheet.getWindow()!=null)UiKit.systemBars(sheet.getWindow(),WHITE,dark);sheet.setWorkspace(tr("File details"),root,back,false);
+        String id=item.uri.toString();LinearLayout actions=row();TextView keep=centered("",13,BLUE,600),select=centered("",13,Color.WHITE,600);Runnable sync=()->{keep.setText(tr(item.protectedItem?"Protected":downloadKeep.contains(downloadKeepKey(item))?"Remove keep mark":"Keep"));keep.setEnabled(!item.protectedItem);select.setText(tr(!item.canDelete?"Read-only":downloadSelected.contains(id)?"Deselect":"Select"));select.setEnabled(downloadEligible(item));select.setAlpha(downloadEligible(item)?1:.45f);};
+        tap(keep,PALE,12,()->{if(item.protectedItem)return;if(!downloadKeep.remove(downloadKeepKey(item))){downloadKeep.add(downloadKeepKey(item));downloadSelected.remove(id);}sync.run();});tap(select,BLUE,12,()->{if(!downloadEligible(item)||downloadsBusy)return;if(!downloadSelected.remove(id)){if(downloadSelected.size()>=DownloadFiles.DELETE_LIMIT){folderToast("Select up to 50 files at a time");return;}downloadSelected.add(id);}sync.run();});weight(actions,keep);gap(actions,8);weight(actions,select);add(root,actions,-1,dp(48));sync.run();
+        sheet.setOnDismissListener(d->{if(largeDetailSheet==sheet){largeDetailSheet=null;if(!isDestroyed()&&!isFinishing()&&manualLargeWorkspace()&&duplicateSheet!=null&&overviewForeground)showDownloads();}});sheet.show();if(sheet.getWindow()!=null)UiKit.systemBars(sheet.getWindow(),WHITE,dark);sheet.setWorkspace(tr("File details"),root,back,false);
     }
     private void showDownloadSheet(DownloadFiles.Item item){
         if(manualLargeWorkspace()){showManualLargeDetails(item);return;}
@@ -2581,7 +2595,7 @@ public final class MainActivity extends Activity {
         TextView remove=centered("Permanently remove files",15,Color.WHITE,600);tap(remove,0xffd92d20,25,()->privacyDialog().setTitle(tr("Permanently remove files?")).setMessage(tr("The selected files may not be recoverable. This does not uninstall any apps. Continue only after reviewing and backing up important files.")).setNegativeButton(tr("Cancel"),null).setPositiveButton(tr("Remove permanently"),(d,w)->removeDownloads()).show());add(root,remove,-1,dp(52));setContentView(root);
     }
     private void removeDownloads(){
-        if(downloadsBusy||downloadSelected.isEmpty())return;
+        if(downloadsBusy||downloadsPicking||downloadsSignal!=null||downloadSelected.isEmpty()||(manualLargeWorkspace()&&!overviewForeground))return;
         java.util.List<DownloadFiles.Item> selected=new java.util.ArrayList<>();for(DownloadFiles.Item i:downloadItems)if(downloadSelected.contains(i.uri.toString())&&downloadEligible(i))selected.add(i);
         if(selected.size()!=downloadSelected.size()||selected.size()>DownloadFiles.DELETE_LIMIT){downloadSelected.clear();refreshDownloads();return;}
         final DownloadFiles engine=downloadEngine();final android.os.CancellationSignal removalSignal=new android.os.CancellationSignal();downloadsSignal=removalSignal;
@@ -4515,7 +4529,7 @@ public final class MainActivity extends Activity {
     private void leaveCleanupOutcome(){completionVisible=false;returnFromScan();}
     private void showHome() {
         dismissDuplicateSheet();duplicateSessionKeep.clear();dismissHomePlanSheet();homeCleanupSummary=null;homePlanExpanded=false;
-        manualUnused=false;manualUninstallActive=false;manualUninstallQueue.clear();manualLargeFiles=false;manualManageFiles=false;manualLargeScanned=false;manualLargeFolder=null;manualDuplicates=false;manualSimilar=false;manualVideos=false;manualShots=false;clearHomePhotoPlan();homePlanVisible=false;homeReviewOrigin=false;agentPreferencesFromHome=false;
+        manualUnused=false;manualUninstallActive=false;manualUninstallQueue.clear();manualLargeFiles=false;manualManageFiles=false;manualLargeScanned=false;manualLargePartial=false;manualLargeFolder=null;manualDuplicates=false;manualSimilar=false;manualVideos=false;manualShots=false;clearHomePhotoPlan();homePlanVisible=false;homeReviewOrigin=false;agentPreferencesFromHome=false;
         if(!restoreHomeScroll)homeScrollY=0;
         toolsVisible=false;toolsScroll=null;toolsScrollY=0;
         if(agentBusy())cancelAgentWork();agentVisible=false;agentTaskVisible=false;agentTaskOrigin=false;agentShortcut=false;restoreAgentWindow();
