@@ -25,6 +25,7 @@ final class LivingAgentOrb extends View {
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path clip=new Path(),face=new Path();
     private final RectF oval=new RectF();
+    private final Rect visibleBounds=new Rect();
     private final Shader[] cores=new Shader[N],halos=new Shader[N];
     private final Shader scan=new LinearGradient(0,-10,0,10,new int[]{0x00bbffff,0x92bbffff,0x00bbffff},null,Shader.TileMode.CLAMP);
     private final Matrix scanMatrix=new Matrix();
@@ -37,6 +38,7 @@ final class LivingAgentOrb extends View {
     private float blend=1,phase=0,speed;
     private long last;private float eyeClock;
     private ValueAnimator clock;
+    private final android.view.accessibility.AccessibilityManager.TouchExplorationStateChangeListener touchMotion=enabled->updateClock();
     LivingAgentOrb(Context context,int initial,boolean animated){
         super(context);this.animated=animated;accessibility=context.getSystemService(android.view.accessibility.AccessibilityManager.class);state=previous=AgentOrbState.valid(initial)?initial:AgentOrbState.IDLE;speed=AgentOrbState.SPEED[state];
         ActivityManager am=(ActivityManager)context.getSystemService(Context.ACTIVITY_SERVICE);
@@ -59,16 +61,17 @@ final class LivingAgentOrb extends View {
         previous=state;state=next;blend=animated&&ValueAnimator.areAnimatorsEnabled()?0:1;
         if(blend==1)speed=AgentOrbState.SPEED[state];invalidate();updateClock();
     }
-    @Override protected void onAttachedToWindow(){super.onAttachedToWindow();updateClock();}
-    @Override protected void onDetachedFromWindow(){stopClock();super.onDetachedFromWindow();}
+    @Override protected void onAttachedToWindow(){super.onAttachedToWindow();if(accessibility!=null)accessibility.addTouchExplorationStateChangeListener(touchMotion);updateClock();}
+    @Override protected void onDetachedFromWindow(){if(accessibility!=null)accessibility.removeTouchExplorationStateChangeListener(touchMotion);stopClock();super.onDetachedFromWindow();}
+    @Override public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);updateClock();}
     @Override protected void onWindowVisibilityChanged(int visibility){super.onWindowVisibilityChanged(visibility);updateClock();}
     @Override protected void onVisibilityChanged(View changed,int visibility){super.onVisibilityChanged(changed,visibility);updateClock();}
     private boolean motionAllowed(){return animated&&(accessibility==null||!accessibility.isTouchExplorationEnabled())&&(!autopilotMode||autopilotArmed)&&ValueAnimator.areAnimatorsEnabled();}
     private void updateClock(){
-        if(!motionAllowed()||!isAttachedToWindow()||!isShown()||getWindowVisibility()!=VISIBLE){stopClock();blend=1;invalidate();return;}
+        if(!motionAllowed()||!isAttachedToWindow()||!isShown()||!hasWindowFocus()||getWindowVisibility()!=VISIBLE){stopClock();blend=1;invalidate();return;}
         if(clock!=null)return;last=SystemClock.uptimeMillis();
         clock=ValueAnimator.ofFloat(0,1);clock.setDuration(4000);clock.setRepeatCount(ValueAnimator.INFINITE);clock.setInterpolator(new LinearInterpolator());
-        clock.addUpdateListener(a->{long now=SystemClock.uptimeMillis();long elapsed=now-last;boolean idle=state==AgentOrbState.IDLE||autopilotMode&&state!=AgentOrbState.SCANNING;long frameInterval=low||idle?30:14;if(elapsed>=0&&elapsed<frameInterval)return;float dt=Math.min(.08f,Math.max(0,elapsed/1000f));last=now;eyeClock=(eyeClock+dt)%5.8f;speed+=(AgentOrbState.SPEED[state]-speed)*Math.min(1,dt*4);phase=(phase+dt*speed)%628.3185f;blend=Math.min(1,blend+dt*2.2f);invalidate();});clock.start();
+        clock.addUpdateListener(a->{if(!motionAllowed()||!hasWindowFocus()){updateClock();return;}long now=SystemClock.uptimeMillis();if(!getGlobalVisibleRect(visibleBounds)){last=now;return;}long elapsed=now-last;boolean idle=state==AgentOrbState.IDLE||autopilotMode&&state!=AgentOrbState.SCANNING;long frameInterval=low||idle?30:14;if(elapsed>=0&&elapsed<frameInterval)return;float dt=Math.min(.08f,Math.max(0,elapsed/1000f));last=now;eyeClock=(eyeClock+dt)%5.8f;speed+=(AgentOrbState.SPEED[state]-speed)*Math.min(1,dt*4);phase=(phase+dt*speed)%628.3185f;blend=Math.min(1,blend+dt*2.2f);invalidate();});clock.start();
     }
     private void stopClock(){if(clock!=null){clock.removeAllUpdateListeners();clock.cancel();clock=null;}}
     private static int mix(int a,int b,float t){
