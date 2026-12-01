@@ -11,8 +11,7 @@ adb shell pm revoke "$pkg" android.permission.READ_MEDIA_VIDEO || true
 adb shell pm revoke "$pkg" android.permission.READ_MEDIA_VISUAL_USER_SELECTED || true
 onboarding_start agent-device
 dump(){
- adb shell uiautomator dump /sdcard/agent-device-qa.xml >/dev/null
- adb pull /sdcard/agent-device-qa.xml "build/agent-device-evidence/$1.xml" >/dev/null
+ qa_dump /sdcard/agent-device-qa.xml "build/agent-device-evidence/$1.xml"
 }
 tap(){
  local xy

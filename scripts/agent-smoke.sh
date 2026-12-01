@@ -5,8 +5,7 @@ mkdir -p build/agent-evidence
 adb shell am force-stop com.clenova.app
 onboarding_start agent-1
 dump() {
-  adb shell uiautomator dump /sdcard/agent-qa.xml >/dev/null
-  adb pull /sdcard/agent-qa.xml "build/agent-evidence/$1.xml" >/dev/null
+  qa_dump /sdcard/agent-qa.xml "build/agent-evidence/$1.xml"
   adb exec-out screencap -p > "build/agent-evidence/$1.png"
 }
 tap() {

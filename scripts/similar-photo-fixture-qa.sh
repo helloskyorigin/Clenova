@@ -45,8 +45,7 @@ grep -q clenova-similar-qa-a.png <<<"$rows"; grep -q clenova-similar-qa-b.png <<
 grep -q clenova-similar-qa-control.png <<<"$rows"
 onboarding_start manual-similar
 dump(){
-  adb shell uiautomator dump /sdcard/manual-similar-qa.xml >/dev/null
-  adb pull /sdcard/manual-similar-qa.xml "build/tools-final-evidence/similar-fixture/$1.xml" >/dev/null
+  qa_dump /sdcard/manual-similar-qa.xml "build/tools-final-evidence/similar-fixture/$1.xml"
   adb exec-out screencap -p > "build/tools-final-evidence/similar-fixture/$1.png"
 }
 tap(){

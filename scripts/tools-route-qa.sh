@@ -7,8 +7,7 @@ dir=build/tools-final-evidence
 mkdir -p "$dir"
 source "$(dirname "${BASH_SOURCE[0]}")/onboarding-smoke-helper.sh"
 dump(){
-  adb shell uiautomator dump /sdcard/tools-final.xml >/dev/null
-  adb pull /sdcard/tools-final.xml "$dir/$1.xml" >/dev/null
+  qa_dump /sdcard/tools-final.xml "$dir/$1.xml"
   adb exec-out screencap -p > "$dir/$1.png"
 }
 has(){

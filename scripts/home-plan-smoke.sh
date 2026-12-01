@@ -33,8 +33,7 @@ done
 grep -q clenova-qa-a.png <<<"$rows"; grep -q clenova-qa-b.png <<<"$rows"
 onboarding_start home-plan
 dump(){
-  adb shell uiautomator dump /sdcard/home-plan-qa.xml >/dev/null
-  adb pull /sdcard/home-plan-qa.xml "build/home-plan-evidence/$1.xml" >/dev/null
+  qa_dump /sdcard/home-plan-qa.xml "build/home-plan-evidence/$1.xml"
   adb exec-out screencap -p > "build/home-plan-evidence/$1.png"
 }
 tap(){

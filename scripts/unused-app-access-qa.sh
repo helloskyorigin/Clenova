@@ -10,8 +10,7 @@ original=$(adb shell appops get "$pkg" GET_USAGE_STATS | tr -d '\r' | sed -nE 's
 cleanup(){ adb shell appops set "$pkg" GET_USAGE_STATS "${original:-default}" >/dev/null || true; adb shell am force-stop "$pkg" || true; }
 trap cleanup EXIT
 dump(){
-  adb shell uiautomator dump /sdcard/unused-app-qa.xml >/dev/null
-  adb pull /sdcard/unused-app-qa.xml "$dir/$1.xml" >/dev/null
+  qa_dump /sdcard/unused-app-qa.xml "$dir/$1.xml"
   adb exec-out screencap -p > "$dir/$1.png"
 }
 has(){
@@ -54,8 +53,9 @@ for attempt in $(seq 1 7); do
 done
 has tools 'Unused apps'
 tap tools 'Unused apps'
-wait_label denied 'Usage access required'
+wait_label denied 'Expand sheet'
 tap denied 'Expand sheet'
+wait_label denied 'Usage access required'
 wait_label denied 'Open Usage Access settings'
 # Grant only via emulator AppOps; real device access still requires user consent.
 adb shell appops set "$pkg" GET_USAGE_STATS allow

@@ -7,8 +7,7 @@ adb shell wm size 1080x2400
 adb shell wm density 420
 adb shell am force-stop com.clenova.app
 onboarding_start home-1
-adb shell uiautomator dump /sdcard/home.xml
-adb pull /sdcard/home.xml build/home-evidence/home.xml
+qa_dump /sdcard/home.xml build/home-evidence/home.xml
 adb exec-out screencap -p > build/home-evidence/home.png
 grep -F 'Autopilot' build/home-evidence/home.xml
 grep -F 'Reclaim your space.' build/home-evidence/home.xml
@@ -18,8 +17,7 @@ grep -F 'Agent' build/home-evidence/home.xml
 grep -F 'Tools' build/home-evidence/home.xml
 # Phase 38: navigate from Home to the Tools landing; check scope and return paths.
 tools_dump() {
-  adb shell uiautomator dump /sdcard/tools-qa.xml >/dev/null
-  adb pull /sdcard/tools-qa.xml "build/home-evidence/$1.xml" >/dev/null
+  qa_dump /sdcard/tools-qa.xml "build/home-evidence/$1.xml"
   adb exec-out screencap -p > "build/home-evidence/$1.png"
 }
 tools_tap() {
@@ -286,8 +284,7 @@ adb shell wm size 720x1280
 adb shell wm density 320
 adb shell am force-stop com.clenova.app
 onboarding_start home-2
-adb shell uiautomator dump /sdcard/home-compact.xml
-adb pull /sdcard/home-compact.xml build/home-evidence/home-compact.xml
+qa_dump /sdcard/home-compact.xml build/home-evidence/home-compact.xml
 adb exec-out screencap -p > build/home-evidence/home-compact.png
 grep -F 'Agent' build/home-evidence/home-compact.xml
 grep -F 'Tools' build/home-evidence/home-compact.xml

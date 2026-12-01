@@ -5,8 +5,7 @@ mkdir -p build/clean-evidence
 adb shell am force-stop com.clenova.app
 onboarding_start clean-1
 dump() {
-  adb shell uiautomator dump /sdcard/clenova-qa.xml >/dev/null
-  adb pull /sdcard/clenova-qa.xml "build/clean-evidence/$1.xml" >/dev/null
+  qa_dump /sdcard/clenova-qa.xml "build/clean-evidence/$1.xml"
   adb exec-out screencap -p > "build/clean-evidence/$1.png"
 }
 tap_text() {

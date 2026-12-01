@@ -47,8 +47,7 @@ grep -q clenova-screenshot-qa-a.png <<<"$rows"; grep -q clenova-screenshot-qa-b.
 grep -q clenova-screenshot-qa-control.png <<<"$rows"
 onboarding_start manual-screenshot
 dump(){
-  adb shell uiautomator dump /sdcard/manual-screenshot-qa.xml >/dev/null
-  adb pull /sdcard/manual-screenshot-qa.xml "build/tools-final-evidence/screenshot-fixture/$1.xml" >/dev/null
+  qa_dump /sdcard/manual-screenshot-qa.xml "build/tools-final-evidence/screenshot-fixture/$1.xml"
   adb exec-out screencap -p > "build/tools-final-evidence/screenshot-fixture/$1.png"
 }
 tap(){
@@ -92,6 +91,11 @@ tap shot_preview Keep
 wait_label shot_preview 'Remove keep mark'
 adb shell input keyevent 4
 wait_label shot_gallery "$keep, Protected"
+# Preview dismissal may restore the gallery at its previous detent.
+if grep -Fq 'content-desc="Expand sheet"' build/tools-final-evidence/screenshot-fixture/shot_gallery.xml; then
+  tap shot_gallery 'Expand sheet'
+  wait_label shot_gallery "$keep, Protected"
+fi
 tap shot_gallery "$remove, Not selected"
 wait_label shot_selected '1 selected'
 tap shot_selected Clean

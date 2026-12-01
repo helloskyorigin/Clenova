@@ -30,7 +30,7 @@ for attempt in $(seq 1 25); do
 done
 grep -Fq 'clenova-optimize-qa.png' <<<"$rows"
 onboarding_start optimize-swipe
-dump(){ adb shell uiautomator dump /sdcard/optimize-swipe.xml >/dev/null; adb pull /sdcard/optimize-swipe.xml "$dir/$1.xml" >/dev/null; adb exec-out screencap -p > "$dir/$1.png"; }
+dump(){ qa_dump /sdcard/optimize-swipe.xml "$dir/$1.xml"; adb exec-out screencap -p > "$dir/$1.png"; }
 wait_label(){ for i in $(seq 1 25); do dump "$1"; if grep -Fq "$2" "$dir/$1.xml"; then return; fi; sleep 1; done; echo "Missing $2" >&2; return 1; }
 tap(){
  local xy

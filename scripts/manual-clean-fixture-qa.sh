@@ -34,8 +34,7 @@ done
 grep -q clenova-manual-qa-a.png <<<"$rows"; grep -q clenova-manual-qa-b.png <<<"$rows"
 onboarding_start manual-clean
 dump(){
-  adb shell uiautomator dump /sdcard/manual-clean-qa.xml >/dev/null
-  adb pull /sdcard/manual-clean-qa.xml "build/tools-final-evidence/manual-fixture/$1.xml" >/dev/null
+  qa_dump /sdcard/manual-clean-qa.xml "build/tools-final-evidence/manual-fixture/$1.xml"
   adb exec-out screencap -p > "build/tools-final-evidence/manual-fixture/$1.png"
 }
 tap(){
@@ -95,7 +94,7 @@ tap manual_duplicates "$remove"
 wait_label manual_photo_preview "Photo preview"
 wait_label manual_photo_preview 'Expand sheet'
 tap manual_photo_preview 'Expand sheet'
-wait_label manual_photo_preview 'Resolution'
+wait_label manual_photo_preview 'Keep photo'
 tap manual_photo_preview 'Keep photo'
 wait_label manual_photo_preview 'Remove keep mark'
 tap manual_photo_preview Done

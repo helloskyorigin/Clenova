@@ -44,8 +44,7 @@ done
 grep -q clenova-video-qa-large.mp4 <<<"$rows"; grep -q clenova-video-qa-small.mp4 <<<"$rows"
 onboarding_start large-video
 dump(){
-  adb shell uiautomator dump /sdcard/large-video-qa.xml >/dev/null
-  adb pull /sdcard/large-video-qa.xml "build/tools-final-evidence/video-fixture/$1.xml" >/dev/null
+  qa_dump /sdcard/large-video-qa.xml "build/tools-final-evidence/video-fixture/$1.xml"
   adb exec-out screencap -p > "build/tools-final-evidence/video-fixture/$1.png"
 }
 tap(){

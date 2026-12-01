@@ -11,8 +11,7 @@ adb shell pm grant "$pkg" android.permission.READ_MEDIA_VIDEO
 onboarding_start autopilot
 # Exercise the approved controls before the real scan so the final receipt is fresh.
 dump_auto(){
-  adb shell uiautomator dump /sdcard/autopilot-qa.xml >/dev/null
-  adb pull /sdcard/autopilot-qa.xml "build/autopilot-evidence/$1.xml" >/dev/null
+  qa_dump /sdcard/autopilot-qa.xml "build/autopilot-evidence/$1.xml"
   adb exec-out screencap -p > "build/autopilot-evidence/$1.png"
 }
 tap_auto(){
