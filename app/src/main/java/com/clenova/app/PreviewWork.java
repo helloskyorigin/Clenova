@@ -13,9 +13,19 @@ final class PreviewWork {
             new ArrayBlockingQueue<>(MAX_PENDING),(task,executor)->{
                 if(executor.isShutdown()){cancel(task);return;}
                 Runnable oldest=executor.getQueue().poll();cancel(oldest);
-                if(oldest==null){cancel(task);return;}
-                if(executor.isShutdown()||!executor.getQueue().offer(task))cancel(task);
-            });
+                // The worker may have drained the queue since rejection. Try the newest task
+                // even when there is no longer an oldest queued task to evict.
+                if(executor.isShutdown()||!executor.getQueue().offer(task)){cancel(task);return;}
+                // Recheck after insertion, just as ThreadPoolExecutor.execute does.
+                if(executor.isShutdown()&&executor.remove(task)){cancel(task);return;}
+                if(executor.getPoolSize()==0&&!executor.isShutdown())executor.prestartCoreThread();
+            }){
+                @Override public java.util.List<Runnable> shutdownNow(){
+                    java.util.List<Runnable> dropped=super.shutdownNow();
+                    for(Runnable pending:dropped)cancel(pending);
+                    return dropped;
+                }
+            };
         pool.allowCoreThreadTimeOut(true);
         return pool;
     }
