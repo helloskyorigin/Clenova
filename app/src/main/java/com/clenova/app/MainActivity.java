@@ -466,7 +466,7 @@ public final class MainActivity extends Activity {
 
     }
     @Override protected void onStop(){
-        super.onStop();dismissAgentApproval();nextThumbGeneration();dupCache.evictAll();overviewHandler.removeCallbacks(finishPreparation);cancelOverview();deviceOverview=null;preparationReady=false;agentForeground=false;agentSessionHandler.removeCallbacks(agentExpiry);agentLiveResult=null;agentResultChat="";
+        super.onStop();dismissAgentApproval();if(agentVisible)clearFluid();nextThumbGeneration();dupCache.evictAll();overviewHandler.removeCallbacks(finishPreparation);cancelOverview();deviceOverview=null;preparationReady=false;agentForeground=false;agentSessionHandler.removeCallbacks(agentExpiry);agentLiveResult=null;agentResultChat="";
         if(agentDeviceJob!=null){cancelAgentDeviceJob();appendAgent(false,"Device check interrupted. Ask again for fresh information.",-1);}
         if(agentScan!=null){agentScan.cancel();agentScan=null;appendAgent(false,"Analysis interrupted. Start a fresh review when you return.",-1);}
         if(agentCloudBusy){agentCloudBusy=false;agentGeneration++;cancelRelayRequest();appendAgent(false,"Request interrupted. Please send it again.",-1);}
@@ -793,7 +793,7 @@ public final class MainActivity extends Activity {
         scheduleAgentExpiry();
     }
     private void showAgent(){
-        dismissAgentApproval();
+        dismissAgentApproval();clearFluid();
         if(agentDrawer!=null)agentDrawer.dismiss();if(agentDecisionsSheet!=null)agentDecisionsSheet.dismiss();
         if(agentSmartSheet!=null)agentSmartSheet.dismiss();agentLanguageSubtitle=null;
         homeReviewOrigin=false;
@@ -941,7 +941,7 @@ public final class MainActivity extends Activity {
         }
         if(shown<result.groups.get(0).size()){space(body,6);add(body,txt("Showing up to 100 eligible copies. Open the full review to inspect other candidates.",12,GRAY,400),-1,-2);}
         space(body,8);tap(approve,BLUE,UiPolish.BUTTON_RADIUS,()->{
-            if(agentApprovalSheet!=sheet||agentBusy()||!agentResultCurrent(result)||selected.isEmpty()||selected.size()>DuplicateApproval.MAX_BATCH)return;
+            if(agentApprovalSheet!=sheet||!AgentIntelligence.approvalBatch(selected.size(),sizes.size(),agentResultCurrent(result),!agentBusy()))return;
             java.util.Set<String> approved=new java.util.HashSet<>(selected);dismissAgentApproval();scanResult=result;leaveAgentForTool();realDupSelected.clear();realDupSelected.addAll(approved);recheckDuplicateTrash();
         });approve.setEnabled(false);approve.setAlpha(.45f);add(body,approve,-1,dp(52));space(body,7);
         scanButton(body,"Full photo review",false,()->{if(agentApprovalSheet!=sheet||agentBusy()||!agentResultCurrent(result))return;dismissAgentApproval();scanResult=result;leaveAgentForTool();openRealDuplicates(false);});showAgentApproval(sheet);
