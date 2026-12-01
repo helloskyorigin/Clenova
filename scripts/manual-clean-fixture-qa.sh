@@ -96,9 +96,42 @@ wait_label manual_photo_preview "Photo preview"
 wait_label manual_photo_preview 'Expand sheet'
 tap manual_photo_preview 'Expand sheet'
 wait_label manual_photo_preview 'Resolution'
+tap manual_photo_preview 'Keep photo'
+wait_label manual_photo_preview 'Remove keep mark'
+tap manual_photo_preview Done
+wait_label manual_duplicates "$remove, Keep"
+grep -Fq '0 removable duplicates' build/tools-final-evidence/manual-fixture/manual_duplicates.xml
+adb shell test -f "$fixture/$keep"
+adb shell test -f "$fixture/$remove"
+tap manual_duplicates "$remove"
+wait_label manual_photo_preview 'Remove keep mark'
+tap manual_photo_preview 'Remove keep mark'
+wait_label manual_photo_preview 'Keep photo'
 tap manual_photo_preview Done
 wait_label manual_duplicates "$remove, Not selected"
 tap manual_duplicates "$remove, Not selected"
+wait_label manual_selected '1 selected'
+tap manual_selected Clean
+# Cancel only after genuine Android system consent is displayed.
+for attempt in $(seq 1 25); do
+  dump manual_cancel_consent
+  if python3 - build/tools-final-evidence/manual-fixture/manual_cancel_consent.xml <<'PY'
+import sys,xml.etree.ElementTree as E
+nodes=list(E.parse(sys.argv[1]).iter('node'))
+allowed=('com.android.providers.media','com.android.providers.media.module','com.google.android.providers.media','com.google.android.providers.media.module','com.android.permissioncontroller','com.google.android.permissioncontroller')
+assert any(n.get('package') in allowed and any(word in n.get('text','').lower() for word in ('trash','bin')) for n in nodes)
+PY
+  then break; fi
+  sleep 1
+done
+python3 - build/tools-final-evidence/manual-fixture/manual_cancel_consent.xml <<'PY'
+import sys,xml.etree.ElementTree as E
+assert any(('providers.media' in n.get('package','') or 'permissioncontroller' in n.get('package','')) and ('trash' in n.get('text','').lower() or 'bin' in n.get('text','').lower()) for n in E.parse(sys.argv[1]).iter('node'))
+PY
+adb shell input keyevent 4
+wait_label manual_cancelled '1 selected'
+adb shell test -f "$fixture/$keep"
+adb shell test -f "$fixture/$remove"
 wait_label manual_selected '1 selected'
 tap manual_selected Clean
 # Confirm only an Android system MediaProvider consent button, never an in-app lookalike.
