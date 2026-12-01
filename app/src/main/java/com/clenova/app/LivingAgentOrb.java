@@ -68,7 +68,7 @@ final class LivingAgentOrb extends View {
         if(!motionAllowed()||!isAttachedToWindow()||!isShown()||getWindowVisibility()!=VISIBLE){stopClock();blend=1;invalidate();return;}
         if(clock!=null)return;last=SystemClock.uptimeMillis();
         clock=ValueAnimator.ofFloat(0,1);clock.setDuration(4000);clock.setRepeatCount(ValueAnimator.INFINITE);clock.setInterpolator(new LinearInterpolator());
-        clock.addUpdateListener(a->{long now=SystemClock.uptimeMillis();float dt=Math.min(.05f,Math.max(0,(now-last)/1000f));if(low&&now-last<30)return;last=now;eyeClock=(eyeClock+dt)%5.8f;speed+=(AgentOrbState.SPEED[state]-speed)*Math.min(1,dt*4);phase=(phase+dt*speed)%628.3185f;blend=Math.min(1,blend+dt*2.2f);invalidate();});clock.start();
+        clock.addUpdateListener(a->{long now=SystemClock.uptimeMillis();long elapsed=now-last;boolean idle=state==AgentOrbState.IDLE||autopilotMode&&state!=AgentOrbState.SCANNING;long frameInterval=low||idle?30:14;if(elapsed>=0&&elapsed<frameInterval)return;float dt=Math.min(.08f,Math.max(0,elapsed/1000f));last=now;eyeClock=(eyeClock+dt)%5.8f;speed+=(AgentOrbState.SPEED[state]-speed)*Math.min(1,dt*4);phase=(phase+dt*speed)%628.3185f;blend=Math.min(1,blend+dt*2.2f);invalidate();});clock.start();
     }
     private void stopClock(){if(clock!=null){clock.removeAllUpdateListeners();clock.cancel();clock=null;}}
     private static int mix(int a,int b,float t){
