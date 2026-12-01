@@ -1284,7 +1284,8 @@ public final class MainActivity extends Activity {
     }
     // Phase 38: landing interface only. No utility actions or permissions are requested.
     private void showTools(){
-        if(agentBusy()||unusedUninstallPending||verifyingCleanup||dupTrashPending||downloadsBusy)return;
+        if(agentBusy()||unusedUninstallPending||verifyingCleanup||dupTrashPending||downloadsBusy||downloadsPicking)return;
+        if(runningScan!=null){runningScan.cancel();runningScan=null;}
         dismissDuplicateSheet();duplicateSessionKeep.clear();homeCleanupSummary=null;
         clearFluid();
         manualUnused=false;manualUninstallActive=false;manualUninstallQueue.clear();unusedVisible=false;unusedReview=false;unusedExternal=false;unusedGeneration++;if(unusedSignal!=null){unusedSignal.cancel();unusedSignal=null;}unusedResult=null;unusedSelected.clear();unusedKeep.clear();if(unusedSheet!=null)unusedSheet.dismiss();
@@ -2618,7 +2619,7 @@ public final class MainActivity extends Activity {
             java.util.LinkedHashSet<android.net.Uri> uris=new java.util.LinkedHashSet<>();for(android.net.Uri uri:existing)if(!android.provider.DocumentsContract.isTreeUri(uri))uris.add(uri);uris.addAll(engine.largeFolderUris(tree,signal));
             java.util.List<DownloadFiles.Item> result=engine.readAll(uris,signal);
             runOnUiThread(()->{if(generation!=downloadsGeneration||isDestroyed())return;downloadsSignal=null;downloadItems.clear();downloadItems.addAll(result);downloadSelected.clear();downloadsPage=0;if(manualLargeFiles){manualLargeScanned=true;manualLargePartial=engine.partial();}showDownloads();folderToast("Folder scan limited to accessible files");});
-        }catch(Exception e){runOnUiThread(()->{if(generation!=downloadsGeneration||isDestroyed())return;downloadsSignal=null;if(manualLargeFiles)manualLargePartial=true;showDownloads();folderToast("Could not read selected folder");});}},"Clenova-large-folder").start();
+        }catch(Exception|OutOfMemoryError e){runOnUiThread(()->{if(generation!=downloadsGeneration||isDestroyed())return;downloadsSignal=null;if(manualLargeFiles)manualLargePartial=true;showDownloads();folderToast("Could not read selected folder");});}},"Clenova-large-folder").start();
     }
     private void loadPickedDownloads(android.content.Intent data){
         java.util.LinkedHashSet<android.net.Uri> uris=new java.util.LinkedHashSet<>();
@@ -2638,7 +2639,7 @@ public final class MainActivity extends Activity {
         new Thread(()->{try{
             java.util.List<DownloadFiles.Item> result=engine.readAll(uris,signal);
             runOnUiThread(()->{if(generation!=downloadsGeneration||isDestroyed())return;downloadsSignal=null;downloadItems.clear();downloadItems.addAll(result);if(manualLargeFiles){manualLargeScanned=true;manualLargePartial=manualLargePartial||engine.partial();}showDownloads();if(result.size()<uris.size())folderToast(clutterMode?"Some selected files did not match review categories":manualManageFiles?"Some files were unavailable or outside supported locations":largeFilesMode?"Some files were unavailable, too small or outside supported locations":"Some files were unavailable or outside supported Downloads locations");});
-        }catch(Exception e){runOnUiThread(()->{if(generation!=downloadsGeneration||isDestroyed())return;downloadsSignal=null;if(manualLargeFiles)manualLargePartial=true;showDownloads();folderToast("Could not read selected files");});}},"Clenova-downloads-read").start();
+        }catch(Exception|OutOfMemoryError e){runOnUiThread(()->{if(generation!=downloadsGeneration||isDestroyed())return;downloadsSignal=null;if(manualLargeFiles)manualLargePartial=true;showDownloads();folderToast("Could not read selected files");});}},"Clenova-downloads-read").start();
     }
     private long downloadBytes(int category){long bytes=0;for(DownloadFiles.Item i:downloadItems)if((category<0||i.type==category)&&i.bytes>0)bytes+=i.bytes;return bytes;}
     private String downloadSize(DownloadFiles.Item i){return i.bytes>=0?scanBytes(i.bytes):tr("Unknown");}
@@ -4822,7 +4823,9 @@ public final class MainActivity extends Activity {
     }
     private void leaveCleanupOutcome(){completionVisible=false;returnFromScan();}
     private void showHome() {
+        if(dupTrashPending||verifyingCleanup||unusedUninstallPending||downloadsBusy||downloadsPicking)return;
         dismissDuplicateSheet();duplicateSessionKeep.clear();dismissHomePlanSheet();homeCleanupSummary=null;homePlanExpanded=false;
+        if(runningScan!=null){runningScan.cancel();runningScan=null;}if(downloadsSignal!=null){downloadsSignal.cancel();downloadsSignal=null;}downloadsGeneration++;if(unusedSignal!=null){unusedSignal.cancel();unusedSignal=null;}unusedGeneration++;downloadsVisible=false;downloadsReview=false;downloadItems.clear();downloadSelected.clear();downloadKeep.clear();unusedVisible=false;unusedReview=false;unusedExternal=false;unusedResult=null;unusedSelected.clear();unusedKeep.clear();
         manualUnused=false;manualUninstallActive=false;manualUninstallQueue.clear();manualLargeFiles=false;manualManageFiles=false;manualLargeScanned=false;manualLargePartial=false;manualLargeFolder=null;manualDuplicates=false;manualSimilar=false;manualVideos=false;manualShots=false;clearHomePhotoPlan();homePlanVisible=false;homeReviewOrigin=false;agentPreferencesFromHome=false;
         if(!restoreHomeScroll)homeScrollY=0;
         toolsVisible=false;toolsScroll=null;toolsScrollY=0;
@@ -5324,7 +5327,7 @@ public final class MainActivity extends Activity {
         }
     }
     private void switchDashboard(int target){
-        if((target==currentDashboard()&&!(target==NavigationPresentation.TOOLS&&cleanVisible))||requestingScan||agentPermissionPending||downloadsBusy||unusedUninstallPending||dupTrashPending||verifyingCleanup)return;
+        if((target==currentDashboard()&&!(target==NavigationPresentation.TOOLS&&cleanVisible))||requestingScan||agentPermissionPending||downloadsBusy||downloadsPicking||unusedUninstallPending||dupTrashPending||verifyingCleanup)return;
         // Do not silently cancel an active Agent request when selecting another tab.
         if(agentBusy()){folderToast("Cancel the current task first");return;}
         if(target==NavigationPresentation.HOME)showHome();
