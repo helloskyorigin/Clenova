@@ -106,6 +106,9 @@ public final class MainActivity extends Activity {
     private android.app.Dialog downloadSheet;
     private SmartMediaScan runningScan;
     private static final int REQUEST_DUP_TRASH=97, REQUEST_SIMILAR_TRASH=98, REQUEST_VIDEO_TRASH=99, REQUEST_SCREENSHOT_TRASH=100, REQUEST_HOME_PLAN_TRASH=105;
+    private int pendingTrashRequest=-1;
+    private int receiptRequest(CleanupReceipt receipt){if(receipt==null)return -1;switch(receipt.label){case "Duplicate photos":return REQUEST_DUP_TRASH;case "Similar photos":return REQUEST_SIMILAR_TRASH;case "Large videos":return REQUEST_VIDEO_TRASH;case "Screenshots":return REQUEST_SCREENSHOT_TRASH;case "Agent cleanup plan":return REQUEST_HOME_PLAN_TRASH;default:return -1;}}
+    private boolean isTrashRequest(int code){return code==REQUEST_DUP_TRASH||code==REQUEST_SIMILAR_TRASH||code==REQUEST_VIDEO_TRASH||code==REQUEST_SCREENSHOT_TRASH||code==REQUEST_HOME_PLAN_TRASH;}
     private static final int REQUEST_AGENT_COMPRESS=106;
     private String agentCompressionChat="",agentNativeChat="";
     private boolean realShotVisible,realShotReview,realShotPreview,shotAfterScan,shotFromResults;
@@ -362,7 +365,7 @@ public final class MainActivity extends Activity {
         UiKit.systemBars(getWindow(),BG,dark);
         int height = getResources().getConfiguration().screenHeightDp;
         compact = height < 740 ? .88f : 1f;
-        if(state!=null){cleanupReceipt=CleanupReceipt.restore(state.getBundle("cleanup_receipt"));unusedUninstallPending=state.getBoolean("unused_uninstall_pending");
+        if(state!=null){cleanupReceipt=CleanupReceipt.restore(state.getBundle("cleanup_receipt"));pendingTrashRequest=state.getInt("pending_trash_request",receiptRequest(cleanupReceipt));unusedUninstallPending=state.getBoolean("unused_uninstall_pending");
             pendingUninstallPackage=state.getString("uninstall_pkg","");pendingUninstallName=state.getString("uninstall_name","");pendingUninstallId=state.getString("uninstall_id","");
             if(dupTrashPending||unusedUninstallPending||state.getBoolean("media_verification_pending"))agentTaskOrigin=state.getBoolean("cleanup_agent_origin");}
         if(state!=null&&state.getBoolean("media_verification_pending")){if(manualMedia()&&!manualDuplicates)restoreFluidMediaSurface();finishMediaCleanup(state.getBoolean("media_verification_approved"));return;}
@@ -445,7 +448,7 @@ public final class MainActivity extends Activity {
         state.putInt("home_scroll_y",dashboardView instanceof HomeDashboard?overviewScroll(dashboardView):homeScrollY);
         state.putBoolean("clean_visible",cleanVisible);state.putBoolean("agent_visible",agentVisible);state.putBoolean("agent_shortcut",agentShortcut);
         state.putBoolean("large_files_mode",largeFilesMode);state.putBoolean("clutter_mode",clutterMode);
-        state.putBoolean("dup_trash_pending",dupTrashPending);
+        state.putBoolean("dup_trash_pending",dupTrashPending);state.putInt("pending_trash_request",pendingTrashRequest);
         if(cleanupReceipt!=null)state.putBundle("cleanup_receipt",cleanupReceipt.save());
         if(homeCleanupSummary!=null&&completionVisible)state.putBundle("home_cleanup_summary",homeCleanupSummary.save());
         state.putBoolean("media_verification_pending",mediaVerificationPending);state.putBoolean("media_verification_approved",mediaVerificationApproved);
@@ -1890,7 +1893,7 @@ public final class MainActivity extends Activity {
                 if(!ToolAccess.has(this,ToolAccess.PHOTOS)||!AccessDecision.sameScope(mask,ToolAccess.mediaMask(this),ToolAccess.PHOTOS)||!HomePlanPolicy.completeBatch(selected.size(),approved.size(),new java.util.HashSet<>(approved).size())||!selected.equals(realDupSelected)||!java.util.Collections.disjoint(selected,duplicateSessionKeep)){unlockCleanWorkspace();clearFluid();realDupSelected.clear();scanResult=null;openRealDuplicates(false);folderToast("Files or access changed. Review again.");return;}
                 try{java.util.Map<String,Integer> categories=new java.util.HashMap<>();for(android.net.Uri uri:approved)categories.put(uri.toString(),0);
                     cleanupReceipt=CleanupReceipt.capture(this,"Duplicate photos",approved,fresh.groups.get(0),categories);
-                    android.app.PendingIntent pending=android.provider.MediaStore.createTrashRequest(getContentResolver(),approved,true);dupTrashPending=true;showDuplicateWaiting();startIntentSenderForResult(pending.getIntentSender(),REQUEST_DUP_TRASH,null,0,0,0);
+                    android.app.PendingIntent pending=android.provider.MediaStore.createTrashRequest(getContentResolver(),approved,true);dupTrashPending=true;showDuplicateWaiting();pendingTrashRequest=REQUEST_DUP_TRASH;startIntentSenderForResult(pending.getIntentSender(),REQUEST_DUP_TRASH,null,0,0,0);
                 }catch(Exception e){dupTrashPending=false;cleanupReceipt=null;showRealDuplicates();folderToast("Could not open Android trash approval");}
             });
         }catch(Exception|OutOfMemoryError e){runOnUiThread(()->{if(runningScan!=job||isDestroyed()||isFinishing())return;runningScan=null;duplicateRechecking=false;showRealDuplicates();folderToast("Safety recheck failed. No files removed.");});}},"Clenova-duplicate-sheet-recheck").start();
@@ -1918,7 +1921,7 @@ public final class MainActivity extends Activity {
                 if(!HomePlanPolicy.completeBatch(selected.size(),approved.size(),new java.util.HashSet<>(approved).size())||!selected.equals(realDupSelected)){java.util.Arrays.fill(scanSelected,false);dupCache.evictAll();scanResult=fresh;realDupSelected.clear();showRealDuplicates();folderToast("Files or protection changed. Review again.");return;}
                     try{
                         android.app.PendingIntent pending=android.provider.MediaStore.createTrashRequest(getContentResolver(),approved,true);
-                        cleanupReceipt=CleanupReceipt.capture(this,"Duplicate photos",approved,fresh.groups.get(0));dupTrashPending=true;startIntentSenderForResult(pending.getIntentSender(),REQUEST_DUP_TRASH,null,0,0,0);
+                        cleanupReceipt=CleanupReceipt.capture(this,"Duplicate photos",approved,fresh.groups.get(0));dupTrashPending=true;pendingTrashRequest=REQUEST_DUP_TRASH;startIntentSenderForResult(pending.getIntentSender(),REQUEST_DUP_TRASH,null,0,0,0);
                     }catch(Exception e){dupTrashPending=false;cleanupReceipt=null;showRealDuplicates();folderToast("Could not open Android trash approval");}
                 });
             }catch(Exception|OutOfMemoryError e){runOnUiThread(()->{if(runningScan!=job||isDestroyed())return;runningScan=null;showRealDuplicates();folderToast("Safety recheck failed");});}
@@ -2131,7 +2134,7 @@ public final class MainActivity extends Activity {
                 if(manualSimilar&&!overviewForeground){unlockCleanWorkspace();showTools();return;}
                 if(!ToolAccess.has(this,ToolAccess.PHOTOS)||!AccessDecision.sameScope(accessAtStart,ToolAccess.mediaMask(this),ToolAccess.PHOTOS)){unlockCleanWorkspace();clearFluid();scanResult=null;realSimilarSelected.clear();openRealSimilar(false);folderToast("Media access changed. Review again.");return;}
                 if(!HomePlanPolicy.completeBatch(selected.size(),approved.size(),new java.util.HashSet<>(approved).size())||!selected.equals(realSimilarSelected)||!java.util.Collections.disjoint(selected,realSimilarKeep)){java.util.Arrays.fill(scanSelected,false);dupCache.evictAll();scanResult=fresh;realSimilarSelected.clear();showRealSimilar();folderToast("Files or protection changed. Review again.");return;}
-                try{android.app.PendingIntent pending=android.provider.MediaStore.createTrashRequest(getContentResolver(),approved,true);cleanupReceipt=CleanupReceipt.capture(this,"Similar photos",approved,fresh.groups.get(3));dupTrashPending=true;if(manualSimilar&&duplicateSheet!=null)duplicateSheet.setWorkspaceLocked(true);if(manualSimilar)fluidStatus("Waiting for Android");startIntentSenderForResult(pending.getIntentSender(),REQUEST_SIMILAR_TRASH,null,0,0,0);}
+                try{android.app.PendingIntent pending=android.provider.MediaStore.createTrashRequest(getContentResolver(),approved,true);cleanupReceipt=CleanupReceipt.capture(this,"Similar photos",approved,fresh.groups.get(3));dupTrashPending=true;if(manualSimilar&&duplicateSheet!=null)duplicateSheet.setWorkspaceLocked(true);if(manualSimilar)fluidStatus("Waiting for Android");pendingTrashRequest=REQUEST_SIMILAR_TRASH;startIntentSenderForResult(pending.getIntentSender(),REQUEST_SIMILAR_TRASH,null,0,0,0);}
                 catch(Exception e){dupTrashPending=false;cleanupReceipt=null;showRealSimilar();folderToast("Could not open Android trash approval");}
             });
         }catch(Exception|OutOfMemoryError e){runOnUiThread(()->{if(runningScan!=job||isDestroyed())return;runningScan=null;showRealSimilar();folderToast("Safety recheck failed");});}},"Clenova-similar-recheck").start();
@@ -2341,7 +2344,7 @@ public final class MainActivity extends Activity {
                 if(manualVideos&&!overviewForeground){unlockCleanWorkspace();showTools();return;}
                 if(!ToolAccess.has(this,ToolAccess.VIDEOS)||!AccessDecision.sameScope(accessAtStart,ToolAccess.mediaMask(this),ToolAccess.VIDEOS)){unlockCleanWorkspace();clearFluid();scanResult=null;realVideoSelected.clear();openRealVideos(false);folderToast("Media access changed. Review again.");return;}
                 if(!HomePlanPolicy.completeBatch(selected.size(),approved.size(),new java.util.HashSet<>(approved).size())||!selected.equals(realVideoSelected)||!java.util.Collections.disjoint(selected,realVideoKeep)){java.util.Arrays.fill(scanSelected,false);dupCache.evictAll();scanResult=fresh;realVideoSelected.clear();showRealVideos();folderToast("Files or protection changed. Review again.");return;}
-                try{android.app.PendingIntent pending=android.provider.MediaStore.createTrashRequest(getContentResolver(),approved,true);cleanupReceipt=CleanupReceipt.capture(this,"Large videos",approved,fresh.groups.get(1));dupTrashPending=true;if(manualVideos&&duplicateSheet!=null)duplicateSheet.setWorkspaceLocked(true);if(manualVideos)fluidStatus("Waiting for Android");startIntentSenderForResult(pending.getIntentSender(),REQUEST_VIDEO_TRASH,null,0,0,0);}
+                try{android.app.PendingIntent pending=android.provider.MediaStore.createTrashRequest(getContentResolver(),approved,true);cleanupReceipt=CleanupReceipt.capture(this,"Large videos",approved,fresh.groups.get(1));dupTrashPending=true;if(manualVideos&&duplicateSheet!=null)duplicateSheet.setWorkspaceLocked(true);if(manualVideos)fluidStatus("Waiting for Android");pendingTrashRequest=REQUEST_VIDEO_TRASH;startIntentSenderForResult(pending.getIntentSender(),REQUEST_VIDEO_TRASH,null,0,0,0);}
                 catch(Exception e){dupTrashPending=false;cleanupReceipt=null;showRealVideos();folderToast("Could not open Android trash approval");}
             });
         }catch(Exception|OutOfMemoryError e){runOnUiThread(()->{if(runningScan!=job||isDestroyed())return;runningScan=null;showRealVideos();folderToast("Safety recheck failed");});}},"Clenova-video-recheck").start();
@@ -2551,7 +2554,7 @@ public final class MainActivity extends Activity {
                 if(manualShots&&!overviewForeground){unlockCleanWorkspace();showTools();return;}
                 if(!ToolAccess.has(this,ToolAccess.PHOTOS)||!AccessDecision.sameScope(accessAtStart,ToolAccess.mediaMask(this),ToolAccess.PHOTOS)){unlockCleanWorkspace();clearFluid();scanResult=null;shotSelected.clear();openRealScreenshots(false);folderToast("Media access changed. Review again.");return;}
                 if(!HomePlanPolicy.completeBatch(selected.size(),approved.size(),new java.util.HashSet<>(approved).size())||!selected.equals(shotSelected)||!java.util.Collections.disjoint(selected,shotKeep)){java.util.Arrays.fill(scanSelected,false);dupCache.evictAll();scanResult=fresh;shotSelected.clear();showRealScreenshots();folderToast("Files or protection changed. Review again.");return;}
-                try{android.app.PendingIntent pending=android.provider.MediaStore.createTrashRequest(getContentResolver(),approved,true);cleanupReceipt=CleanupReceipt.capture(this,"Screenshots",approved,fresh.groups.get(2));dupTrashPending=true;if(manualShots&&duplicateSheet!=null)duplicateSheet.setWorkspaceLocked(true);if(manualShots)fluidStatus("Waiting for Android");startIntentSenderForResult(pending.getIntentSender(),REQUEST_SCREENSHOT_TRASH,null,0,0,0);}
+                try{android.app.PendingIntent pending=android.provider.MediaStore.createTrashRequest(getContentResolver(),approved,true);cleanupReceipt=CleanupReceipt.capture(this,"Screenshots",approved,fresh.groups.get(2));dupTrashPending=true;if(manualShots&&duplicateSheet!=null)duplicateSheet.setWorkspaceLocked(true);if(manualShots)fluidStatus("Waiting for Android");pendingTrashRequest=REQUEST_SCREENSHOT_TRASH;startIntentSenderForResult(pending.getIntentSender(),REQUEST_SCREENSHOT_TRASH,null,0,0,0);}
                 catch(Exception e){dupTrashPending=false;cleanupReceipt=null;showRealScreenshots();folderToast("Could not open Android trash approval");}
             });
         }catch(Exception|OutOfMemoryError e){runOnUiThread(()->{if(runningScan!=job||isDestroyed())return;runningScan=null;showRealScreenshots();folderToast("Safety recheck failed");});}},"Clenova-screenshot-recheck").start();
@@ -4436,6 +4439,11 @@ public final class MainActivity extends Activity {
         if(requestCode==REQUEST_APP_UNINSTALL){if(unusedUninstallPending&&!verifyingCleanup)finishUnusedUninstall(resultCode==RESULT_OK);return;}
         if(requestCode==PICK_LARGE_FOLDER){if(!downloadsPicking)return;downloadsPicking=false;if(!downloadsVisible||downloadsBusy)return;if(agentTaskOrigin&&!liveNativeAgentSession()){showAgent();return;}if(resultCode==RESULT_OK&&data!=null&&data.getData()!=null&&(largeFilesMode||clutterMode))loadLargeFolder(data.getData());else if(downloadsVisible)showDownloads();return;}
         if(requestCode==PICK_DOWNLOAD_FILES){if(!downloadsPicking)return;downloadsPicking=false;if(!downloadsVisible||downloadsBusy)return;if(agentTaskOrigin&&!liveNativeAgentSession()){showAgent();return;}if(resultCode==RESULT_OK&&data!=null)loadPickedDownloads(data);else if(agentTaskOrigin&&downloadItems.isEmpty()){appendAgent(false,"File selection cancelled. Nothing was removed.",-1);showAgent();}else if(downloadsVisible)showDownloads();return;}
+        if(isTrashRequest(requestCode)){
+            if(!dupTrashPending||verifyingCleanup||pendingTrashRequest!=requestCode)return;
+            pendingTrashRequest=-1; // Consume exactly once, including cancellation.
+            if(cleanupReceipt!=null&&receiptRequest(cleanupReceipt)!=requestCode){cleanupReceipt=null;finishMediaCleanup(false);return;}
+        }
         if(requestCode==REQUEST_HOME_PLAN_TRASH){if(!dupTrashPending||verifyingCleanup)return;if(resultCode!=RESULT_OK){dupTrashPending=false;cleanupReceipt=null;clearHomeSafetyOverlay();if(homeFinalReview&&homePlanAccessValid())renderHomeFinalReview();else showHomePlan();folderToast("Cleanup cancelled");return;}clearHomePhotoPlan();finishMediaCleanup(true);return;}
         if(requestCode==REQUEST_DUP_TRASH&&dupTrashPending&&manualDuplicates&&resultCode!=RESULT_OK){dupTrashPending=false;cleanupReceipt=null;clearFluid();if(duplicateSheet!=null)duplicateSheet.setWorkspaceLocked(false);if(scanResult!=null&&ToolAccess.full(this,ToolAccess.PHOTOS))showRealDuplicates();else{scanResult=null;openRealDuplicates(false);}folderToast("Cleanup cancelled");return;}
         if(requestCode==REQUEST_SIMILAR_TRASH&&manualSimilar&&resultCode!=RESULT_OK){dupTrashPending=false;cleanupReceipt=null;clearFluid();if(duplicateSheet!=null)duplicateSheet.setWorkspaceLocked(false);if(scanResult!=null&&ToolAccess.full(this,ToolAccess.PHOTOS))showRealSimilar();else{scanResult=null;openRealSimilar(false);}folderToast("Cleanup cancelled");return;}
@@ -4678,7 +4686,7 @@ public final class MainActivity extends Activity {
         },"Clenova-uninstall-receipt").start();
     }
     private void finishMediaCleanup(boolean approved){
-        final CleanupReceipt receipt=cleanupReceipt;dupTrashPending=false;verifyingCleanup=true;mediaVerificationPending=true;mediaVerificationApproved=approved;
+        final CleanupReceipt receipt=cleanupReceipt;pendingTrashRequest=-1;dupTrashPending=false;verifyingCleanup=true;mediaVerificationPending=true;mediaVerificationApproved=approved;
         final boolean fluid=manualMedia();if(!fluid){scanResult=null;realDupSelected.clear();realSimilarSelected.clear();realVideoSelected.clear();shotSelected.clear();}agentLiveResult=null;dupCache.evictAll();
         final boolean combined=approved&&(receipt!=null&&"Agent cleanup plan".equals(receipt.label)||receipt==null&&homeReviewOrigin&&!fluid);
         final HomeCleaningSurface cleaning;
@@ -5074,7 +5082,7 @@ public final class MainActivity extends Activity {
                     java.util.Map<String,Integer> categoryByUri=new java.util.HashMap<>();for(String id:duplicates)categoryByUri.put(id,0);for(String id:similar)categoryByUri.put(id,1);for(String id:video)categoryByUri.put(id,2);
                     cleanupReceipt=CleanupReceipt.capture(this,"Agent cleanup plan",approved,items,categoryByUri);
                     android.app.PendingIntent pending=android.provider.MediaStore.createTrashRequest(getContentResolver(),approved,true);
-                    homeReviewOrigin=true;dupTrashPending=true;showHomeWaitingForConsent();startIntentSenderForResult(pending.getIntentSender(),REQUEST_HOME_PLAN_TRASH,null,0,0,0);
+                    homeReviewOrigin=true;dupTrashPending=true;showHomeWaitingForConsent();pendingTrashRequest=REQUEST_HOME_PLAN_TRASH;startIntentSenderForResult(pending.getIntentSender(),REQUEST_HOME_PLAN_TRASH,null,0,0,0);
                 }catch(Exception e){dupTrashPending=false;cleanupReceipt=null;clearHomeSafetyOverlay();renderHomeFinalReview();folderToast("Could not open Android trash approval");}
             });
         }catch(Exception|OutOfMemoryError e){runOnUiThread(()->{if(runningScan!=job||isDestroyed()||isFinishing())return;runningScan=null;homePlanRechecking=false;clearHomeSafetyOverlay();renderHomeFinalReview();folderToast("Safety recheck failed. No files removed.");});}},"Clenova-plan-recheck").start();
