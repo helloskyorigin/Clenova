@@ -81,15 +81,18 @@ final class SmartMediaScan {
         r.limited=(includePhotos&&!photos)||(includeVideos&&!videos);
         r.imagesScanned=includePhotos&&(photos||foreground&&selected);r.videosScanned=includeVideos&&(videos||foreground&&selected);
         progress.update(0,0,0);
-        if(r.imagesScanned)read(true,all,r);if(r.videosScanned)read(false,all,r,false,LARGE_VIDEO);
+        android.app.ActivityManager am=context.getSystemService(android.app.ActivityManager.class);
+        boolean lowRam=am!=null&&am.isLowRamDevice();long heap=Runtime.getRuntime().maxMemory();
+        int rowLimit=foreground?ROW_LIMIT:PreviewWork.backgroundRows(heap,lowRam);
+        if(r.imagesScanned)read(true,all,r,false,0,rowLimit);if(r.videosScanned)read(false,all,r,false,LARGE_VIDEO,rowLimit);
         r.examined=all.size();check();
-        Map<Long,List<Item>> bySize=new HashMap<>();for(Item i:all){
+        Map<Long,List<Item>> bySize=new HashMap<>();for(Item i:all){check();
             i.protectedItem=explicitlyProtected(i)||(favorite&&!Boolean.FALSE.equals(i.favorite))||(recent&&(i.modified<=0||i.modified>=now-ProtectionPolicy.RECENT_WINDOW_MS));
             if(i.image)bySize.computeIfAbsent(i.bytes,k->new ArrayList<>()).add(i);
         }
         List<Item> hashItems=new ArrayList<>();for(List<Item> batch:bySize.values())if(batch.size()>1&&(exactEnabled||similarEnabled))hashItems.addAll(batch);
         hashItems.sort(Comparator.comparingLong((Item i)->i.bytes).thenComparing(i->i.uri.toString()));
-        Map<String,List<Item>> exact=new HashMap<>();long remaining=HASH_BUDGET;int done=0;byte[] hashBuffer=hashItems.isEmpty()?null:new byte[65536];
+        Map<String,List<Item>> exact=new HashMap<>();long remaining=foreground?HASH_BUDGET:PreviewWork.backgroundHashBudget(heap,lowRam);int done=0;byte[] hashBuffer=hashItems.isEmpty()?null:new byte[65536];
         progress.update(1,0,hashItems.size());
         for(Item i:hashItems){
             check();if(i.bytes>remaining){r.partial=true;break;}
@@ -100,7 +103,7 @@ final class SmartMediaScan {
         }
         Set<String> allocated=new HashSet<>(),exactMembers=new HashSet<>();
         for(Map.Entry<String,List<Item>> entry:exact.entrySet()){
-            List<Item> group=entry.getValue();if(group.size()<2)continue;
+            check();List<Item> group=entry.getValue();if(group.size()<2)continue;
             group.sort(Comparator.comparing((Item i)->!i.protectedItem).thenComparingLong(i->i.modified).thenComparing(i->i.uri.toString()));
             // Always retain at least one verified matching copy, even with protection toggles off.
             Item keep=group.get(0);keep.protectedItem=true;
@@ -175,7 +178,8 @@ final class SmartMediaScan {
     }
     private void read(boolean image,List<Item> out,Result r){read(image,out,r,false);}
     private void read(boolean image,List<Item> out,Result r,boolean newestFirst){read(image,out,r,newestFirst,0);}
-    private void read(boolean image,List<Item> out,Result r,boolean newestFirst,long minBytes){
+    private void read(boolean image,List<Item> out,Result r,boolean newestFirst,long minBytes){read(image,out,r,newestFirst,minBytes,ROW_LIMIT);}
+    private void read(boolean image,List<Item> out,Result r,boolean newestFirst,long minBytes,int rowLimit){
         final int start=out.size();Map<String,String> versions=new HashMap<>();
         if(Build.VERSION.SDK_INT>=30)try{for(String volume:MediaStore.getExternalVolumeNames(context))try{versions.put(volume,MediaStore.getVersion(context,volume));}catch(RuntimeException ignored){}}catch(RuntimeException ignored){}
         Uri base=image?MediaStore.Images.Media.EXTERNAL_CONTENT_URI:MediaStore.Video.Media.EXTERNAL_CONTENT_URI;
@@ -185,8 +189,9 @@ final class SmartMediaScan {
         if(!image)cols.add("duration");cols.addAll(Arrays.asList("width","height","mime_type"));if(Build.VERSION.SDK_INT>=30)cols.addAll(Arrays.asList("generation_modified","generation_added"));
         try(Cursor c=resolver.query(base,cols.toArray(new String[0]),minBytes>0?"_size >= ?":null,minBytes>0?new String[]{Long.toString(minBytes)}:null,minBytes>0?"_size DESC, _id ASC":newestFirst?"date_modified DESC, _id DESC":"_id ASC",cancel)){
             if(c==null){r.partial=true;r.failed++;return;}
+            final int d=c.getColumnIndex("duration"),w=c.getColumnIndex("width"),h=c.getColumnIndex("height"),m=c.getColumnIndex("mime_type"),g=c.getColumnIndex("generation_modified"),ga=c.getColumnIndex("generation_added");
             int read=0;while(c.moveToNext()){
-                check();if(read++>=ROW_LIMIT){r.partial=true;break;}
+                check();if(read++>=rowLimit){r.partial=true;break;}
                 long bytes=c.getLong(2);if(bytes<=0)continue;
                 String name=c.getString(1);if(name==null)name="Media";
                 String path=Build.VERSION.SDK_INT>=29?c.getString(4):null,volume=Build.VERSION.SDK_INT>=29?c.getString(5):null;
@@ -194,8 +199,7 @@ final class SmartMediaScan {
                 Uri collection=base;
                 if(Build.VERSION.SDK_INT>=29&&volume!=null)collection=image?MediaStore.Images.Media.getContentUri(volume):MediaStore.Video.Media.getContentUri(volume);
                 Item item=new Item(ContentUris.withAppendedId(collection,c.getLong(0)),name,path,volume,bytes,c.getLong(3)*1000L,image,fav);
-                {int d=c.getColumnIndex("duration"),w=c.getColumnIndex("width"),h=c.getColumnIndex("height"),m=c.getColumnIndex("mime_type"),g=c.getColumnIndex("generation_modified"),ga=c.getColumnIndex("generation_added");
-                    if(d>=0&&!c.isNull(d))item.duration=c.getLong(d);if(w>=0&&!c.isNull(w))item.width=c.getInt(w);if(h>=0&&!c.isNull(h))item.height=c.getInt(h);if(m>=0&&!c.isNull(m))item.mime=c.getString(m);if(g>=0&&!c.isNull(g))item.generation=c.getLong(g);if(ga>=0&&!c.isNull(ga))item.addedGeneration=c.getLong(ga);}
+                {if(d>=0&&!c.isNull(d))item.duration=c.getLong(d);if(w>=0&&!c.isNull(w))item.width=c.getInt(w);if(h>=0&&!c.isNull(h))item.height=c.getInt(h);if(m>=0&&!c.isNull(m))item.mime=c.getString(m);if(g>=0&&!c.isNull(g))item.generation=c.getLong(g);if(ga>=0&&!c.isNull(ga))item.addedGeneration=c.getLong(ga);}
                 out.add(item);
             }
         }catch(OperationCanceledException e){throw e;}catch(RuntimeException e){r.failed++;r.partial=true;}
