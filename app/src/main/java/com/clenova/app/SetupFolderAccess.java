@@ -18,9 +18,7 @@ final class SetupFolderAccess {
         try{
             if(uri==null||!"content".equals(uri.getScheme())||!EXTERNAL.equals(uri.getAuthority())||!DocumentsContract.isTreeUri(uri))return false;
             String id=DocumentsContract.getTreeDocumentId(uri);
-            int colon=id.indexOf(':');if(colon<0||colon==id.length()-1)return false;
-            String path=id.substring(colon+1).toLowerCase(java.util.Locale.ROOT);
-            return !path.startsWith("android");
+            return LargeFilePolicy.validFolder(id);
         }catch(RuntimeException e){return false;}
     }
     private boolean retained(Uri uri){
@@ -34,6 +32,7 @@ final class SetupFolderAccess {
         if(raw.isEmpty())return null;
         Uri uri=Uri.parse(raw);
         if(valid(uri)&&retained(uri))return uri;
+        if(retained(uri))release(uri);
         prefs().edit().remove(KEY).apply();return null;
     }
     boolean save(Intent data){
@@ -50,9 +49,13 @@ final class SetupFolderAccess {
             return true;
         }catch(RuntimeException e){return false;}
     }
-    private void release(Uri uri){
-        try{context.getContentResolver().releasePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);}
-        catch(RuntimeException ignored){}
+    private boolean release(Uri uri){
+        try{context.getContentResolver().releasePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);return !retained(uri);}
+        catch(RuntimeException ignored){return !retained(uri);}
     }
-    void clear(){Uri uri=current();if(uri!=null)release(uri);prefs().edit().clear().apply();}
+    boolean clear(){
+        String raw=prefs().getString(KEY,"");Uri uri=raw.isEmpty()?null:Uri.parse(raw);
+        if(uri!=null&&retained(uri)&&!release(uri))return false;
+        return prefs().edit().clear().commit();
+    }
 }
