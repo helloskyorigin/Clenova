@@ -56,7 +56,9 @@ PY
 start_tools(){
   adb shell am force-stop "$pkg"
   onboarding_start "$1"
-  wait_for "$1-home" 'Review plan'
+  # Home's recommendation may be off-screen or absent before a fresh review.
+  # The stable, visible Tools navigation is the route's prerequisite.
+  wait_for "$1-home" Tools
   tap "$1-home" Tools
   wait_for "$1-tools" 'Tools, selected'
 }
@@ -80,9 +82,21 @@ route(){
   local key="$1" tile="$2" heading="$3" action="$4" disabled="$5"
   find_tile "$key-entry" "$tile"
   tap "$key-entry" "$tile"
-  wait_for "$key-screen" "$action"
-  has "$key-screen" "$heading"
-  check_inner "$key-screen" "$disabled"
+  if [[ "$key" =~ ^(duplicates|similar|videos|screenshots|large-files|unused|unused-allowed)$ ]]; then
+    wait_for "$key-half" 'Expand sheet'
+    has "$key-half" "$heading"
+    tap "$key-half" 'Expand sheet'
+    wait_for "$key-expanded" 'Collapse sheet'
+    wait_for "$key-screen" "$action"
+    has "$key-screen" "$heading"
+    check_inner "$key-screen" "$disabled"
+    tap "$key-screen" 'Collapse sheet'
+    wait_for "$key-collapsed" 'Expand sheet'
+  else
+    wait_for "$key-screen" "$action"
+    has "$key-screen" "$heading"
+    check_inner "$key-screen" "$disabled"
+  fi
   adb shell input keyevent 4
   wait_for "$key-return" 'Tools, selected'
   echo "PASS navigation and safe initial state: $tile" | tee -a "$dir/results.txt"
@@ -92,11 +106,15 @@ adb shell pm grant "$pkg" android.permission.READ_MEDIA_VIDEO
 adb shell appops set "$pkg" GET_USAGE_STATS ignore
 start_tools all
 route duplicates 'Duplicates' 'Duplicates' 'Clean' 'Clean'
-route similar 'Similar photos' 'Similar photos' 'Delete' 'Delete'
-route videos 'Large videos' 'Large videos' 'Delete' 'Delete'
-route screenshots 'Screenshots' 'Screenshots' 'Delete' 'Delete'
-route large-files 'Large files' 'Large files' 'Choose files' 'Delete'
+route similar 'Similar photos' 'Similar photos' 'Clean' 'Clean'
+route videos 'Large videos' 'Large videos' 'Clean' 'Clean'
+route screenshots 'Screenshots' 'Screenshots' 'Clean' 'Clean'
+route large-files 'Large files' 'Large files' 'Choose files' 'Clean'
 route unused 'Unused apps' 'Unused apps' 'Usage access required' ''
+# Check the real Usage Access path without uninstalling any packages.
+adb shell appops set "$pkg" GET_USAGE_STATS allow
+route unused-allowed 'Unused apps' 'Unused apps' 'Clean' 'Clean'
+adb shell appops set "$pkg" GET_USAGE_STATS ignore
 route swipe 'Swipe photos' 'Swipe Photos' 'No photos available' ''
 route photo 'Photo compressor' 'Photo Compressor' 'Choose photos' 'Continue →'
 route video 'Video compressor' 'Video Compressor' 'Browse files' ''
