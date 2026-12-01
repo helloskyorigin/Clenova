@@ -2,6 +2,22 @@
 
 Current source: native Java Android app with real device overview, permission-scoped media and file review, explicit cleanup approval, local history, Agent and optional private Groq relay, and read-only scheduled Autopilot. No subscription or billing is enabled. Phase 56 focuses on polishing existing screens, branding, resource use and error handling without adding features. Live relay credentials and complete device/runtime verification remain pending. The sections below describe historical implementation milestones; early sample-only descriptions are not the current product status.
 
+## Agent Phase 12 — Release verification gate
+
+All twelve Agent development phases have source implementations. This does not certify the app for production. The private AI relay remains debug-only; no live relay, billing or public distribution has been verified.
+
+Run the seven dependency-free Agent regression suites with JDK 17:
+
+```bash
+bash scripts/agent-release-check.sh
+```
+
+The **Agent release verification** GitHub Actions workflow runs those suites, builds the debug APK and instrumentation APK, runs Android lint, and builds an unsigned release APK. A green workflow is a build gate, not proof of runtime correctness. Do not publish automatically.
+
+Before shipping, record successful tests on Android 11, 13, 14 and 15 (including selected-only access), and Android 8–10 review-only behavior. Use disposable media fixtures and verify protected files, retained duplicate copies, denial/cancellation, stale permissions, rotation/recreation, background interruption, Android Trash consent, and no recovery claim without evidence. Validate all manual tools, actual compression output playback and saving, Autopilot schedule/notification behavior, low-memory conditions, and accessibility in light/dark themes. Exercise the optional relay with test credentials only. Review production signing, target SDK/distribution requirements, privacy disclosures and public listing before release.
+
+The older Agent smoke script assumes that tapping a suggestion leaves a proposal rather than starting a task; its assertions need adjustment for the task-first flow before treating it as a release gate.
+
 ## Historical Home design phase
 
 The initial Home prototype used sample storage and cleanup metrics. Those were design fixtures, not actual device measurements.
