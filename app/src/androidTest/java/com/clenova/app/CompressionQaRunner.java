@@ -47,6 +47,33 @@ public final class CompressionQaRunner extends Instrumentation {
             require(PhotoCompressionEngine.matches(c,out),"saved photo hash");require(Arrays.equals(original,bytes(uri)),"photo original unchanged");
         }
     }
+    private void photoEdgeCases()throws Exception{
+        Context c=getTargetContext();
+        // Transparent pixels must become white when explicitly converting to JPEG.
+        Bitmap alpha=Bitmap.createBitmap(64,32,Bitmap.Config.ARGB_8888);
+        ByteArrayOutputStream png=new ByteArrayOutputStream();
+        try{alpha.eraseColor(Color.TRANSPARENT);require(alpha.compress(Bitmap.CompressFormat.PNG,100,png),"alpha fixture");}finally{alpha.recycle();}
+        byte[] original=png.toByteArray();Uri src=fixture(false,"clenova-alpha-"+UUID.randomUUID()+".png","image/png",original);
+        PhotoCompressionEngine.Output jpeg=PhotoCompressionEngine.compress(c,PhotoCompressionEngine.inspect(c,src),PhotoCompressionEngine.Preset.HIGH,PhotoCompressionEngine.Format.JPEG);
+        temporary.add(jpeg.file);require(jpeg.width==64&&jpeg.height==32,"small image not enlarged");
+        Bitmap decoded=BitmapFactory.decodeFile(jpeg.file.getAbsolutePath());require(decoded!=null,"JPEG decode");
+        try{int pixel=decoded.getPixel(16,16);require(Color.red(pixel)>245&&Color.green(pixel)>245&&Color.blue(pixel)>245,"transparent pixels flattened to white");}finally{decoded.recycle();}
+        // A same-length corrupted private temporary file must fail before creating a destination.
+        try(RandomAccessFile f=new RandomAccessFile(jpeg.file,"rw")){int first=f.read();f.seek(0);f.write(first^1);}
+        boolean rejected=false;try{Uri unexpected=PhotoCompressionEngine.save(c,jpeg,null);owned.add(unexpected);}catch(IOException expected){rejected=true;}
+        require(rejected,"corrupt output rejected");require(Arrays.equals(original,bytes(src)),"alpha original unchanged");
+        File rotated=File.createTempFile("clenova-qa-orientation-",".jpg",c.getCacheDir());temporary.add(rotated);
+        Bitmap base=Bitmap.createBitmap(160,80,Bitmap.Config.ARGB_8888);
+        try{base.eraseColor(Color.BLUE);try(OutputStream stream=new FileOutputStream(rotated)){require(base.compress(Bitmap.CompressFormat.JPEG,95,stream),"orientation fixture");}}finally{base.recycle();}
+        android.media.ExifInterface exif=new android.media.ExifInterface(rotated.getAbsolutePath());
+        exif.setAttribute(android.media.ExifInterface.TAG_ORIENTATION,Integer.toString(android.media.ExifInterface.ORIENTATION_ROTATE_90));exif.saveAttributes();
+        byte[] rotatedBytes=read(new FileInputStream(rotated));
+        Uri oriented=fixture(false,"clenova-oriented-"+UUID.randomUUID()+".jpg","image/jpeg",rotatedBytes);
+        PhotoCompressionEngine.Output output=PhotoCompressionEngine.compress(c,PhotoCompressionEngine.inspect(c,oriented),PhotoCompressionEngine.Preset.HIGH,PhotoCompressionEngine.Format.ORIGINAL);
+        temporary.add(output.file);require(output.width==80&&output.height==160,"EXIF orientation preserved in output pixels");
+        Uri saved=PhotoCompressionEngine.save(c,output,null);owned.add(saved);output.saved=saved;
+        require(PhotoCompressionEngine.matches(c,output),"orientation output saved hash");require(Arrays.equals(rotatedBytes,bytes(oriented)),"oriented original unchanged");
+    }
     private void video()throws Exception{
         Context c=getTargetContext();byte[] original=read(getContext().getAssets().open("compression_fixture.mp4"));
         Uri uri=fixture(true,"clenova-compression-qa-"+UUID.randomUUID()+".mp4","video/mp4",original);
@@ -73,7 +100,7 @@ public final class CompressionQaRunner extends Instrumentation {
     }
     @Override public void onStart(){
         Bundle result=new Bundle();int code=Activity.RESULT_CANCELED;
-        try{photos();video();result.putString("compression_qa","PASS");code=Activity.RESULT_OK;}
+        try{photos();photoEdgeCases();video();result.putString("compression_qa","PASS");code=Activity.RESULT_OK;}
         catch(Throwable e){result.putString("compression_qa","FAIL");result.putString("error",android.util.Log.getStackTraceString(e));}
         finally{for(Uri uri:owned)try{getTargetContext().getContentResolver().delete(uri,null,null);}catch(Exception ignored){}for(File f:temporary)f.delete();finish(code,result);}
     }

@@ -123,9 +123,15 @@ public final class PhotoCompressorActivity extends Activity {
                 Map<String,PhotoCompressionEngine.Source> current=new HashMap<>();for(PhotoCompressionEngine.Source s:gallery)current.put(key(s),s);
                 // Refresh removes stale gallery selections; explicit picker grants remain separate.
                 selected.entrySet().removeIf(e->e.getValue().original!=null&&!current.containsKey(e.getKey()));
-                for(String k:new ArrayList<>(selected.keySet()))if(selected.get(k).original!=null){PhotoCompressionEngine.Source old=selected.get(k),now=current.get(k);if(now==null||!SmartMediaScan.sameIdentity(old.original,now.original)||!old.version.equals(now.version))selected.remove(k);else selected.put(k,now);}
+                for(String k:new ArrayList<>(selected.keySet()))if(selected.get(k).original!=null){PhotoCompressionEngine.Source old=selected.get(k),now=current.get(k);if(now==null||!sameReadOnlySource(old,now))selected.remove(k);else selected.put(k,now);}
                 if(phase==GALLERY)showGallery();});
         }catch(Exception|OutOfMemoryError e){runOnUiThread(()->{if(destroyed||token!=epoch)return;scanner=null;loading=false;error="Could not load photos. Browse files or refresh.";if(phase==GALLERY)showGallery();});}});
+    }
+    private boolean sameReadOnlySource(PhotoCompressionEngine.Source old,PhotoCompressionEngine.Source now){
+        if(old.original==null||now.original==null)return false;
+        if(Build.VERSION.SDK_INT>=30)return SmartMediaScan.sameIdentity(old.original,now.original)&&old.version.equals(now.version);
+        // API 26–29 lacks generation/version identity. These are copy-only selections.
+        return old.uri.equals(now.uri)&&old.bytes>0&&old.bytes==now.bytes&&old.original.modified>0&&old.original.modified==now.original.modified&&old.original.width==now.original.width&&old.original.height==now.original.height&&Objects.equals(old.name,now.name)&&Objects.equals(old.mime,now.mime);
     }
     private List<PhotoCompressionEngine.Source> visible(){
         LinkedHashMap<String,PhotoCompressionEngine.Source> map=new LinkedHashMap<>();for(PhotoCompressionEngine.Source s:gallery)map.put(key(s),s);for(PhotoCompressionEngine.Source s:selected.values())map.put(key(s),s);
