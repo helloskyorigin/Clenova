@@ -13,16 +13,16 @@ import java.util.*;
 
 /** Foreground, local review of launcher-visible apps with observed usage. */
 final class UnusedAppScan {
-    static final long DAY=86400000L;
+    static final long DAY=UnusedAppPolicy.DAY;
     static final int LIMIT=250;
     static final class Item {
-        final String pkg,name;final long firstInstall,updated,lastUsed,appBytes,dataBytes,cacheBytes;
+        final String pkg,name;final long firstInstall,updated,lastUsed,appBytes,dataBytes,cacheBytes,version;final int uid;
         final Bitmap icon;
-        Item(String pkg,String name,long first,long updated,long last,long app,long data,long cache,Bitmap icon){
-            this.pkg=pkg;this.name=name;firstInstall=first;this.updated=updated;lastUsed=last;appBytes=app;dataBytes=data;cacheBytes=cache;this.icon=icon;
+        Item(String pkg,String name,long first,long updated,long last,long app,long data,long cache,long version,int uid,Bitmap icon){
+            this.pkg=pkg;this.name=name;firstInstall=first;this.updated=updated;lastUsed=last;appBytes=app;dataBytes=data;cacheBytes=cache;this.icon=icon;this.version=version;this.uid=uid;
         }
-        long bytes(){return appBytes<0||dataBytes<0?-1:appBytes+dataBytes;}
-        long days(long now){return Math.max(0,(now-Math.max(lastUsed,updated))/DAY);}
+        long bytes(){return UnusedAppPolicy.totalBytes(appBytes,dataBytes);}
+        long days(long now){return UnusedAppPolicy.inactiveDays(now,firstInstall,updated,lastUsed);}
     }
     static final class Result {
         final List<Item> items=new ArrayList<>();int unknown,checked;boolean partial,allowed;
@@ -39,7 +39,7 @@ final class UnusedAppScan {
         Set<String> protectedNames=new HashSet<>();protectedNames.add(context.getPackageName());
         Intent home=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
         for(ResolveInfo info:pm.queryIntentActivities(home,0))if(info.activityInfo!=null)protectedNames.add(info.activityInfo.packageName);
-        for(Intent intent:new Intent[]{new Intent(Intent.ACTION_DIAL),new Intent(Intent.ACTION_SENDTO,android.net.Uri.parse("smsto:"))}){
+        for(Intent intent:new Intent[]{new Intent(Intent.ACTION_DIAL),new Intent(Intent.ACTION_SENDTO,android.net.Uri.parse("smsto:")),new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://example.com")).addCategory(Intent.CATEGORY_BROWSABLE)}){
             ResolveInfo info=pm.resolveActivity(intent,PackageManager.MATCH_DEFAULT_ONLY);if(info!=null&&info.activityInfo!=null)protectedNames.add(info.activityInfo.packageName);
         }
         DevicePolicyManager dpm=context.getSystemService(DevicePolicyManager.class);
@@ -53,8 +53,13 @@ final class UnusedAppScan {
         return protectedNames;
     }
     private boolean eligible(ApplicationInfo ai,Set<String> protectedNames){
-        return ai!=null&&ai.enabled&&(ai.flags&(ApplicationInfo.FLAG_SYSTEM|ApplicationInfo.FLAG_UPDATED_SYSTEM_APP))==0&&!protectedNames.contains(ai.packageName);
+        return ai!=null&&ai.enabled&&(ai.flags&(ApplicationInfo.FLAG_SYSTEM|ApplicationInfo.FLAG_UPDATED_SYSTEM_APP))==0&&(ai.flags&ApplicationInfo.FLAG_INSTALLED)!=0&&!protectedNames.contains(ai.packageName);
     }
+    private boolean profileAllowsUninstall(){
+        UserManager users=context.getSystemService(UserManager.class);
+        try{return users!=null&&!users.isManagedProfile()&&!users.hasUserRestriction(UserManager.DISALLOW_UNINSTALL_APPS);}catch(RuntimeException e){return false;}
+    }
+    private static long version(PackageInfo info){return Build.VERSION.SDK_INT>=28?info.getLongVersionCode():info.versionCode;}
     private Map<String,UsageStats> history(long now){
         UsageStatsManager usm=context.getSystemService(UsageStatsManager.class);
         if(usm==null)return Collections.emptyMap();
@@ -66,7 +71,7 @@ final class UnusedAppScan {
         long last=stats.getLastTimeUsed();
         // Foreground use or, where available, visible activity/foreground service activity.
         if(Build.VERSION.SDK_INT>=29)last=Math.max(last,Math.max(stats.getLastTimeVisible(),stats.getLastTimeForegroundServiceUsed()));
-        if(last<=0||last>now||last<info.firstInstallTime||last<now-180*DAY)return -1;
+        if(!UnusedAppPolicy.validHistory(now,info.firstInstallTime,info.lastUpdateTime,last))return -1;
         // Do not suggest newly updated apps based on pre-update inactivity.
         return last;
     }
@@ -75,7 +80,10 @@ final class UnusedAppScan {
     }
     Result run(CancellationSignal cancel){
         Result result=new Result();result.allowed=allowed(context);if(!result.allowed)return result;
-        long now=System.currentTimeMillis();Map<String,UsageStats> history=history(now);Set<String> protectedNames;
+        if(!profileAllowsUninstall()){result.partial=true;return result;}
+        long now=System.currentTimeMillis();Map<String,UsageStats> history;Set<String> protectedNames;
+        try{history=history(now);}catch(RuntimeException e){result.partial=true;return result;}
+        if(history.isEmpty())result.partial=true;
         try{protectedNames=protectedPackages();}catch(RuntimeException unavailable){result.partial=true;return result;}
         Intent launcher=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
         List<ResolveInfo> launchers=pm.queryIntentActivities(launcher,0);
@@ -84,21 +92,21 @@ final class UnusedAppScan {
         for(String pkg:packages){
             cancel.throwIfCanceled();if(result.checked>=LIMIT){result.partial=true;break;}result.checked++;
             try{PackageInfo info=pm.getPackageInfo(pkg,0);ApplicationInfo ai=info.applicationInfo;if(!eligible(ai,protectedNames))continue;
-                long last=lastUsed(history,info,now);if(last<=0){result.unknown++;continue;}if(now-Math.max(last,info.lastUpdateTime)<30*DAY)continue;
+                long last=lastUsed(history,info,now);if(last<=0){result.unknown++;continue;}if(!UnusedAppPolicy.eligible(now,info.firstInstallTime,info.lastUpdateTime,last,30))continue;
                 long app=-1,data=-1,cache=-1;
-                if(storage!=null&&info.sharedUserId==null)try{StorageStats stats=storage.queryStatsForPackage(ai.storageUuid,pkg,android.os.Process.myUserHandle());app=stats.getAppBytes();data=stats.getDataBytes();cache=stats.getCacheBytes();}catch(Exception ignored){}
-                CharSequence label=pm.getApplicationLabel(ai);result.items.add(new Item(pkg,label.toString(),info.firstInstallTime,info.lastUpdateTime,last,app,data,cache,icon(ai)));
+                if(storage!=null&&info.sharedUserId==null)try{StorageStats stats=storage.queryStatsForPackage(ai.storageUuid,pkg,android.os.Process.myUserHandle());long a=stats.getAppBytes(),d=stats.getDataBytes(),c=stats.getCacheBytes();if(UnusedAppPolicy.totalBytes(a,d)>=0){app=a;data=d;cache=c>=0&&c<=d?c:-1;}}catch(Exception ignored){}
+                CharSequence label=pm.getApplicationLabel(ai);result.items.add(new Item(pkg,label==null?pkg:label.toString(),info.firstInstallTime,info.lastUpdateTime,last,app,data,cache,version(info),ai.uid,icon(ai)));
             }catch(PackageManager.NameNotFoundException|RuntimeException e){result.partial=true;}
         }
         cancel.throwIfCanceled();if(!allowed(context)){result.items.clear();result.allowed=false;}return result;
     }
     boolean stillEligible(Item old,int days){
-        if(!allowed(context))return false;
+        if(old==null||!allowed(context)||!profileAllowsUninstall())return false;
         try{long now=System.currentTimeMillis();PackageInfo info=pm.getPackageInfo(old.pkg,0);
-            if(!eligible(info.applicationInfo,protectedPackages())||info.firstInstallTime!=old.firstInstall||info.lastUpdateTime!=old.updated)return false;
+            if(!eligible(info.applicationInfo,protectedPackages())||info.firstInstallTime!=old.firstInstall||info.lastUpdateTime!=old.updated||version(info)!=old.version||info.applicationInfo.uid!=old.uid)return false;
             Intent launch=pm.getLaunchIntentForPackage(old.pkg);if(launch==null)return false;
             long last=lastUsed(history(now),info,now);
-            return last==old.lastUsed&&last>0&&now-Math.max(last,info.lastUpdateTime)>=days*DAY;
+            return allowed(context)&&last==old.lastUsed&&UnusedAppPolicy.eligible(now,info.firstInstallTime,info.lastUpdateTime,last,days);
         }catch(Exception e){return false;}
     }
 }

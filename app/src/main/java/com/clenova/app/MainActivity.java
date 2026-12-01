@@ -2624,14 +2624,14 @@ public final class MainActivity extends Activity {
         scanResult=null;unusedVisible=true;unusedReview=false;unusedDays=30;unusedSort=0;unusedPage=0;unusedSelected.clear();unusedKeep.clear();refreshUnusedApps();
     }
     private void refreshUnusedApps(){
-        if(unusedSignal!=null)unusedSignal.cancel();unusedSelected.clear();unusedReview=false;unusedPage=0;unusedResult=null;
+        if(unusedUninstallPending||manualUninstallActive||verifyingCleanup)return;if(unusedSignal!=null)unusedSignal.cancel();unusedSignal=null;unusedGeneration++;unusedSelected.clear();unusedReview=false;unusedPage=0;unusedResult=null;
         if(!UnusedAppScan.allowed(this)){showUnusedPermission();return;}
         final android.os.CancellationSignal signal=new android.os.CancellationSignal();unusedSignal=signal;final int generation=++unusedGeneration;
         LinearLayout root=scanShell("Unused apps",this::leaveAgentTool),body=scanBody(root);add(body,centered("Checking app usage",20,INK,600),-1,-2);space(body,12);add(body,new android.widget.ProgressBar(this),dp(42),dp(42));space(body,12);add(body,centered("Your apps stay installed during scanning.",13,GRAY,400),-1,-2);if(manualUnused)presentDuplicateWorkspace(root,"Unused apps",false,true,this::leaveAgentTool);else setContentView(root);
         new Thread(()->{try{
             UnusedAppScan.Result result=new UnusedAppScan(this).run(signal);
             runOnUiThread(()->{if(generation!=unusedGeneration||isDestroyed()||!unusedVisible)return;unusedSignal=null;unusedResult=result;if(result.allowed)showUnusedApps();else showUnusedPermission();});
-        }catch(Exception e){runOnUiThread(()->{if(generation!=unusedGeneration||isDestroyed()||!unusedVisible)return;unusedSignal=null;showUnusedPermission();folderToast("App usage could not be read");});}},"Clenova-app-usage").start();
+        }catch(Exception|OutOfMemoryError e){runOnUiThread(()->{if(generation!=unusedGeneration||isDestroyed()||!unusedVisible)return;unusedSignal=null;unusedResult=new UnusedAppScan.Result();unusedResult.allowed=UnusedAppScan.allowed(this);unusedResult.partial=true;showUnusedApps();folderToast("App usage could not be read");});}},"Clenova-app-usage").start();
     }
     private void showUnusedPermission(){
         unusedVisible=true;unusedReview=false;
@@ -2660,9 +2660,9 @@ public final class MainActivity extends Activity {
     }
     private void showUnusedApps(){
         dismissUnusedDetailSheet();clearFluid();
-        if(!UnusedAppScan.allowed(this)||unusedResult==null){showUnusedPermission();return;}
+        if(!UnusedAppScan.allowed(this)||unusedResult==null){unusedSelected.clear();unusedResult=null;showUnusedPermission();return;}
         unusedVisible=true;unusedReview=false;java.util.List<UnusedAppScan.Item> list=visibleUnused();
-        if(manualUnused){showManualUnusedApps(list);return;}
+        if(manualUnused){pruneUnusedSelection(list);showManualUnusedApps(list);return;}
         LinearLayout root=scanShell("Unused apps",this::leaveAgentTool),body=scanBody(root),hero=card(),summary=row(),labels=column();
         long total=0;int unknownSize=0;for(UnusedAppScan.Item i:list){if(i.bytes()<0)unknownSize++;else total+=i.bytes();}
         add(labels,txt("Known storage occupied",13,GRAY,400),-1,-2);space(labels,6);add(labels,txt(scanBytes(total),32,INK,700),-1,-2);space(labels,5);add(labels,txt(list.size()+" "+tr("rarely used apps"),12,GRAY,400),-1,-2);if(unknownSize>0){space(labels,4);add(labels,txt(unknownSize+" "+tr("sizes unavailable"),11,GRAY,400),-1,-2);}weight(summary,labels);gap(summary,8);
@@ -2686,38 +2686,56 @@ public final class MainActivity extends Activity {
         if(unusedResult.partial){space(body,5);add(body,txt("Partial scan results",12,GRAY,500),-1,-2);}space(body,8);scanButton(body,"Refresh",false,this::refreshUnusedApps);
         LinearLayout footer=row();footer.setBackground(round(WHITE,18));pad(footer,13,10);LinearLayout selected=column();add(selected,count,-1,-2);space(selected,4);add(selected,amount,-1,-2);weight(footer,selected);gap(footer,8);tap(review,BLUE,24,this::showUnusedReview);review.setPadding(dp(12),0,dp(12),0);add(footer,review,-2,dp(46));add(root,footer,-1,-2);space(root,7);add(root,centered("Nothing uninstalled without your approval.",11,GRAY,400),-1,-2);unusedFooter(count,amount,review);setContentView(root);
     }
+    private void pruneUnusedSelection(java.util.List<UnusedAppScan.Item> list){java.util.Set<String> eligible=new java.util.HashSet<>();for(UnusedAppScan.Item item:list)if(!unusedKeep.contains(item.pkg))eligible.add(item.pkg);unusedSelected.retainAll(eligible);}
+    private void toggleManualUnused(UnusedAppScan.Item item){if(item==null||unusedKeep.contains(item.pkg)||unusedSignal!=null||manualUninstallActive||unusedUninstallPending||verifyingCleanup||!UnusedAppScan.allowed(this))return;if(!unusedSelected.remove(item.pkg)){if(unusedSelected.size()>=UnusedAppPolicy.MAX_BATCH){folderToast("Select up to 20 apps at a time");return;}unusedSelected.add(item.pkg);}}
     private void showManualUnusedApps(java.util.List<UnusedAppScan.Item> list){
-        LinearLayout root=column(),body=scanBody(root);body.setPadding(0,dp(4),0,dp(8));long total=0;int unknown=0;for(UnusedAppScan.Item item:list){if(item.bytes()<0)unknown++;else total+=item.bytes();}
-        LinearLayout hero=column();hero.setBackground(round(BG,UiPolish.CARD_RADIUS));pad(hero,14,13);LinearLayout top=row(),copy=column();add(copy,txt(unknown==list.size()&&unknown>0?tr("Unknown"):scanBytes(total)+(unknown>0?" +":""),32,INK,700),-1,-2);space(copy,4);add(copy,txt(list.size()+" "+tr("unused apps"),12,GRAY,500),-1,-2);if(unknown>0)add(copy,txt(unknown+" "+tr("sizes unavailable"),11,GRAY,400),-1,-2);weight(top,copy);FrameLayout mark=new FrameLayout(this);mark.setBackground(round(PALE,14));mark.addView(new Glyph(this,"apps",BLUE),new FrameLayout.LayoutParams(dp(28),dp(28),Gravity.CENTER));add(top,mark,dp(50),dp(50));add(hero,top,-1,-2);add(body,hero,-1,-2);space(body,10);
+        LinearLayout root=column(),body=scanBody(root);body.setPadding(0,dp(4),0,dp(8));long total=0;int unknown=0,eligibleCount=0;for(UnusedAppScan.Item item:list)if(!unusedKeep.contains(item.pkg)){eligibleCount++;if(item.bytes()<0||total>Long.MAX_VALUE-item.bytes())unknown++;else total+=item.bytes();}
+        LinearLayout hero=column();hero.setBackground(round(BG,UiPolish.CARD_RADIUS));pad(hero,14,13);LinearLayout top=row(),copy=column();add(copy,txt(unknown==eligibleCount&&unknown>0?tr("Unknown"):scanBytes(total)+(unknown>0?" +":""),32,INK,700),-1,-2);space(copy,4);add(copy,txt(eligibleCount+" "+tr("unused apps"),12,GRAY,500),-1,-2);if(unknown>0)add(copy,txt(unknown+" "+tr("sizes unavailable"),11,GRAY,400),-1,-2);weight(top,copy);FrameLayout mark=new FrameLayout(this);mark.setBackground(round(PALE,14));mark.addView(new Glyph(this,"apps",BLUE),new FrameLayout.LayoutParams(dp(28),dp(28),Gravity.CENTER));add(top,mark,dp(50),dp(50));add(hero,top,-1,-2);add(body,hero,-1,-2);space(body,10);
         LinearLayout filters=row();for(int day:new int[]{30,60,90}){if(day!=30)gap(filters,7);boolean chosen=unusedDays==day;TextView chip=centered(day+"+ "+tr("days"),12,chosen?Color.WHITE:INK,600);tap(chip,chosen?BLUE:BG,12,()->{if(unusedDays==day)return;unusedDays=day;unusedSelected.retainAll(visibleUnused().stream().map(i->i.pkg).collect(java.util.stream.Collectors.toSet()));unusedPage=0;showUnusedApps();});chip.setSelected(chosen);markNavigationRole(chip);filters.addView(chip,new LinearLayout.LayoutParams(0,dp(40),1f));}add(body,filters,-1,-2);space(body,8);
         String[] sorts={"Largest first","Least recently used","Name"};LinearLayout toolbar=row();TextView sort=centered(tr(sorts[unusedSort])+"  ▾",13,INK,500);sort.setPadding(dp(9),0,dp(9),0);sort.setContentDescription(tr("Sort apps")+", "+tr(sorts[unusedSort]));
         tap(sort,WHITE,18,()->privacyDialog().setTitle(tr("Sort apps")).setSingleChoiceItems(new String[]{tr(sorts[0]),tr(sorts[1]),tr(sorts[2])},unusedSort,(dialog,which)->{unusedSort=which;unusedPage=0;dialog.dismiss();showUnusedApps();}).setNegativeButton(tr("Cancel"),null).show());add(toolbar,sort,-2,dp(44));stretch(toolbar);add(toolbar,UiKit.headerIcon(this,"refresh",tr("Refresh unused apps"),BLUE,dark,()->{if(!manualUninstallActive&&!unusedUninstallPending&&!verifyingCleanup)refreshUnusedApps();}),dp(44),dp(44));
-        TextView select=centered("",13,BLUE,600);tap(select,BG,8,()->{if(!unusedSelected.isEmpty())unusedSelected.clear();else for(UnusedAppScan.Item item:list)if(!unusedKeep.contains(item.pkg))unusedSelected.add(item.pkg);showUnusedApps();});add(toolbar,select,-2,dp(44));add(body,toolbar,-1,-2);space(body,8);
+        TextView select=centered("",13,BLUE,600);tap(select,BG,8,()->{if(!unusedSelected.isEmpty())unusedSelected.clear();else for(UnusedAppScan.Item item:list){if(unusedSelected.size()>=UnusedAppPolicy.MAX_BATCH)break;if(!unusedKeep.contains(item.pkg))unusedSelected.add(item.pkg);}showUnusedApps();});add(toolbar,select,-2,dp(44));add(body,toolbar,-1,-2);space(body,8);
         TextView amount=txt("",23,INK,700),count=txt("",12,GRAY,400),uninstall=centered("Clean",16,Color.WHITE,600);
-        Runnable update=()->{unusedFooter(count,amount,uninstall);select.setText(tr(unusedSelected.isEmpty()?"Select all":"Deselect all"));boolean eligible=false;for(UnusedAppScan.Item item:list)if(!unusedKeep.contains(item.pkg))eligible=true;select.setEnabled(eligible||!unusedSelected.isEmpty());};
+        Runnable update=()->{unusedFooter(count,amount,uninstall);int eligible=0;for(UnusedAppScan.Item item:list)if(!unusedKeep.contains(item.pkg))eligible++;select.setText(tr(unusedSelected.isEmpty()?(eligible>UnusedAppPolicy.MAX_BATCH?"Select 20":"Select all"):"Deselect all"));select.setEnabled(eligible>0||!unusedSelected.isEmpty());boolean enabled=UnusedAppPolicy.validBatch(unusedSelected.size())&&UnusedAppScan.allowed(this)&&!manualUninstallActive&&!unusedUninstallPending&&!verifyingCleanup;uninstall.setEnabled(enabled);uninstall.setAlpha(enabled?1f:.45f);};
         int perPage=15,pages=Math.max(1,(list.size()+perPage-1)/perPage);unusedPage=Math.max(0,Math.min(unusedPage,pages-1));LinearLayout group=column();pad(group,0,4);
-        if(list.isEmpty()){pad(group,16,20);add(group,centered("No rarely used apps found",17,INK,600),-1,-2);space(group,7);add(group,centered("Available Android usage history may be incomplete.",12,GRAY,400),-1,-2);}
+        if(list.isEmpty()){pad(group,16,20);add(group,centered(unusedResult.partial||unusedResult.unknown>0?"No verified inactive apps available":"No rarely used apps found",17,INK,600),-1,-2);space(group,7);add(group,centered("Available Android usage history may be incomplete.",12,GRAY,400),-1,-2);}
         for(int n=unusedPage*perPage;n<Math.min(list.size(),(unusedPage+1)*perPage);n++){if(n>unusedPage*perPage)thinRule(group);add(group,manualUnusedRow(list.get(n),update),-1,-2);}add(body,group,-1,-2);space(body,9);
         if(pages>1){LinearLayout pager=row();TextView prev=centered("Previous",13,BLUE,600),next=centered("Next",13,BLUE,600);tap(prev,WHITE,10,()->{unusedPage--;showUnusedApps();});prev.setEnabled(unusedPage>0);tap(next,WHITE,10,()->{unusedPage++;showUnusedApps();});next.setEnabled(unusedPage+1<pages);weight(pager,prev);weight(pager,centered((unusedPage+1)+" / "+pages,12,GRAY,400));weight(pager,next);add(body,pager,-1,dp(44));}
         if(unusedResult.unknown>0)add(body,txt(unusedResult.unknown+" "+tr("apps with unknown usage excluded"),12,GRAY,400),-1,-2);if(unusedResult.partial)add(body,txt("Partial scan results",12,GRAY,500),-1,-2);
         add(body,txt("Filters use last observed use and last update. System and essential apps are excluded.",11,GRAY,400),-1,-2);
         thinRule(root);space(root,8);LinearLayout footer=row(),metric=column();add(metric,amount,-1,-2);space(metric,3);add(metric,count,-1,-2);weight(footer,metric);gap(footer,10);
-        tap(uninstall,BLUE,UiPolish.BUTTON_RADIUS,this::beginManualUninstall);FluidCleanOverlay.markAction(uninstall);footer.addView(uninstall,new LinearLayout.LayoutParams(0,dp(52),1f));add(root,footer,-1,-2);space(root,5);add(root,centered("Uninstall may permanently remove app data.",11,GRAY,500),-1,-2);update.run();presentDuplicateWorkspace(root,"Unused apps",false,false,this::leaveAgentTool);
+        tap(uninstall,BLUE,UiPolish.BUTTON_RADIUS,()->showManualUnusedReview(0));uninstall.setContentDescription(tr("Clean"));FluidCleanOverlay.markAction(uninstall);footer.addView(uninstall,new LinearLayout.LayoutParams(0,dp(52),1f));add(root,footer,-1,-2);space(root,5);add(root,centered("Uninstall may permanently remove app data.",11,GRAY,500),-1,-2);update.run();presentDuplicateWorkspace(root,"Unused apps",false,false,this::leaveAgentTool);
     }
     private LinearLayout manualUnusedRow(UnusedAppScan.Item item,Runnable changed){
         LinearLayout line=row();FluidCleanOverlay.mark(line,item.pkg);line.setMinimumHeight(dp(72));line.setPadding(0,dp(7),0,dp(7));View icon=unusedIcon(item,44);icon.setOnClickListener(v->showUnusedSheet(item));add(line,icon,dp(48),dp(48));gap(line,10);
         LinearLayout details=column();TextView name=txt(item.name,14,INK,600);name.setMaxLines(1);name.setEllipsize(android.text.TextUtils.TruncateAt.END);add(details,name,-1,-2);space(details,3);add(details,txt(appStorage(item.bytes()),13,INK,600),-1,-2);space(details,3);add(details,txt(lastUsedLabel(item),11,GRAY,400),-1,-2);tap(details,WHITE,8,()->showUnusedSheet(item));weight(line,details);gap(line,4);
         FrameLayout hit=new FrameLayout(this);boolean locked=unusedKeep.contains(item.pkg);Runnable render=()->{boolean chosen=unusedSelected.contains(item.pkg);hit.removeAllViews();hit.addView(new Glyph(this,locked?"lock":chosen?"selected":"unselected",locked?GRAY:chosen?BLUE:0xffa3a3ad),new FrameLayout.LayoutParams(dp(24),dp(24),Gravity.CENTER));hit.setSelected(chosen);hit.setContentDescription(item.name+", "+tr(locked?"Keep":chosen?"Selected":"Not selected"));};
-        if(!locked){hit.setOnClickListener(v->{if(!unusedSelected.remove(item.pkg))unusedSelected.add(item.pkg);render.run();changed.run();});markNavigationRole(hit);}render.run();add(line,hit,dp(44),dp(44));return line;
+        if(!locked){hit.setOnClickListener(v->{toggleManualUnused(item);render.run();changed.run();});markNavigationRole(hit);}render.run();add(line,hit,dp(44),dp(44));return line;
     }
-    private void beginManualUninstall(){
-        if(!UnusedAppScan.allowed(this)||unusedResult==null||unusedSelected.isEmpty()||unusedSignal!=null||unusedUninstallPending||manualUninstallActive||verifyingCleanup)return;
+    private void showManualUnusedReview(int page){
+        if(!manualUnused||!overviewForeground||duplicateSheet==null||unusedResult==null||unusedSignal!=null||manualUninstallActive||unusedUninstallPending||verifyingCleanup||!UnusedAppScan.allowed(this))return;
+        java.util.List<UnusedAppScan.Item> visible=visibleUnused();pruneUnusedSelection(visible);
+        if(!UnusedAppPolicy.validBatch(unusedSelected.size())){showUnusedApps();return;}
+        final java.util.Set<String> approved=new java.util.HashSet<>(unusedSelected);
+        java.util.List<UnusedAppScan.Item> chosen=new java.util.ArrayList<>();for(UnusedAppScan.Item item:visible)if(approved.contains(item.pkg)&&!unusedKeep.contains(item.pkg))chosen.add(item);
+        if(chosen.size()!=approved.size()){showUnusedApps();return;}
+        int pages=Math.max(1,(chosen.size()+9)/10),pos=Math.max(0,Math.min(page,pages-1));
+        LinearLayout root=column(),body=scanBody(root);add(body,txt(chosen.size()+" "+tr("apps selected"),20,INK,700),-1,-2);space(body,8);
+        add(body,txt("Uninstalling can permanently remove app data. Android will ask separately for each app. Cancelling stops the remaining queue.",13,GRAY,400),-1,-2);space(body,10);
+        for(int n=pos*10;n<Math.min(chosen.size(),(pos+1)*10);n++){UnusedAppScan.Item item=chosen.get(n);LinearLayout line=row();line.setBackground(round(BG,12));pad(line,8,7);add(line,unusedIcon(item,36),dp(42),dp(42));gap(line,8);LinearLayout copy=column();TextView title=txt(item.name,13,INK,600);title.setMaxLines(2);add(copy,title,-1,-2);TextView pkg=txt(item.pkg,11,GRAY,400);pkg.setMaxLines(2);add(copy,pkg,-1,-2);add(copy,txt(appStorage(item.bytes()),12,GRAY,500),-1,-2);weight(line,copy);TextView keep=centered("Keep",12,BLUE,600);tap(keep,WHITE,10,()->{unusedKeep.add(item.pkg);unusedSelected.remove(item.pkg);showManualUnusedReview(pos);});add(line,keep,dp(54),dp(48));add(body,line,-1,-2);space(body,6);}
+        if(pages>1)duplicatePager(body,pos,pages,()->showManualUnusedReview(pos-1),()->showManualUnusedReview(pos+1));
+        TextView confirm=centered("Continue to uninstall",15,Color.WHITE,600);tap(confirm,BLUE,UiPolish.BUTTON_RADIUS,()->{showUnusedApps();beginManualUninstall(approved);});add(root,confirm,-1,dp(52));space(root,5);add(root,centered("No apps are removed without Android approval.",11,GRAY,400),-1,-2);
+        presentDuplicateWorkspace(root,"Review unused apps",false,false,this::showUnusedApps);
+    }
+    private void beginManualUninstall(java.util.Set<String> approved){
+        if(!overviewForeground||!UnusedAppScan.allowed(this)||unusedResult==null||!UnusedAppPolicy.validBatch(unusedSelected.size())||!unusedSelected.equals(approved)||unusedSignal!=null||unusedUninstallPending||manualUninstallActive||verifyingCleanup)return;
         manualUninstallQueue.clear();for(UnusedAppScan.Item item:visibleUnused())if(unusedSelected.contains(item.pkg)&&!unusedKeep.contains(item.pkg))manualUninstallQueue.add(item);
-        if(manualUninstallQueue.isEmpty())return;manualUninstallRequested=manualUninstallQueue.size();manualUninstallConfirmed=0;manualUninstallLogged=true;manualUninstallActive=true;if(duplicateSheet!=null)duplicateSheet.setWorkspaceLocked(true);nextManualUninstall();
+        if(manualUninstallQueue.size()!=approved.size()){manualUninstallQueue.clear();showUnusedApps();folderToast("App selection changed. Review again.");return;}manualUninstallRequested=manualUninstallQueue.size();manualUninstallConfirmed=0;manualUninstallLogged=true;manualUninstallActive=true;if(duplicateSheet!=null)duplicateSheet.setWorkspaceLocked(true);nextManualUninstall();
     }
     private void nextManualUninstall(){
         if(!manualUninstallActive||isDestroyed()||isFinishing())return;
-        UnusedAppScan.Item item=manualUninstallQueue.poll();if(item==null){showManualUninstallCompletion();return;}verifyUnusedUninstall(item);
+        if(!overviewForeground||!UnusedAppScan.allowed(this)){stopManualUninstall();return;}
+        UnusedAppScan.Item item=manualUninstallQueue.poll();if(item==null){showManualUninstallCompletion();return;}if(!unusedSelected.contains(item.pkg)||unusedKeep.contains(item.pkg)){stopManualUninstall();return;}verifyUnusedUninstall(item);
     }
     private void stopManualUninstall(){
         if(unusedUninstallPending||verifyingCleanup)return;if(unusedSignal!=null){unusedSignal.cancel();unusedSignal=null;unusedGeneration++;}
@@ -2733,13 +2751,13 @@ public final class MainActivity extends Activity {
         if(duplicateSheet==null||!duplicateSheet.isShowing()||isDestroyed()||isFinishing()||manualUninstallActive||unusedUninstallPending||verifyingCleanup)return;
         dismissUnusedDetailSheet();AgentSmartSheet sheet=new AgentSmartSheet(this,7,tr("App details"),dark,navigationMotion(),false,tr("Expand sheet"),tr("Collapse sheet"),tr("Close sheet"));unusedDetailSheet=sheet;
         LinearLayout root=column(),body=scanBody(root);root.setBackgroundColor(WHITE);body.setPadding(0,dp(4),0,dp(8));LinearLayout hero=column();hero.setGravity(Gravity.CENTER_HORIZONTAL);add(hero,unusedIcon(item,64),dp(76),dp(76));space(hero,7);TextView name=centered(item.name,18,INK,700);name.setMaxLines(2);add(hero,name,-1,-2);space(hero,5);add(hero,centered(appStorage(item.bytes()),26,INK,700),-1,-2);space(hero,4);add(hero,centered(lastUsedLabel(item),12,GRAY,400),-1,-2);add(body,hero,-1,-2);space(body,10);
-        String userData=item.dataBytes>=0&&item.cacheBytes>=0?appStorage(Math.max(0,item.dataBytes-item.cacheBytes)):tr("Unknown");
+        String userData=item.dataBytes>=0&&item.cacheBytes>=0&&item.cacheBytes<=item.dataBytes?appStorage(item.dataBytes-item.cacheBytes):tr("Unknown");
         LinearLayout info=column();info.setBackground(round(BG,14));pad(info,12,6);String[][] data={{"App size",appStorage(item.appBytes)},{"User data excluding cache",userData},{"Cache",appStorage(item.cacheBytes)},{"Last observed use",item.lastUsed>0?java.text.DateFormat.getDateInstance().format(new java.util.Date(item.lastUsed)):tr("Unknown")},{"Last updated",item.updated>0?java.text.DateFormat.getDateInstance().format(new java.util.Date(item.updated)):tr("Unknown")}};
         for(int i=0;i<data.length;i++){if(i>0)thinRule(info);LinearLayout line=row();line.setMinimumHeight(dp(38));weight(line,txt(data[i][0],12,GRAY,500));TextView value=txt(data[i][1],12,INK,600);value.setMaxLines(2);add(line,value,-2,-2);add(info,line,-1,-2);}add(body,info,-1,-2);space(body,8);
         TextView open=centered("Open app",14,BLUE,600);tap(open,BG,12,()->{dismissUnusedDetailSheet();openUnusedTarget(item,false);});add(body,open,-1,dp(44));
         LinearLayout actions=row();TextView keep=centered("",13,BLUE,600),select=centered("",13,Color.WHITE,600);Runnable sync=()->{boolean locked=unusedKeep.contains(item.pkg);keep.setText(tr(locked?"Remove keep mark":"Keep"));select.setText(tr(unusedSelected.contains(item.pkg)?"Deselect":"Select"));select.setEnabled(!locked);select.setAlpha(locked?.45f:1f);};
-        tap(keep,PALE,12,()->{if(!unusedKeep.remove(item.pkg)){unusedKeep.add(item.pkg);unusedSelected.remove(item.pkg);}sync.run();});tap(select,BLUE,12,()->{if(unusedKeep.contains(item.pkg)||manualUninstallActive||unusedUninstallPending||verifyingCleanup)return;if(!unusedSelected.remove(item.pkg))unusedSelected.add(item.pkg);sync.run();});weight(actions,keep);gap(actions,8);weight(actions,select);add(root,actions,-1,dp(48));sync.run();
-        sheet.show();if(sheet.getWindow()!=null)UiKit.systemBars(sheet.getWindow(),WHITE,dark);sheet.setWorkspace(tr("App details"),root,()->{dismissUnusedDetailSheet();showUnusedApps();},false);
+        tap(keep,PALE,12,()->{if(!unusedKeep.remove(item.pkg)){unusedKeep.add(item.pkg);unusedSelected.remove(item.pkg);}sync.run();});tap(select,BLUE,12,()->{if(unusedKeep.contains(item.pkg)||manualUninstallActive||unusedUninstallPending||verifyingCleanup)return;toggleManualUnused(item);sync.run();});weight(actions,keep);gap(actions,8);weight(actions,select);add(root,actions,-1,dp(48));sync.run();
+        sheet.setOnDismissListener(d->{if(unusedDetailSheet==sheet){unusedDetailSheet=null;if(!isDestroyed()&&!isFinishing()&&manualUnused&&duplicateSheet!=null&&overviewForeground&&!manualUninstallActive&&!unusedUninstallPending&&!verifyingCleanup)showUnusedApps();}});sheet.show();if(sheet.getWindow()!=null)UiKit.systemBars(sheet.getWindow(),WHITE,dark);sheet.setWorkspace(tr("App details"),root,()->{dismissUnusedDetailSheet();showUnusedApps();},false);
     }
     private void showUnusedSheet(UnusedAppScan.Item item){
         if(manualUnused){showManualUnusedDetails(item);return;}
@@ -3154,7 +3172,7 @@ public final class MainActivity extends Activity {
             splashHandler.removeCallbacks(finishSplash);splashHandler.postDelayed(finishSplash,Math.max(0,splashDeadline-android.os.SystemClock.elapsedRealtime()));
         }
         agentForeground=true;boolean expired=expireAgentSession();scheduleAgentExpiry();if(agentVisible&&!settingsVisible&&!agentPermissionPending&&!agentTaskOrigin&&!verifyingCleanup&&!completionVisible&&(expired||activeChat!=null)&&!agentCloudBusy&&agentScan==null)showAgent();
-        if(unusedExternal){unusedExternal=false;if(unusedVisible&&!unusedUninstallPending)refreshUnusedApps();}
+        if(unusedExternal){unusedExternal=false;if(unusedVisible&&!unusedUninstallPending)refreshUnusedApps();}else if(unusedVisible&&!unusedUninstallPending&&!verifyingCleanup&&!manualUninstallActive&&!UnusedAppScan.allowed(this)){if(unusedSignal!=null){unusedSignal.cancel();unusedSignal=null;unusedGeneration++;}showUnusedApps();}
         if(downloadsOpening){downloadsOpening=false;if(downloadsVisible)refreshDownloads();}
         if(permissionsVisible&&devicePermissions!=null)openAppPermissions();
         if((agentPrefsVisible||autopilotSheet!=null)&&refreshAutopilotScreen!=null)refreshAutopilotScreen.run();
