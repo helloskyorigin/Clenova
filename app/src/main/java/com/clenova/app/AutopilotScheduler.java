@@ -12,6 +12,8 @@ import java.util.UUID;
 final class AutopilotScheduler {
     static final int JOB_ID=0x434c55;
     private static final String STORE="clenova_autopilot";
+    static final String ACTION_REVIEW="com.clenova.app.AUTOPILOT_REVIEW";
+    static final String EXTRA_REVISION="autopilot_revision",EXTRA_CHECKED="autopilot_checked",EXTRA_TASK="autopilot_task";
     static SharedPreferences state(Context c){return c.getSharedPreferences(STORE,Context.MODE_PRIVATE);}
     static String revision(Context c){return state(c).getString("revision","");}
     static int requested(AppPreferences p){return (p.discovery(0)?1:0)|(p.discovery(1)?2:0)|(p.discovery(2)?4:0);}
@@ -56,9 +58,10 @@ final class AutopilotScheduler {
         final int eligible,count,duplicates,similar,videos;
         final long checked,duplicateBytes,similarBytes,videoBytes;
         final boolean partial;
-        Evidence(int eligible,int count,int duplicates,int similar,int videos,long checked,long duplicateBytes,long similarBytes,long videoBytes,boolean partial){
+        final String revision;
+        Evidence(int eligible,int count,int duplicates,int similar,int videos,long checked,long duplicateBytes,long similarBytes,long videoBytes,boolean partial,String revision){
             this.eligible=eligible;this.count=count;this.duplicates=duplicates;this.similar=similar;this.videos=videos;this.checked=checked;
-            this.duplicateBytes=duplicateBytes;this.similarBytes=similarBytes;this.videoBytes=videoBytes;this.partial=partial;
+            this.duplicateBytes=duplicateBytes;this.similarBytes=similarBytes;this.videoBytes=videoBytes;this.partial=partial;this.revision=revision;
         }
         int recommendedTask(){return AutopilotPolicy.recommendedTask(eligible,duplicateBytes,similarBytes,videoBytes);}
     }
@@ -73,7 +76,14 @@ final class AutopilotScheduler {
             ||number(m,"scheduled_mask",-1)!=ToolAccess.mediaMask(c)||number(m,"scheduled_categories",0)!=requested(p)
             ||!AutopilotPolicy.fresh(checked,System.currentTimeMillis(),p.scanDays())
             ||!AutopilotPolicy.validEvidence(allowed,count,d,s,v,db,sb,vb))return null;
-        return new Evidence(allowed,count,d,s,v,checked,db,sb,vb,!Boolean.FALSE.equals(m.get("partial")));
+        Object rev=m.get("revision");if(!(rev instanceof String)||((String)rev).isEmpty())return null;
+        return new Evidence(allowed,count,d,s,v,checked,db,sb,vb,!Boolean.FALSE.equals(m.get("partial")),(String)rev);
+    }
+    static boolean sameFinding(Evidence expected,Evidence current){
+        return expected!=null&&current!=null&&AutopilotPolicy.sameFinding(expected.revision,current.revision,expected.checked,current.checked,expected.recommendedTask(),current.recommendedTask());
+    }
+    static boolean matchesIntent(android.content.Intent intent,Evidence current){
+        return intent!=null&&ACTION_REVIEW.equals(intent.getAction())&&current!=null&&AutopilotPolicy.sameFinding(intent.getStringExtra(EXTRA_REVISION),current.revision,intent.getLongExtra(EXTRA_CHECKED,0),current.checked,intent.getIntExtra(EXTRA_TASK,-1),current.recommendedTask());
     }
     static String status(Context c,AppPreferences p){
         if(!p.autopilot())return "Autopilot paused";
@@ -84,7 +94,7 @@ final class AutopilotScheduler {
         Evidence evidence=evidence(c,p);
         if(evidence!=null){
             String when=java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT).format(new java.util.Date(evidence.checked));
-            return (evidence.count>0?evidence.count+" review candidates": "No candidates found")
+            return (evidence.count>0?evidence.count+" category candidates": evidence.partial?"No candidates in checked items":"No candidates found")
                 +(evidence.partial?" · Partial check":"")+" · "+when;
         }
         long failed=s.getLong("failed",0);
