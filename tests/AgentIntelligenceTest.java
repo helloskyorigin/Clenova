@@ -75,6 +75,25 @@ public final class AgentIntelligenceTest {
             ||AgentIntelligence.resumesMediaScan("","",6,6,true,true)
             ||AgentIntelligence.resumesMediaScan("chat-a","chat-a",2,2,true,true))
             throw new AssertionError("Permission continuation escaped live request scope");
+        // Native tool entry is explicit; no cloud reply, generic question or mismatched route can launch it.
+        String[] nativeCommands={"uninstall unused apps","open protection settings","downloads dikhao","badi files dhundo","बेकार फ़ाइलें दिखाओ","compress photos","video compress kar do"};
+        int[] nativeTasks={2,3,4,8,9,10,11};
+        for(int i=0;i<nativeTasks.length;i++){
+            action(nativeCommands[i],-1,nativeTasks[i]);
+            if(!AgentIntelligence.startsNativeTool(nativeCommands[i],nativeTasks[i],-1))throw new AssertionError("Native entry blocked: "+nativeCommands[i]);
+            if(AgentIntelligence.startsNativeTool(nativeCommands[i],nativeTasks[(i+1)%nativeTasks.length],-1))throw new AssertionError("Wrong native action");
+        }
+        if(AgentIntelligence.startsNativeTool("What are unused apps?",2,-1)
+            ||AgentIntelligence.startsNativeTool("delete all downloads",4,-1)
+            ||AgentIntelligence.startsNativeTool("don't uninstall unused apps",2,-1)
+            ||AgentIntelligence.startsNativeTool("find large files and remove unused apps",8,-1)
+            ||AgentIntelligence.startsNativeTool("yes",10,10)
+            ||AgentIntelligence.startsNativeTool("yes",2,4)
+            ||AgentIntelligence.startsNativeTool("find duplicate photos",1,-1))throw new AssertionError("Unauthorized native handoff");
+        if(!AgentIntelligence.sameNativeSession("chat-a","chat-a")
+            ||AgentIntelligence.sameNativeSession("chat-a","chat-b")
+            ||AgentIntelligence.sameNativeSession("","")
+            ||AgentIntelligence.sameNativeSession(null,"chat-a"))throw new AssertionError("Receipt session mismatch");
         System.out.println("Agent intelligence routing, answers and suggestion safety passed");
     }
 }
