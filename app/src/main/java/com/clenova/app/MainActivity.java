@@ -75,7 +75,7 @@ public final class MainActivity extends Activity {
     private boolean agentVerifiedSuccess,agentContextExpanded;
     private android.widget.ProgressBar agentProgressBar;
     private android.app.Dialog agentDrawer;
-    private AgentSmartSheet agentDecisionsSheet;
+    private AgentSmartSheet agentDecisionsSheet,agentApprovalSheet;
     private static final int REQUEST_SCAN_MEDIA=96;
     private static final int REQUEST_APP_UNINSTALL=103;
     private boolean unusedVisible,unusedReview,unusedExternal,unusedUninstallPending;
@@ -466,7 +466,7 @@ public final class MainActivity extends Activity {
 
     }
     @Override protected void onStop(){
-        super.onStop();nextThumbGeneration();dupCache.evictAll();overviewHandler.removeCallbacks(finishPreparation);cancelOverview();deviceOverview=null;preparationReady=false;agentForeground=false;agentSessionHandler.removeCallbacks(agentExpiry);agentLiveResult=null;agentResultChat="";
+        super.onStop();dismissAgentApproval();nextThumbGeneration();dupCache.evictAll();overviewHandler.removeCallbacks(finishPreparation);cancelOverview();deviceOverview=null;preparationReady=false;agentForeground=false;agentSessionHandler.removeCallbacks(agentExpiry);agentLiveResult=null;agentResultChat="";
         if(agentDeviceJob!=null){cancelAgentDeviceJob();appendAgent(false,"Device check interrupted. Ask again for fresh information.",-1);}
         if(agentScan!=null){agentScan.cancel();agentScan=null;appendAgent(false,"Analysis interrupted. Start a fresh review when you return.",-1);}
         if(agentCloudBusy){agentCloudBusy=false;agentGeneration++;cancelRelayRequest();appendAgent(false,"Request interrupted. Please send it again.",-1);}
@@ -482,7 +482,7 @@ public final class MainActivity extends Activity {
         else if(scanResult!=null){scanResult=null;if(cleanVisible&&!settingsVisible){if(agentTaskOrigin)showAgent();else showClean();}}
     }
     @Override protected void onDestroy(){
-        cancelAgentDeviceJob();
+        cancelAgentDeviceJob();dismissAgentApproval();
         if(storageSheet!=null)storageSheet.dismiss();
         if(autopilotSheet!=null)autopilotSheet.dismiss();
         dismissHomePlanSheet();dismissDuplicateSheet();
@@ -793,6 +793,7 @@ public final class MainActivity extends Activity {
         scheduleAgentExpiry();
     }
     private void showAgent(){
+        dismissAgentApproval();
         if(agentDrawer!=null)agentDrawer.dismiss();if(agentDecisionsSheet!=null)agentDecisionsSheet.dismiss();
         if(agentSmartSheet!=null)agentSmartSheet.dismiss();agentLanguageSubtitle=null;
         homeReviewOrigin=false;
@@ -899,15 +900,49 @@ public final class MainActivity extends Activity {
         }
         space(card,10);
         if(count>0){
-            if(task==0)scanButton(card,"Review & approve",true,()->{if(!agentResultCurrent(result)||agentBusy())return;scanResult=result;leaveAgentForTool();showScanResults();});
-            else scanButton(card,AgentActions.BUTTONS[task],true,()->openAgentMediaReview(result,AgentActions.mediaCategory(task)));
+            if(task==0)scanButton(card,"Review & approve",true,()->openAgentCategoryApproval(result));
+            else scanButton(card,task==1?"Review & approve":AgentActions.BUTTONS[task],true,()->openAgentMediaReview(result,AgentActions.mediaCategory(task)));
         }else add(card,txt(covered?"No eligible candidates found in this scan.":"Try again with the required access.",13,GRAY,500),-1,-2);
         space(card,7);add(card,txt("Nothing removed. Review each file before approving.",12,GREEN,500),-1,-2);add(body,card,-1,-2);
     }
     private void leaveAgentForTool(){agentNativeChat=activeChat==null?"":activeChat.id;agentLiveResult=null;agentResultChat="";agentVisible=false;agentTaskVisible=false;agentTaskOrigin=true;showClean();}
     private boolean liveNativeAgentSession(){return agentTaskOrigin&&!expireAgentSession()&&activeChat!=null&&AgentIntelligence.sameNativeSession(agentNativeChat,activeChat.id);}
+    private void dismissAgentApproval(){if(agentApprovalSheet!=null){AgentSmartSheet sheet=agentApprovalSheet;agentApprovalSheet=null;sheet.dismiss();}}
+    private AgentSmartSheet newAgentApproval(String title){
+        dismissAgentApproval();AgentSmartSheet sheet=new AgentSmartSheet(this,7,tr(title),dark,navigationMotion(),false,tr("Expand sheet"),tr("Collapse sheet"),tr("Close sheet"));agentApprovalSheet=sheet;
+        sheet.setOnDismissListener(d->{if(agentApprovalSheet==sheet)agentApprovalSheet=null;});return sheet;
+    }
+    private void showAgentApproval(AgentSmartSheet sheet){sheet.show();if(sheet.getWindow()!=null)UiKit.systemBars(sheet.getWindow(),WHITE,dark);}
+    private void openAgentCategoryApproval(SmartMediaScan.Result result){
+        if(agentBusy()||!agentResultCurrent(result))return;
+        AgentSmartSheet sheet=newAgentApproval("Choose what to clean");LinearLayout body=sheet.body();
+        add(body,txt("Choose a category to approve. Nothing is selected automatically.",13,GRAY,400),-1,-2);space(body,12);
+        for(int i=0;i<4;i++){final int category=i;if(!AgentActions.allowsMediaCategory(agentResultTask,i)||!agentCategoryScanned(result,i)||result.groups.get(i).isEmpty())continue;
+            scanButton(body,SmartMediaScan.LABELS[i]+" · "+scanBytes(result.bytes(i)),false,()->{if(agentApprovalSheet==sheet&&agentResultCurrent(result)&&!agentBusy()){dismissAgentApproval();openAgentMediaReview(result,category);}});space(body,8);
+        }showAgentApproval(sheet);
+    }
+    private void openAgentDuplicateApproval(SmartMediaScan.Result result){
+        if(agentBusy()||!agentResultCurrent(result)||!AgentActions.allowsMediaCategory(agentResultTask,0)||!result.imagesScanned)return;
+        if(android.os.Build.VERSION.SDK_INT<30){folderToast("Android 11 or later is required for Trash approval");return;}
+        AgentSmartSheet sheet=newAgentApproval("Approve duplicate cleanup");LinearLayout body=sheet.body();
+        add(body,txt("Only exact duplicate copies are listed. Choose the files to move to Android Trash; at least one verified copy stays protected.",13,GRAY,400),-1,-2);space(body,10);
+        final java.util.Set<String> selected=new java.util.LinkedHashSet<>();final java.util.Map<String,Long> sizes=new java.util.LinkedHashMap<>();
+        TextView summary=txt("0 "+tr("selected"),15,INK,600);add(body,summary,-1,-2);space(body,8);
+        TextView approve=centered("Move to Trash",15,Color.WHITE,600);approve.setEnabled(false);approve.setAlpha(.45f);
+        Runnable update=()->{long bytes=0;for(String id:selected){Long size=sizes.get(id);if(size!=null)bytes+=Math.max(0,size);}summary.setText(selected.size()+" "+tr("selected")+" · "+scanBytes(bytes));approve.setEnabled(!selected.isEmpty());approve.setAlpha(selected.isEmpty()?.45f:1f);};
+        int shown=0;for(SmartMediaScan.Item item:result.groups.get(0)){if(shown>=DuplicateApproval.MAX_BATCH)break;if(item.protectedItem||item.uri==null||item.bytes<=0||sizes.containsKey(item.uri.toString()))continue;
+            final String id=item.uri.toString();sizes.put(id,item.bytes);shown++;android.widget.CheckBox check=new android.widget.CheckBox(this);check.setText(item.name+" · "+scanBytes(item.bytes));check.setTextColor(INK);check.setButtonTintList(ColorStateList.valueOf(BLUE));check.setMinHeight(dp(48));check.setChecked(false);check.setOnCheckedChangeListener((v,on)->{if(on)selected.add(id);else selected.remove(id);update.run();});add(body,check,-1,-2);
+        }
+        if(shown<result.groups.get(0).size()){space(body,6);add(body,txt("Showing up to 100 eligible copies. Open the full review to inspect other candidates.",12,GRAY,400),-1,-2);}
+        space(body,8);tap(approve,BLUE,UiPolish.BUTTON_RADIUS,()->{
+            if(agentApprovalSheet!=sheet||agentBusy()||!agentResultCurrent(result)||selected.isEmpty()||selected.size()>DuplicateApproval.MAX_BATCH)return;
+            java.util.Set<String> approved=new java.util.HashSet<>(selected);dismissAgentApproval();scanResult=result;leaveAgentForTool();realDupSelected.clear();realDupSelected.addAll(approved);recheckDuplicateTrash();
+        });approve.setEnabled(false);approve.setAlpha(.45f);add(body,approve,-1,dp(52));space(body,7);
+        scanButton(body,"Full photo review",false,()->{if(agentApprovalSheet!=sheet||agentBusy()||!agentResultCurrent(result))return;dismissAgentApproval();scanResult=result;leaveAgentForTool();openRealDuplicates(false);});showAgentApproval(sheet);
+    }
     private void openAgentMediaReview(SmartMediaScan.Result result,int category){
         if(agentBusy()||!agentResultCurrent(result)||!AgentActions.allowsMediaCategory(agentResultTask,category)||!agentCategoryScanned(result,category)||result.groups.get(category).isEmpty())return;
+        if(category==0&&android.os.Build.VERSION.SDK_INT>=30){openAgentDuplicateApproval(result);return;}
         scanResult=result;leaveAgentForTool();if(category==0)openRealDuplicates(false);else if(category==1)openRealVideos(false);else if(category==2)openRealScreenshots(false);else openRealSimilar(false);
     }
     private int latestAgentProposal(){
@@ -1764,7 +1799,7 @@ public final class MainActivity extends Activity {
     private void recheckDuplicateTrash(){
         if(manualDuplicates&&homePhotoCategory==0){recheckManualDuplicateSheet();return;}
         if(homePhotoCategory!=0)return;
-        if(android.os.Build.VERSION.SDK_INT<30||runningScan!=null||scanResult==null||realDupSelected.isEmpty())return;
+        if(android.os.Build.VERSION.SDK_INT<30||runningScan!=null||dupTrashPending||verifyingCleanup||scanResult==null||realDupSelected.isEmpty()||!overviewForeground)return;
         final int accessAtStart=ToolAccess.mediaMask(this);final SmartMediaScan.Result before=scanResult;final java.util.Set<String> selected=new java.util.HashSet<>(realDupSelected);
         final SmartMediaScan job=new SmartMediaScan(this,prefs,protectedFiles,protectedFolders);runningScan=job;
         realDupReview=true;
@@ -1778,6 +1813,7 @@ public final class MainActivity extends Activity {
                 SmartMediaScan.Result fresh=job.runExactAndScreenshots((stage,done,total)->{});java.util.List<android.net.Uri> approved=DuplicateApproval.verified(before,fresh,selected);
                 runOnUiThread(()->{
                     if(runningScan!=job||isDestroyed()||isFinishing())return;runningScan=null;
+                    if(agentTaskOrigin&&(!overviewForeground||!liveNativeAgentSession())){showAgent();return;}
                     if(!ToolAccess.has(this,ToolAccess.PHOTOS)||!AccessDecision.sameScope(accessAtStart,ToolAccess.mediaMask(this),ToolAccess.PHOTOS)){scanResult=null;realDupSelected.clear();openRealDuplicates(false);folderToast("Media access changed. Review again.");return;}
                 if(approved.isEmpty()){java.util.Arrays.fill(scanSelected,false);dupCache.evictAll();scanResult=fresh;realDupSelected.clear();showRealDuplicates();folderToast("Files or protection changed. Review again.");return;}
                     try{
@@ -4542,6 +4578,11 @@ public final class MainActivity extends Activity {
         CleanupReceipt.verifyAsync(this,receipt,approved,(examined,total)->{if(cleaning!=null&&homeCleaningSurface==cleaning&&verifyingCleanup)cleaning.update(examined,total);else if(fluid&&fluidOverlay!=null&&verifyingCleanup)fluidOverlay.progress(tr("Cleaning"),examined,total);},result->{
             if(!fluid){mediaVerificationPending=false;cleanupReceipt=null;}verifyingCleanup=false;deviceOverview=null;
             if(fluid&&(manualDuplicates||manualSimilar)&&!approved&&result.count()==0&&scanResult!=null&&overviewForeground&&ToolAccess.has(this,ToolAccess.PHOTOS)){mediaVerificationPending=false;cleanupReceipt=null;realDupReview=false;realSimilarReview=false;unlockCleanWorkspace();if(manualDuplicates)showRealDuplicates();else showRealSimilar();fluidNotice("Trash cancelled · No cleanup claimed");return;}
+            if(liveNativeAgentSession()&&!fluid&&!combined){
+                agentVerifiedSuccess=result.complete()&&result.count()>0;appendAgent(false,result.detail()+(result.logged?"":" Activity could not be saved."),-1);
+                if(result.count()>0)AutopilotScheduler.changed(this,prefs);
+                showAgent();if(agentForeground&&result.count()>0){fluidSuccess(result.confirmed,result.title(),result.complete(),this::clearFluid);}return;
+            }
             if(liveNativeAgentSession()){agentVerifiedSuccess=result.complete()&&result.count()>0;appendAgent(false,result.detail(),-1);}
             if(result.count()>0&&!combined&&!fluid)AutopilotScheduler.changed(this,prefs);
             if(combined){homeCleanupState().edit().putBoolean("actual_mode",true).putInt("confirmed",result.count()).putInt("requested",result.requested).apply();
