@@ -4515,7 +4515,17 @@ public final class MainActivity extends Activity {
         homePlanSheet.setWorkspace(tr(title),content,this::closeHomeWorkspace,full);
     }
     private void showHomePlan(){
-        if(homePlanSheet==null&&dashboardView instanceof HomeDashboard)((HomeDashboard)dashboardView).clearPreviews();
+        if(homePlanSheet==null&&dashboardView instanceof HomeDashboard){
+            HomeDashboard home=(HomeDashboard)dashboardView;DeviceOverview.Snapshot data=overview();int mask=ToolAccess.mediaMask(this);
+            // Transfer the foreground inventory only within the same access scope and scan revision.
+            // Nothing is preselected. Cleanup approval still performs its independent fresh verification.
+            if(home.liveCandidates!=null&&home.liveMask==mask&&home.liveChecked==data.checked&&home.liveRevision.equals(AutopilotScheduler.revision(this))){
+                SmartMediaScan.Result live=home.liveCandidates;
+                if(live.imagesScanned&&live.similarScanned&&ToolAccess.has(this,ToolAccess.PHOTOS)){homePhotoResult=live;homePhotoMask=mask;}
+                if(live.videosScanned&&ToolAccess.has(this,ToolAccess.VIDEOS)){homeVideoResult=live;homeVideoMask=mask;}
+            }
+            home.clearPreviews();
+        }
         homePhotoPreview=false;homeFinalReview=false;storageVisible=false;homePlanVisible=true;homeReviewOrigin=false;agentTaskOrigin=false;homePhotoCategory=0;
         boolean photosMeasured=homePhotoResult!=null&&homePhotoResult.imagesScanned&&HomePlanPolicy.sameAccess(homePhotoMask,ToolAccess.mediaMask(this),1)&&ToolAccess.has(this,ToolAccess.PHOTOS);
         boolean videosMeasured=homeVideoResult!=null&&homeVideoResult.videosScanned&&HomePlanPolicy.sameAccess(homeVideoMask,ToolAccess.mediaMask(this),2)&&ToolAccess.has(this,ToolAccess.VIDEOS);
