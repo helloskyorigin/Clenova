@@ -45,7 +45,8 @@ ask(){
 dump home
 tap home Agent
 dump agent
-tap agent 'New conversation'
+# Clean-start suite begins on the task welcome; no old conversation to reset.
+grep -F 'How can I help your phone?' build/agent-device-evidence/agent.xml
 ask 'How%smuch%sstorage%sis%sfree' storage 'Your internal storage right now:'
 adb shell df -k /data > build/agent-device-evidence/data-volume.txt
 python3 - <<'PY'

@@ -802,7 +802,7 @@ public final class MainActivity extends Activity {
         space(root,8);addAgentComposer(root);
         space(root,8);LinearLayout nav=navigation();add(root,nav,-1,navHeight());
         // Keep tabs available in the task workspace, but give the keyboard room.
-        root.getViewTreeObserver().addOnGlobalLayoutListener(()->{if(!root.isAttachedToWindow())return;android.graphics.Rect visible=new android.graphics.Rect();root.getWindowVisibleDisplayFrame(visible);boolean keyboard=root.getRootView().getHeight()-visible.height()>dp(180);int desired=keyboard?View.GONE:View.VISIBLE;if(nav.getVisibility()!=desired)nav.setVisibility(desired);});
+        final android.graphics.Rect visible=new android.graphics.Rect();root.getViewTreeObserver().addOnGlobalLayoutListener(()->{if(!root.isAttachedToWindow())return;root.getWindowVisibleDisplayFrame(visible);boolean keyboard;if(android.os.Build.VERSION.SDK_INT>=30&&root.getRootWindowInsets()!=null)keyboard=root.getRootWindowInsets().isVisible(android.view.WindowInsets.Type.ime());else keyboard=root.getRootView().getHeight()-visible.height()>dp(180);int desired=keyboard?View.GONE:View.VISIBLE;if(nav.getVisibility()!=desired)nav.setVisibility(desired);});
         root.setFocusableInTouchMode(true);root.requestFocus();setContentView(root);
         if(agentTransition){agentTransition=false;animateDashboardBody(body);}
     }
