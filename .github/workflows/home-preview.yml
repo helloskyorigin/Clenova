@@ -137,13 +137,30 @@ jobs:
           "$SDKMANAGER" --version
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
       - uses: gradle/actions/setup-gradle@v4
+      - name: Verify release safety policy
+        run: |
+          python3 tests/release_gate_test.py
+          python3 scripts/release-gate.py --manifest app/src/main/AndroidManifest.xml
+          for script in scripts/*.sh; do bash -n "$script"; done
       - name: Assemble debug APK
         id: apk
         run: bash ./gradlew :app:assembleDebug
+      - name: Verify debug APK signature and record provenance
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$apk"
+          cd app/build/outputs/apk/debug
+          sha256sum app-debug.apk > SHA256SUMS
+          printf 'source_commit=%s\nchannel=debug-test-only\n' "$GITHUB_SHA" > BUILD-INFO.txt
       - uses: actions/upload-artifact@v4
         with:
           name: Clenova-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/debug/SHA256SUMS
+            app/build/outputs/apk/debug/BUILD-INFO.txt
+          if-no-files-found: error
       - name: Build compression instrumentation fixture and test APK
         run: |
           if ! command -v ffmpeg >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y ffmpeg; fi
@@ -179,6 +196,7 @@ jobs:
           name: Emulator-evidence
           path: |
             build/home-evidence/
+            build/onboarding-evidence/
             build/clean-evidence/
             build/agent-evidence/
             build/agent-device-evidence/
@@ -186,3 +204,37 @@ jobs:
             build/home-plan-evidence/
             build/compression-evidence/
             build/tools-final-evidence/
+
+      - name: Gate unsigned release build on all runtime checks
+        if: success()
+        run: |
+          set -euo pipefail
+          python3 scripts/release-gate.py --manifest app/src/main/AndroidManifest.xml --results build/tools-final-evidence/suites.txt
+          bash ./gradlew :app:lintRelease :app:assembleRelease :app:bundleRelease
+          manifest="$(find app/build/intermediates/merged_manifests/release -name AndroidManifest.xml -print -quit)"
+          test -n "$manifest"
+          # Merged manifest may include library-owned internal AndroidX components.
+          # Verify release flags separately; source manifest component policy was checked above.
+          python3 - "$manifest" <<'PY'
+          import sys, xml.etree.ElementTree as E
+          app = E.parse(sys.argv[1]).getroot().find("application")
+          ns = "{http://schemas.android.com/apk/res/android}"
+          assert app is not None
+          assert app.get(ns+"allowBackup") == "false"
+          assert app.get(ns+"usesCleartextTraffic") == "false"
+          assert app.get(ns+"debuggable") in (None,"false")
+          assert app.get(ns+"testOnly") in (None,"false")
+          PY
+          mkdir -p build/unsigned-release
+          cp app/build/outputs/apk/release/app-release-unsigned.apk build/unsigned-release/
+          cp app/build/outputs/bundle/release/app-release.aab build/unsigned-release/
+          cp build/tools-final-evidence/suites.txt build/unsigned-release/
+          cd build/unsigned-release
+          sha256sum *.apk *.aab > SHA256SUMS
+          printf 'source_commit=%s\nchannel=unsigned-internal-candidate\n' "$GITHUB_SHA" > BUILD-INFO.txt
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: Clenova-unsigned-release-candidate
+          path: build/unsigned-release/
+          if-no-files-found: error
