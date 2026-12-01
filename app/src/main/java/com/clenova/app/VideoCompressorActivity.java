@@ -31,6 +31,7 @@ public final class VideoCompressorActivity extends Activity {
     private final List<Future<?>> thumbnailJobs=new ArrayList<>();
     private final Map<String,String> galleryVersions=new HashMap<>();
     private AppPreferences prefs;private ActivityHistory history;private CleanupReceipt cleanupReceipt;
+    private boolean trashVerifying,trashApproved;
     private int verifiedSessionCopies;
     private int bg,card,ink,gray,blue,pale,green,red,phase=GALLERY,page,sort,epoch,thumbEpoch;
     private boolean dark,busy,limited,encoding,destroyed,foreground,trashPending,loadingGallery,accessPending,refreshGallery;
@@ -93,10 +94,11 @@ public final class VideoCompressorActivity extends Activity {
         // Only remove stale compressor-owned cache files, never personal files.
         File[] stale=getCacheDir().listFiles((dir,name)->name.startsWith("clenova-compress-")&&name.endsWith(".mp4"));
         if(stale!=null)for(File f:stale)if(System.currentTimeMillis()-f.lastModified()>24L*60*60*1000)f.delete();
+        if(state!=null&&state.getBoolean("trash_verifying")){verifyTrashResult(state.getBoolean("trash_approved"));return;}
         if(trashPending){status("Waiting for Android approval");return;}
         loadGallery();if(state!=null&&state.getBoolean("unsaved_work"))toast("Unsaved compression session reset. Original video and saved copies are safe.");
     }
-    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt(AgentActionReceipt.SAVED_COPIES,verifiedSessionCopies);b.putBoolean("trash_pending",trashPending);b.putBoolean("unsaved_work",phase==ENCODING||phase==RESULT&&unsavedCount()>0);if(cleanupReceipt!=null)b.putBundle("cleanup_receipt",cleanupReceipt.save());}
+    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt(AgentActionReceipt.SAVED_COPIES,verifiedSessionCopies);b.putBoolean("trash_pending",trashPending);b.putBoolean("trash_verifying",trashVerifying);b.putBoolean("trash_approved",trashApproved);b.putBoolean("unsaved_work",phase==ENCODING||phase==RESULT&&unsavedCount()>0);if(cleanupReceipt!=null)b.putBundle("cleanup_receipt",cleanupReceipt.save());}
     private void publishAgentReceipt(){
         if(verifiedSessionCopies>0)setResult(RESULT_OK,new Intent().putExtra(AgentActionReceipt.SAVED_COPIES,verifiedSessionCopies));
         else setResult(RESULT_CANCELED);
@@ -322,7 +324,11 @@ public final class VideoCompressorActivity extends Activity {
         if(request==ACCESS){accessReturned();return;}
         if(request==PICK){picking=false;if(result==RESULT_OK&&data!=null){LinkedHashSet<Uri> uris=new LinkedHashSet<>();if(data.getData()!=null)uris.add(data.getData());ClipData clips=data.getClipData();if(clips!=null)for(int i=0;i<clips.getItemCount()&&uris.size()<MAX_BATCH*2;i++){Uri uri=clips.getItemAt(i).getUri();if(uri!=null)uris.add(uri);}refreshGallery=false;if(!uris.isEmpty()){importVideos(uris);return;}}if(selected.isEmpty())loadGallery();else showSettings();return;}
         if(request==SAVE){legacyFolderPending=false;if(result==RESULT_OK&&data!=null&&data.getData()!=null)saveTo(data.getData());return;}
-        if(request==TRASH&&trashPending){CleanupReceipt receipt=cleanupReceipt;cleanupReceipt=null;trashPending=false;busy=true;status("Checking cleanup result…");CleanupReceipt.verifyAsync(this,receipt,result==RESULT_OK,verified->{if(destroyed)return;busy=false;toast(verified.detail()+(verified.logged?"":" History could not be saved."));loadGallery();});}
+        if(request==TRASH&&trashPending&&!trashVerifying)verifyTrashResult(result==RESULT_OK);
+    }
+    private void verifyTrashResult(boolean approved){
+        if(trashVerifying)return;trashPending=false;trashVerifying=true;trashApproved=approved;busy=true;status("Checking cleanup result…");
+        CleanupReceipt.verifyAsync(this,cleanupReceipt,approved,verified->{if(destroyed)return;cleanupReceipt=null;trashVerifying=false;trashApproved=false;busy=false;toast(verified.detail()+(verified.logged?"":" History could not be saved."));loadGallery();});
     }
     @Override public void onBackPressed(){
         if(trashPending||picking||legacyFolderPending)return;if(busy){if(phase==ENCODING)confirmCancel();else toast("Current operation is finishing");return;}
