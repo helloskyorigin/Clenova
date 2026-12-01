@@ -41,7 +41,7 @@ final class SimilarPhotoScan {
         if(Build.VERSION.SDK_INT>=28){
             final int[] dimensions={0,0};final boolean[] animated={false};
             image=ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver,item.uri),(decoder,info,source)->{
-                signal.throwIfCanceled();widthForInfo(info,dimensions);animated[0]=info.isAnimated();
+                signal.throwIfCanceled();dimensions[0]=info.getSize().getWidth();dimensions[1]=info.getSize().getHeight();animated[0]=info.isAnimated();
                 int w=dimensions[0],h=dimensions[1];float scale=Math.min(1f,256f/Math.max(1,Math.max(w,h)));
                 decoder.setTargetSize(Math.max(1,Math.round(w*scale)),Math.max(1,Math.round(h*scale)));
                 decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
@@ -74,7 +74,6 @@ final class SimilarPhotoScan {
             return new Signature(hash,r/1024,g/1024,b/1024,width,height,quality,VisualSimilarityPolicy.spatial(pixels),digest.digest());
         }finally{if(sample!=null&&sample!=image)sample.recycle();image.recycle();}
     }
-    private static void widthForInfo(ImageDecoder.ImageInfo info,int[] dimensions){dimensions[0]=info.getSize().getWidth();dimensions[1]=info.getSize().getHeight();}
     static List<Group> run(ContentResolver resolver,List<SmartMediaScan.Item> input,CancellationSignal cancel,SmartMediaScan.Result result,SmartMediaScan.Progress progress){
         List<SmartMediaScan.Item> sorted=new ArrayList<>(input);
         sorted.sort(Comparator.comparingLong((SmartMediaScan.Item i)->i.modified).reversed().thenComparing(i->i.uri.toString()));
