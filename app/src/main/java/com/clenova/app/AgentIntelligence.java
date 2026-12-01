@@ -60,6 +60,9 @@ final class AgentIntelligence {
             ||q.matches("(?:please )?(?:(?:can|could) you |help me )?(?:find|show|check|review|open|manage|organize|uninstall|remove|delete|clean|protect)\\b.*");
     }
     /** Provider-reported document removals are not independently verified Android Trash receipts. */
+    static boolean approvalBatch(int selected,int listed,boolean current,boolean idle){
+        return current&&idle&&selected>0&&selected<=100&&listed>=selected&&listed<=100;
+    }
     static boolean sameNativeSession(String expected,String current){
         return expected!=null&&!expected.isEmpty()&&expected.equals(current);
     }
