@@ -70,6 +70,7 @@ public final class MainActivity extends Activity {
     private void cancelRelayRequest(){if(relayRequest!=null){relayRequest.cancel(true);relayRequest=null;}relayWorker.purge();}
     private int agentGeneration,agentScanTask,agentResultTask=-1,agentResultAccess=-1;
     private long agentResultChecked;
+    private android.content.Intent pendingAutopilotReview;
     private TextView agentProgressText;
     private LivingAgentOrb agentWorkOrb;
     private int agentWorkState=AgentOrbState.SCANNING;
@@ -339,6 +340,7 @@ public final class MainActivity extends Activity {
         setTheme(R.style.ClenovaTheme);
         super.onCreate(state);
         prefs=new AppPreferences(this);
+        captureAutopilotReview(getIntent());
         agentChats=new AgentChatStore(this);activeChat=agentChats.current();
         if(state!=null){agentCompressionChat=state.getString("agent_compression_chat","");agentNativeChat=state.getString("agent_native_chat","");}
         protectedFolders=new ProtectedFolders(this);
@@ -406,6 +408,7 @@ public final class MainActivity extends Activity {
         if(toolsVisible){showTools();return;}
         if(agentVisible){showAgent();return;}
         if(cleanVisible){showClean();return;}
+        if(state==null&&pendingAutopilotReview!=null){showAgent();return;}
         if(state==null){
             UiKit.systemBars(getWindow(),LaunchSplashView.BACKGROUND,false);
             launchSplash=new LaunchSplashView(this);setContentView(launchSplash);
@@ -826,12 +829,44 @@ public final class MainActivity extends Activity {
         root.setFocusableInTouchMode(true);root.requestFocus();setContentView(root);
         if(agentTransition){agentTransition=false;animateDashboardBody(body);}
     }
+    private void captureAutopilotReview(android.content.Intent intent){
+        if(intent!=null&&AutopilotScheduler.ACTION_REVIEW.equals(intent.getAction())){
+            pendingAutopilotReview=new android.content.Intent(intent);intent.setAction(null);
+            intent.removeExtra(AutopilotScheduler.EXTRA_REVISION);intent.removeExtra(AutopilotScheduler.EXTRA_CHECKED);intent.removeExtra(AutopilotScheduler.EXTRA_TASK);
+        }
+    }
+    @Override protected void onNewIntent(android.content.Intent intent){
+        super.onNewIntent(intent);setIntent(intent);captureAutopilotReview(intent);if(agentForeground)openPendingAutopilotReview();
+    }
+    /** Notification navigation is advisory and cannot interrupt a native approval or start a scan. */
+    private void openPendingAutopilotReview(){
+        android.content.Intent request=pendingAutopilotReview;if(request==null)return;pendingAutopilotReview=null;
+        if(!prefs.onboardingComplete()||isDestroyed()||isFinishing())return;
+        if(agentBusy()||agentTaskOrigin||verifyingCleanup||dupTrashPending||unusedUninstallPending||downloadsBusy||downloadsPicking||requestingScan||runningScan!=null||homePlanSheet!=null||duplicateSheet!=null||agentApprovalSheet!=null||agentDecisionsSheet!=null||agentSmartSheet!=null||storageSheet!=null||autopilotSheet!=null||settingsVisible||cleanVisible||completionVisible||launchSplash!=null){folderToast("Finish your current task to check Autopilot findings in Agent.");return;}
+        if(!AutopilotScheduler.matchesIntent(request,AutopilotScheduler.evidence(this,prefs))){folderToast("Autopilot findings have changed. Open Agent for a fresh review.");return;}
+        if(!agentVisible)showAgent();showAgentDecisions();
+    }
+    private void addProactiveAgentCard(LinearLayout body){
+        final AutopilotScheduler.Evidence evidence=AutopilotScheduler.evidence(this,prefs);
+        if(evidence!=null&&evidence.count>0&&evidence.recommendedTask()>=0){
+            LinearLayout insight=card(),header=row();add(header,new Glyph(this,"bolt",BLUE),dp(24),dp(24));gap(header,8);weight(header,txt("Autopilot found something",15,INK,700));add(insight,header,-1,-2);space(insight,6);
+            add(insight,txt(AutopilotScheduler.breakdown(this,prefs),13,INK,500),-1,-2);space(insight,5);
+            String checked=java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT).format(new java.util.Date(evidence.checked));
+            add(insight,txt(tr("Last checked")+" "+checked+(evidence.partial?" · "+tr("Partial check"):""),11,GRAY,400),-1,-2);space(insight,8);
+            scanButton(insight,"Review findings",true,()->{if(agentBusy()||!agentVisible||!agentForeground)return;if(!AutopilotScheduler.sameFinding(evidence,AutopilotScheduler.evidence(this,prefs))){folderToast("Findings changed. Check again.");showAgent();return;}showAgentDecisions();});add(body,insight,-1,-2);space(body,10);return;
+        }
+        // A tiny read-only StatFs observation, independent of background discovery permissions.
+        try{android.os.StatFs fs=new android.os.StatFs(android.os.Environment.getDataDirectory().getAbsolutePath());long total=fs.getTotalBytes(),free=fs.getAvailableBytes();
+            if(AutopilotPolicy.lowStorage(total,free)){LinearLayout insight=card();add(insight,txt("Storage is running low",15,INK,700),-1,-2);space(insight,5);add(insight,txt(tr("Available")+" · "+scanBytes(free)+" / "+scanBytes(total),13,GRAY,500),-1,-2);space(insight,8);scanButton(insight,"Check storage",true,()->submitAgentCommand("Check my storage"));add(body,insight,-1,-2);space(body,10);}
+        }catch(RuntimeException ignored){}
+    }
     private void showAgentWelcome(LinearLayout body){
         int height=getResources().getConfiguration().screenHeightDp;boolean compact=UiPolish.compactHeight(height,getResources().getConfiguration().fontScale);
         LinearLayout hero=column();hero.setGravity(Gravity.CENTER_HORIZONTAL);
         add(hero,new LivingAgentOrb(this,AgentOrbState.IDLE,true),dp(compact?116:166),dp(compact?108:154));space(hero,compact?5:10);
         add(hero,centered("How can I help your phone?",compact?23:27,INK,700),-1,-2);space(hero,5);
         add(hero,centered("Ready for you",13,UiPolish.palette(dark).signature,600),-1,-2);add(body,hero,-1,-2);space(body,compact?12:22);
+        addProactiveAgentCard(body);
         add(body,txt("Suggested for your phone",12,GRAY,600),-1,-2);space(body,7);
         add(body,agentSuggestion("storage_drive","Free up storage",0),-1,-2);space(body,7);
         add(body,agentSuggestion("images","Organize my photos",7),-1,-2);space(body,7);
@@ -1118,14 +1153,14 @@ public final class MainActivity extends Activity {
         final AutopilotScheduler.Evidence evidence=AutopilotScheduler.evidence(this,prefs);
         if(evidence!=null&&evidence.count>0){
             LinearLayout auto=card();add(auto,txt("Autopilot findings",16,INK,700),-1,-2);space(auto,5);
-            add(auto,txt(evidence.count+" "+tr("review candidates"),23,INK,700),-1,-2);space(auto,5);
+            add(auto,txt(evidence.count+" "+tr("category candidates"),23,INK,700),-1,-2);space(auto,5);
             add(auto,txt(AutopilotScheduler.breakdown(this,prefs),12,GRAY,400),-1,-2);space(auto,5);
             add(auto,txt("Background findings are not an approved cleanup plan. A fresh check is required.",12,GRAY,400),-1,-2);space(auto,10);
             scanButton(auto,"Check findings",true,()->{
                 if(agentBusy()||!agentVisible||agentDecisionsSheet!=sheet)return;
                 AutopilotScheduler.Evidence fresh=AutopilotScheduler.evidence(this,prefs);
-                if(fresh==null||fresh.checked!=evidence.checked||fresh.count<=0||fresh.recommendedTask()<0){sheet.dismiss();folderToast("Findings changed. Check again.");return;}
-                Runnable start=()->{AutopilotScheduler.Evidence latest=AutopilotScheduler.evidence(this,prefs);if(agentBusy()||!agentVisible||!agentForeground||agentDecisionsSheet!=sheet||latest==null||latest.checked!=evidence.checked||latest.recommendedTask()<0){sheet.dismiss();folderToast("Findings changed. Check again.");return;}int task=latest.recommendedTask();sheet.dismiss();openAgentTask(task,"Check Autopilot findings");startAgentTask(task);};
+                if(!AutopilotScheduler.sameFinding(evidence,fresh)||fresh.count<=0||fresh.recommendedTask()<0){sheet.dismiss();folderToast("Findings changed. Check again.");return;}
+                Runnable start=()->{AutopilotScheduler.Evidence latest=AutopilotScheduler.evidence(this,prefs);if(agentBusy()||!agentVisible||!agentForeground||agentDecisionsSheet!=sheet||!AutopilotScheduler.sameFinding(evidence,latest)||latest.recommendedTask()<0){sheet.dismiss();folderToast("Findings changed. Check again.");return;}int task=latest.recommendedTask();sheet.dismiss();openAgentTask(task,"Check Autopilot findings");startAgentTask(task);};
                 if(currentAgentCandidates()>0||latestAgentProposal()>=0)privacyDialog().setTitle(tr("Start a new task?")).setMessage(tr("The current review will be replaced. Nothing will be removed.")).setNegativeButton(tr("Cancel"),null).setPositiveButton(tr("Continue"),(d,w)->start.run()).show();else start.run();
             });add(body,auto,-1,-2);
         }else if(candidates==0&&!proposal){add(body,centered("No pending decisions",19,INK,700),-1,-2);space(body,8);add(body,centered("Your next review will appear here when available.",13,GRAY,400),-1,-2);}
@@ -3364,6 +3399,7 @@ public final class MainActivity extends Activity {
         if(permissionsVisible&&devicePermissions!=null)openAppPermissions();
         if((agentPrefsVisible||autopilotSheet!=null)&&refreshAutopilotScreen!=null)refreshAutopilotScreen.run();
         if(agentSmartSheet!=null&&(agentSheetKind==1||agentSheetKind==3||agentSheetKind==4))refreshAgentSheet();
+        openPendingAutopilotReview();
     }
     @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] grantResults){
         super.onRequestPermissionsResult(requestCode,permissions,grantResults);
