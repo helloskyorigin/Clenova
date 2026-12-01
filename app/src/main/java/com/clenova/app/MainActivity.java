@@ -997,6 +997,13 @@ public final class MainActivity extends Activity {
     private void submitAgentCommand(String text){
         expireAgentSession();if(agentBusy())return;String request=text.trim();if(request.isEmpty()||request.length()>600)return;
         final String language=prefs.resolvedAgentLanguage();final int contextual=AgentIntelligence.contextQuestion(request);
+        if(AgentIntelligence.contextReview(request)){
+            boolean retain=agentResultCurrent(agentLiveResult)&&AgentIntelligence.freshContext(agentResultChecked,android.os.SystemClock.elapsedRealtime());
+            SmartMediaScan.Result result=retain?agentLiveResult:null;boolean fresh=activeChat==null;agentContextExpanded=false;agentVerifiedSuccess=false;
+            appendAgent(true,request,-1);appendAgent(false,retain?AgentReplyLanguage.contextReview(language):AgentReplyLanguage.contextUnavailable(language),-1);agentTransition=fresh;
+            if(!retain){agentLiveResult=null;agentResultChat="";scanResult=null;}showAgent();
+            if(retain&&agentResultCurrent(result)&&currentAgentCandidates()>0){if(agentResultTask==0)openAgentCategoryApproval(result);else openAgentMediaReview(result,AgentActions.mediaCategory(agentResultTask));}return;
+        }
         if(contextual!=AgentIntelligence.CONTEXT_NONE){
             String answer=agentContextAnswer(contextual,language);boolean fresh=activeChat==null;boolean retain=agentResultCurrent(agentLiveResult)&&AgentIntelligence.freshContext(agentResultChecked,android.os.SystemClock.elapsedRealtime());
             agentContextExpanded=false;agentVerifiedSuccess=false;appendAgent(true,request,-1);appendAgent(false,answer,-1);agentTransition=fresh;
