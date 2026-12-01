@@ -1,6 +1,7 @@
 package com.clenova.app;
 
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.Future;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
@@ -13,11 +14,17 @@ final class PreviewWork {
                 if(executor.isShutdown()){cancel(task);return;}
                 Runnable oldest=executor.getQueue().poll();cancel(oldest);
                 if(oldest==null){cancel(task);return;}
-                executor.execute(task);
+                if(executor.isShutdown()||!executor.getQueue().offer(task))cancel(task);
             });
         pool.allowCoreThreadTimeOut(true);
         return pool;
     }
+    static void clear(ThreadPoolExecutor executor){Runnable pending;while((pending=executor.getQueue().poll())!=null)cancel(pending);}
+    static boolean bitmapBudget(int width,int height,int edge,long available){
+        if(width<=0||height<=0||edge<=0||available<4L*1024*1024)return false;
+        double ratio=Math.min(1d,edge/(double)Math.max(width,height));long pixels=Math.max(1,Math.round(width*ratio))*Math.max(1,Math.round(height*ratio));return pixels<=(available-4L*1024*1024)/8;
+    }
+    static int adaptiveEdge(int requested,long maxHeap,long available){int limit=previewEdge(requested,maxHeap);if(available<8L*1024*1024)return Math.min(limit,256);if(available<24L*1024*1024)return Math.min(limit,512);return limit;}
     private static void cancel(Runnable task){if(task instanceof java.util.concurrent.Future<?>)((java.util.concurrent.Future<?>)task).cancel(false);}
     static int cacheBytes(long heapBytes){
         return (int)Math.max(1024*1024,Math.min(12L*1024*1024,heapBytes/16));

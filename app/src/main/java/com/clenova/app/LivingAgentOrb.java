@@ -27,6 +27,7 @@ final class LivingAgentOrb extends View {
     private final Shader scan=new LinearGradient(0,-10,0,10,new int[]{0x00bbffff,0x92bbffff,0x00bbffff},null,Shader.TileMode.CLAMP);
     private final Matrix scanMatrix=new Matrix();
     private final boolean animated,low;
+    private final android.view.accessibility.AccessibilityManager accessibility;
     private boolean autopilotMode,autopilotArmed=true;
     private final ColorMatrixColorFilter mutedFilter;
     private final DashPathEffect standbyRing=new DashPathEffect(new float[]{2,4},0);
@@ -35,7 +36,7 @@ final class LivingAgentOrb extends View {
     private long last;
     private ValueAnimator clock;
     LivingAgentOrb(Context context,int initial,boolean animated){
-        super(context);this.animated=animated;state=previous=AgentOrbState.valid(initial)?initial:AgentOrbState.IDLE;speed=AgentOrbState.SPEED[state];
+        super(context);this.animated=animated;accessibility=context.getSystemService(android.view.accessibility.AccessibilityManager.class);state=previous=AgentOrbState.valid(initial)?initial:AgentOrbState.IDLE;speed=AgentOrbState.SPEED[state];
         ActivityManager am=(ActivityManager)context.getSystemService(Context.ACTIVITY_SERVICE);
         low=(am!=null&&am.isLowRamDevice())||Runtime.getRuntime().maxMemory()<=96L*1024*1024;
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -61,7 +62,7 @@ final class LivingAgentOrb extends View {
     @Override protected void onWindowVisibilityChanged(int visibility){super.onWindowVisibilityChanged(visibility);updateClock();}
     @Override protected void onVisibilityChanged(View changed,int visibility){super.onVisibilityChanged(changed,visibility);updateClock();}
     private void updateClock(){
-        if(!animated||(autopilotMode&&!autopilotArmed)||!isAttachedToWindow()||!isShown()||getWindowVisibility()!=VISIBLE||!ValueAnimator.areAnimatorsEnabled()){stopClock();blend=1;invalidate();return;}
+        if(!animated||(accessibility!=null&&accessibility.isTouchExplorationEnabled())||(autopilotMode&&!autopilotArmed)||!isAttachedToWindow()||!isShown()||getWindowVisibility()!=VISIBLE||!ValueAnimator.areAnimatorsEnabled()){stopClock();blend=1;invalidate();return;}
         if(clock!=null)return;last=SystemClock.uptimeMillis();
         clock=ValueAnimator.ofFloat(0,1);clock.setDuration(4000);clock.setRepeatCount(ValueAnimator.INFINITE);clock.setInterpolator(new LinearInterpolator());
         clock.addUpdateListener(a->{long now=SystemClock.uptimeMillis();float dt=Math.min(.05f,Math.max(0,(now-last)/1000f));if(low&&now-last<30)return;last=now;speed+=(AgentOrbState.SPEED[state]-speed)*Math.min(1,dt*4);phase=(phase+dt*speed)%628.3185f;blend=Math.min(1,blend+dt*2.2f);invalidate();});clock.start();
@@ -78,7 +79,7 @@ final class LivingAgentOrb extends View {
         boolean motion=animated&&(!autopilotMode||autopilotArmed)&&ValueAnimator.areAnimatorsEnabled();
         paint.setColorFilter(autopilotMode&&!autopilotArmed?mutedFilter:null);
         float p=motion?phase:0,r=51+(motion?1.5f*(float)Math.sin(p*2):0);
-        float t=motion?blend:1;
+        float t=motion?blend:1;if(t>=1)previous=state;
         shaderCircle(c,halos[previous],78,255);if(previous!=state)shaderCircle(c,halos[state],78,Math.round(t*255));
         clip.reset();clip.addCircle(80,80,r,Path.Direction.CW);c.save();c.clipPath(clip);
         shaderCircle(c,cores[previous],r,255);if(previous!=state)shaderCircle(c,cores[state],r,Math.round(t*255));

@@ -28,6 +28,8 @@ final class FluidCleanOverlay extends FrameLayout {
     private boolean originalEnabled;
     private final GradientDrawable buttonFill=new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,new int[]{blue,violet});
     private android.graphics.drawable.LayerDrawable progressFill;
+    private android.graphics.drawable.ClipDrawable progressClip;
+    private final Rect visibleRect=new Rect();
     FluidCleanOverlay(Context context){this(context,false);}
     FluidCleanOverlay(Context context,boolean legacyPixelMode){
         super(context);
@@ -62,11 +64,11 @@ final class FluidCleanOverlay extends FrameLayout {
         if(total<=0){status(label);return;}
         int pct=(int)(100L*Math.max(0,Math.min(examined,total))/total);
         status(label+" "+pct+"%");float p=pct/100f;
-        if(action!=null){GradientDrawable track=new GradientDrawable();track.setColor(0xff6577b0);track.setCornerRadius(dp(UiPolish.BUTTON_RADIUS));GradientDrawable fill=new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,new int[]{blue,violet});fill.setCornerRadius(dp(UiPolish.BUTTON_RADIUS));android.graphics.drawable.ClipDrawable clip=new android.graphics.drawable.ClipDrawable(fill,Gravity.START,android.graphics.drawable.ClipDrawable.HORIZONTAL);progressFill=new android.graphics.drawable.LayerDrawable(new Drawable[]{track,clip});action.setBackground(progressFill);clip.setLevel(pct*100);action.setContentDescription(label+" "+examined+" / "+total);}
+        if(action!=null){if(progressFill==null){GradientDrawable track=new GradientDrawable();track.setColor(0xff6577b0);track.setCornerRadius(dp(UiPolish.BUTTON_RADIUS));GradientDrawable fill=new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,new int[]{blue,violet});fill.setCornerRadius(dp(UiPolish.BUTTON_RADIUS));progressClip=new android.graphics.drawable.ClipDrawable(fill,Gravity.START,android.graphics.drawable.ClipDrawable.HORIZONTAL);progressFill=new android.graphics.drawable.LayerDrawable(new Drawable[]{track,progressClip});}action.setBackground(progressFill);progressClip.setLevel(pct*100);action.setContentDescription(label+" "+examined+" / "+total);}
         aurora.setStrength(.55f+.25f*p);
     }
     private void collect(View v,Set<String> ids){
-        if(v==this)return;Object tag=v.getTag();if(tag instanceof String&&((String)tag).startsWith(PREFIX)&&ids.contains(((String)tag).substring(PREFIX.length()))){if(animated.size()<24&&v.isShown()&&v.getGlobalVisibleRect(new Rect()))animated.add(v);return;}
+        if(v==this)return;Object tag=v.getTag();if(tag instanceof String&&((String)tag).startsWith(PREFIX)&&ids.contains(((String)tag).substring(PREFIX.length()))){if(animated.size()<24&&v.isShown()&&v.getGlobalVisibleRect(visibleRect))animated.add(v);return;}
         if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++)collect(g.getChildAt(i),ids);}
     }
     void success(View root,Set<String> ids,String label,Runnable finish){success(root,ids,label,false,finish);}
@@ -91,7 +93,7 @@ final class FluidCleanOverlay extends FrameLayout {
     private void restore(){
         for(View v:animated){v.setAlpha(1);v.setScaleX(1);v.setScaleY(1);}animated.clear();
         if(action!=null){action.setBackground(originalBackground);action.setText(originalText);action.setTextColor(originalTextColor);action.setContentDescription(originalDescription);action.setAlpha(originalAlpha);action.setEnabled(originalEnabled);action=null;}
-        aurora.stop();
+        progressFill=null;progressClip=null;aurora.stop();
     }
     void dispose(){done=null;if(dissolve!=null){dissolve.removeAllListeners();dissolve.cancel();dissolve=null;}restore();if(getParent() instanceof ViewGroup)((ViewGroup)getParent()).removeView(this);}
     @Override protected void onDetachedFromWindow(){Runnable callback=done;done=null;if(dissolve!=null){dissolve.removeAllListeners();dissolve.cancel();dissolve=null;}restore();super.onDetachedFromWindow();if(callback!=null)new android.os.Handler(android.os.Looper.getMainLooper()).post(callback);}
@@ -103,10 +105,10 @@ final class FluidCleanOverlay extends FrameLayout {
             new RadialGradient(0,0,1,new int[]{0x780055ff,0x4529dfff,0x0029dfff},new float[]{0,.43f,1},Shader.TileMode.CLAMP),
             new RadialGradient(0,0,1,new int[]{0x68b067ff,0x39ed79c9,0x00ed79c9},new float[]{0,.42f,1},Shader.TileMode.CLAMP),
             new RadialGradient(0,0,1,new int[]{0x6035e9e3,0x3035e9e3,0x0035e9e3},new float[]{0,.48f,1},Shader.TileMode.CLAMP)};
-        private final boolean motion,lowRam;private ValueAnimator clock;private float phase,strength;
+        private final boolean motion,lowRam;private ValueAnimator clock;private float phase,strength;private long lastFrame;
         Aurora(Context c,boolean motion){super(c);this.motion=motion;android.app.ActivityManager am=c.getSystemService(android.app.ActivityManager.class);lowRam=am!=null&&am.isLowRamDevice();setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);}
         void setStrength(float value){strength=Math.max(0,Math.min(1,value));if(strength>0)start();else stop();invalidate();}
-        void start(){if(!motion||strength<=0||clock!=null||!isAttachedToWindow()||getWindowVisibility()!=VISIBLE)return;clock=ValueAnimator.ofFloat(0f,1f);clock.setDuration(4400);clock.setRepeatMode(ValueAnimator.REVERSE);clock.setRepeatCount(ValueAnimator.INFINITE);clock.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());clock.addUpdateListener(a->{phase=(float)a.getAnimatedValue();invalidate();});clock.start();}
+        void start(){if(!motion||strength<=0||clock!=null||!isAttachedToWindow()||getWindowVisibility()!=VISIBLE)return;clock=ValueAnimator.ofFloat(0f,1f);clock.setDuration(4400);clock.setRepeatMode(ValueAnimator.REVERSE);clock.setRepeatCount(ValueAnimator.INFINITE);clock.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());clock.addUpdateListener(a->{long now=android.os.SystemClock.uptimeMillis();if(lowRam&&now-lastFrame<32)return;lastFrame=now;phase=(float)a.getAnimatedValue();invalidate();});clock.start();}
         void stop(){if(clock!=null){clock.cancel();clock=null;}}
         @Override protected void onAttachedToWindow(){super.onAttachedToWindow();start();}
         @Override protected void onDetachedFromWindow(){stop();super.onDetachedFromWindow();}

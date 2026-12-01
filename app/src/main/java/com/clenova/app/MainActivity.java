@@ -483,7 +483,7 @@ public final class MainActivity extends Activity {
         if(runningScan!=null){runningScan.cancel();runningScan=null;}
         if(unusedSignal!=null)unusedSignal.cancel();unusedGeneration++;if(unusedSheet!=null)unusedSheet.dismiss();
         if(downloadsSignal!=null)downloadsSignal.cancel();downloadsGeneration++;if(downloadSheet!=null)downloadSheet.dismiss();
-        stopRealVideo();dupThumbs.shutdownNow();dupCache.evictAll();
+        stopRealVideo();thumbnailSignal.cancel();PreviewWork.clear(dupThumbs);dupThumbs.shutdownNow();dupCache.evictAll();
         if(preferencePopup!=null)preferencePopup.dismiss();
         if(ratingDialog!=null)ratingDialog.dismiss();
         super.onDestroy();
@@ -1541,30 +1541,31 @@ public final class MainActivity extends Activity {
         count.setText(realDupSelected.size()+" "+tr("photos selected"));amount.setText(scanBytes(duplicateSelectedBytes()));
         review.setEnabled(!realDupSelected.isEmpty());review.setAlpha(realDupSelected.isEmpty()?.45f:1f);
     }
-    private int nextThumbGeneration(){dupThumbs.getQueue().clear();return ++dupThumbGeneration;}
-    @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)dupCache.evictAll();}
+    private volatile android.os.CancellationSignal thumbnailSignal=new android.os.CancellationSignal();
+    private int nextThumbGeneration(){++dupThumbGeneration;thumbnailSignal.cancel();thumbnailSignal=new android.os.CancellationSignal();PreviewWork.clear(dupThumbs);return dupThumbGeneration;}
+    @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW){dupCache.evictAll();PreviewWork.clear(dupThumbs);}}
     @Override public void onLowMemory(){super.onLowMemory();dupCache.evictAll();}
     private boolean thumbAccess(SmartMediaScan.Item item){return item.image?SmartMediaScan.hasPhotoAccess(this):SmartMediaScan.hasVideoAccess(this);}
     private void loadDupThumb(android.widget.ImageView image,SmartMediaScan.Item item,int requestedSize,int generation){
         if(!image.isAttachedToWindow()){image.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){public void onViewAttachedToWindow(View v){image.removeOnAttachStateChangeListener(this);loadDupThumb(image,item,requestedSize,generation);}public void onViewDetachedFromWindow(View v){}});return;}
-        final int size=PreviewWork.previewEdge(requestedSize,Runtime.getRuntime().maxMemory());
+        final Runtime heap=Runtime.getRuntime();final int size=PreviewWork.adaptiveEdge(requestedSize,heap.maxMemory(),PreviewWork.remainingHeap(heap.maxMemory(),heap.totalMemory(),heap.freeMemory()));final android.os.CancellationSignal cancellation=thumbnailSignal;
         if(generation!=dupThumbGeneration||!thumbAccess(item))return;
         String key=item.uri.toString()+":"+item.storeVersion+":"+item.addedGeneration+":"+item.modified+":"+item.bytes+":"+item.generation+":"+size;android.graphics.Bitmap cached=dupCache.get(key);if(cached!=null){image.setImageBitmap(cached);return;}
         try{dupThumbs.execute(()->{
-            if(generation!=dupThumbGeneration||!thumbAccess(item))return;android.graphics.Bitmap bitmap=null;
+            if(cancellation.isCanceled()||generation!=dupThumbGeneration||!thumbAccess(item))return;android.graphics.Bitmap bitmap=null;
             try{
-                if(android.os.Build.VERSION.SDK_INT>=29)bitmap=getContentResolver().loadThumbnail(item.uri,new android.util.Size(size,size),null);
+                if(android.os.Build.VERSION.SDK_INT>=29)bitmap=getContentResolver().loadThumbnail(item.uri,new android.util.Size(size,size),cancellation);
                 else if(!item.image){
                     if(android.os.Build.VERSION.SDK_INT>=27){android.media.MediaMetadataRetriever retriever=new android.media.MediaMetadataRetriever();try{retriever.setDataSource(this,item.uri);bitmap=retriever.getScaledFrameAtTime(-1,android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC,size,size);}finally{retriever.release();}}
                 }else{
                     android.graphics.BitmapFactory.Options opts=new android.graphics.BitmapFactory.Options();opts.inJustDecodeBounds=true;
                     try(java.io.InputStream in=getContentResolver().openInputStream(item.uri)){android.graphics.BitmapFactory.decodeStream(in,null,opts);}
-                    if(opts.outWidth<=0||opts.outHeight<=0)return;int factor=PreviewWork.sampleSize(opts.outWidth,opts.outHeight,size);
+                    if(!PreviewWork.bitmapBudget(opts.outWidth,opts.outHeight,size,PreviewWork.remainingHeap(heap.maxMemory(),heap.totalMemory(),heap.freeMemory()))||cancellation.isCanceled())return;int factor=PreviewWork.sampleSize(opts.outWidth,opts.outHeight,size);
                     opts.inSampleSize=factor;opts.inJustDecodeBounds=false;try(java.io.InputStream in=getContentResolver().openInputStream(item.uri)){bitmap=android.graphics.BitmapFactory.decodeStream(in,null,opts);}
                 }
             }catch(Exception|OutOfMemoryError ignored){}
-            if(bitmap==null)return;final android.graphics.Bitmap loaded=bitmap;
-            runOnUiThread(()->{if(generation!=dupThumbGeneration||isDestroyed()||!thumbAccess(item)||!image.isAttachedToWindow()){loaded.recycle();return;}if(loaded.getByteCount()<=dupCache.maxSize()/2)dupCache.put(key,loaded);image.setImageBitmap(loaded);});
+            if(bitmap==null)return;if(cancellation.isCanceled()){bitmap.recycle();return;}final android.graphics.Bitmap loaded=bitmap;
+            runOnUiThread(()->{if(cancellation.isCanceled()||generation!=dupThumbGeneration||isDestroyed()||!thumbAccess(item)||!image.isAttachedToWindow()){loaded.recycle();return;}if(loaded.getByteCount()<=dupCache.maxSize()/2)dupCache.put(key,loaded);image.setImageBitmap(loaded);});
         });}catch(java.util.concurrent.RejectedExecutionException ignored){}
     }
     private void showRealPhoto(SmartMediaScan.Item item){
