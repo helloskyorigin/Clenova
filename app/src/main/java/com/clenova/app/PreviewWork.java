@@ -49,5 +49,17 @@ final class PreviewWork {
     static boolean storageBudget(long available,long estimated,long reserve){
         return available>=0&&estimated>=0&&reserve>=0&&available>=reserve&&estimated<=available-reserve;
     }
+    static final long MIB=1024L*1024;
+    /** Bounds background discovery; foreground and approval verification keep their existing limits. */
+    static long backgroundHashBudget(long heapBytes,boolean lowRam){
+        return lowRam||heapBytes<=96*MIB?128*MIB:heapBytes<=160*MIB?256*MIB:512*MIB;
+    }
+    static int backgroundRows(long heapBytes,boolean lowRam){
+        return lowRam||heapBytes<=96*MIB?4000:heapBytes<=160*MIB?7000:10000;
+    }
+    static boolean progressDue(int stage,int previousStage,int done,int total,long now,long previous){
+        return stage!=previousStage||done==total||now<previous||now-previous>=100;
+    }
+    static boolean canDecode(long available){return available>=8*MIB;}
     private PreviewWork(){}
 }
