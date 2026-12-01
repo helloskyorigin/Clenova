@@ -42,6 +42,21 @@ public final class PreviewWorkTest {
             PreviewWork.clear(cleared);check(pending.isCancelled());check(cleared.getQueue().isEmpty());
             Future<?> next=cleared.submit(()->{});hold.countDown();next.get(2,TimeUnit.SECONDS);
         }finally{hold.countDown();cleared.shutdownNow();}
-        System.out.println("Adaptive preview and cancelled queue policy passed");
+        check(PreviewWork.backgroundHashBudget(64*mb,false)==128*mb);
+        check(PreviewWork.backgroundHashBudget(256*mb,true)==128*mb);
+        check(PreviewWork.backgroundHashBudget(128*mb,false)==256*mb);
+        check(PreviewWork.backgroundHashBudget(256*mb,false)==512*mb);
+        check(PreviewWork.backgroundRows(96*mb,false)==4000);
+        check(PreviewWork.backgroundRows(128*mb,false)==7000);
+        check(PreviewWork.backgroundRows(256*mb,false)==10000);
+        check(PreviewWork.backgroundRows(256*mb,true)==4000);
+        check(PreviewWork.progressDue(1,0,1,100,10,9));
+        check(!PreviewWork.progressDue(1,1,99,100,109,10));
+        check(PreviewWork.progressDue(1,1,99,100,110,10));
+        check(PreviewWork.progressDue(1,1,100,100,11,10));
+        check(PreviewWork.progressDue(1,1,1,100,9,10));
+        check(!PreviewWork.canDecode(8*mb-1));
+        check(PreviewWork.canDecode(8*mb));
+        System.out.println("Adaptive preview, queue and background workload policy passed");
     }
 }
