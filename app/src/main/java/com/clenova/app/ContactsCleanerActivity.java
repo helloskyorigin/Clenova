@@ -27,7 +27,8 @@ public final class ContactsCleanerActivity extends Activity {
     private ContactsCleanerEngine.Result result;
     private Future<?> work;
     private int bg,card,ink,gray,blue,pale,green,red,phase=HOME,category,page,epoch,linked,removed,unverified;
-    private boolean dark,busy,destroyed,foreground,accessPending;
+    private boolean dark,busy,destroyed,accessPending;
+    private volatile boolean foreground,stopRemainingLinks;
     private long scanTime;
     private String notice="";
     private final LinkedHashMap<String,ContactsCleanerEngine.Group> selectedGroups=new LinkedHashMap<>();
@@ -74,7 +75,7 @@ public final class ContactsCleanerActivity extends Activity {
         if(destroyed||busy)return;clearSelections();result=null;
         if(!canRead()){showHome();return;}busy=true;status("Scanning your contacts…");int token=++epoch;ContactsCleanerEngine job=new ContactsCleanerEngine(this);engine=job;
         work=io.submit(()->{try{ContactsCleanerEngine.Result next=job.scan();runOnUiThread(()->{if(destroyed||token!=epoch)return;busy=false;engine=null;if(!canRead()){result=null;clearSelections();showHome();return;}result=next;scanTime=System.currentTimeMillis();if(completion)showComplete();else showHome();});}
-            catch(Exception e){runOnUiThread(()->{if(destroyed||token!=epoch)return;busy=false;engine=null;result=null;notice="Could not read contacts. Check access and try again.";if(completion)showComplete();else showHome();});}});
+            catch(Exception|OutOfMemoryError e){runOnUiThread(()->{if(destroyed||token!=epoch)return;busy=false;engine=null;result=null;notice="Could not read contacts. Check access and try again.";if(completion)showComplete();else showHome();});}});
     }
     private void showHome(){
         phase=HOME;LinearLayout l=root();header(l,"Contacts Cleaner",true);LinearLayout b=body(l);
@@ -140,12 +141,13 @@ public final class ContactsCleanerActivity extends Activity {
     private void applyLinks(){
         if(busy||!foreground||!canRead()||!canWrite()||result==null||result.partial||selectedGroups.isEmpty())return;
         List<ContactsCleanerEngine.Group> groups=new ArrayList<>(selectedGroups.values());busy=true;status("Linking approved contacts…");final int token=++epoch;ContactsCleanerEngine job=new ContactsCleanerEngine(this);engine=job;
-        work=io.submit(()->{int ok=0,bad=0;for(ContactsCleanerEngine.Group g:groups){if(Thread.currentThread().isInterrupted())break;try{if(job.link(g))ok++;else bad++;}catch(Exception e){bad++;}}final int success=ok,unknown=bad;if(success>0)history.add(null,"contacts","Contacts linked",success+" verified linked groups",0,success,false);runOnUiThread(()->{if(destroyed||token!=epoch)return;busy=false;engine=null;linked=success;removed=0;unverified=unknown;notice="";scan(true);});});
+        stopRemainingLinks=false;
+        work=io.submit(()->{int ok=0;for(ContactsCleanerEngine.Group g:groups){if(stopRemainingLinks||!foreground||Thread.currentThread().isInterrupted())break;try{if(job.link(g))ok++;}catch(Exception|OutOfMemoryError e){break;}}final int success=ok,unknown=groups.size()-ok;if(success>0)history.add(null,"contacts","Contacts linked",success+" verified linked groups",0,success,false);runOnUiThread(()->{if(destroyed||token!=epoch)return;busy=false;engine=null;linked=success;removed=0;unverified=unknown;notice="";scan(true);});});
     }
     private void applyRemoval(){
         if(busy||!foreground||!canRead()||!canWrite()||result==null||result.partial||selectedContacts.isEmpty())return;
         List<ContactsCleanerEngine.Contact> contacts=new ArrayList<>(selectedContacts.values());busy=true;status("Removing approved phone contacts…");final int token=++epoch;ContactsCleanerEngine job=new ContactsCleanerEngine(this);engine=job;
-        work=io.submit(()->{int n=0;try{n=job.remove(contacts);}catch(Exception ignored){}final int verified=n;if(verified>0)history.add(null,"contacts","Phone contacts removed",verified+" verified removed records",0,verified,false);runOnUiThread(()->{if(destroyed||token!=epoch)return;busy=false;engine=null;linked=0;removed=verified;unverified=contacts.size()-verified;notice="";scan(true);});});
+        work=io.submit(()->{int n=0;try{if(foreground) n=job.remove(contacts);}catch(Exception|OutOfMemoryError ignored){}final int verified=n;if(verified>0)history.add(null,"contacts","Phone contacts removed",verified+" verified removed records",0,verified,false);runOnUiThread(()->{if(destroyed||token!=epoch)return;busy=false;engine=null;linked=0;removed=verified;unverified=contacts.size()-verified;notice="";scan(true);});});
     }
     private void showComplete(){
         phase=COMPLETE;LinearLayout l=root();header(l,"Contact review complete",false);LinearLayout b=body(l);LinearLayout hero=col();hero.setGravity(Gravity.CENTER);gap(hero,10);TextView mark=center(unverified==0?"✓":"!",43,0xffffffff,true);mark.setBackground(shape(unverified==0?0xff34c759:gray,50));add(hero,mark,dp(86),dp(86));gap(hero,14);add(hero,center(unverified==0?"Changes verified!":"Review finished",25,ink,true),-1,-2);gap(hero,6);add(hero,center(unverified==0?"Your approved changes have been checked.":"Some changes could not be verified. Rescan before retrying.",13,gray,false),-1,-2);add(b,hero,-1,-2);gap(b,20);
@@ -162,6 +164,6 @@ public final class ContactsCleanerActivity extends Activity {
     @Override protected void onActivityResult(int code,int status,Intent data){super.onActivityResult(code,status,data);if(code==READ||code==WRITE){accessReturned(code);return;}if(code==BACKUP&&status==RESULT_OK&&data!=null&&data.getData()!=null)backup(data.getData());if(code==EDIT){notice="";scan(false);}}
     @Override public void onBackPressed(){if(busy){toast("Current operation is finishing");return;}if(phase==MERGE){showGroups();return;}if(phase==REMOVE){showIncomplete();return;}if(phase!=HOME){clearSelections();showHome();return;}finish();}
     @Override protected void onResume(){super.onResume();foreground=true;if(accessPending)return;if(!busy&&!canRead()&&result!=null){result=null;clearSelections();showHome();}else if(!busy&&canRead()&&result==null&&phase==HOME&&notice.isEmpty())scan(false);}
-    @Override protected void onPause(){foreground=false;super.onPause();}
+    @Override protected void onPause(){foreground=false;stopRemainingLinks=true;super.onPause();}
     @Override protected void onDestroy(){destroyed=true;epoch++;if(engine!=null)engine.cancel();if(work!=null)work.cancel(true);io.shutdownNow();super.onDestroy();}
 }
