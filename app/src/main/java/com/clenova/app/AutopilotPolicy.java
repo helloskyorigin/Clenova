@@ -28,5 +28,21 @@ final class AutopilotPolicy {
         for(int i=0;i<3;i++)if((eligible&(1<<i))!=0&&sizes[i]>best){best=sizes[i];task=tasks[i];}
         return task;
     }
+    /** A notification identifies a particular aggregate, never grants action authority. */
+    static boolean sameFinding(String revision,String currentRevision,long checked,long currentChecked,int task,int currentTask){
+        return revision!=null&&!revision.isEmpty()&&revision.equals(currentRevision)&&checked>0&&checked==currentChecked
+            &&(task==1||task==7||task==5)&&task==currentTask;
+    }
+    /** Show results only for actually scanned categories. A missing scan is not a zero result. */
+    static boolean completeCoverage(int eligible,boolean photos,boolean similar,boolean videos){
+        return eligible>0&&(eligible&~7)==0&&((eligible&3)==0||photos)&&((eligible&SIMILAR)==0||similar)&&((eligible&VIDEOS)==0||videos);
+    }
+    /** Advisory threshold, not a diagnosis or promise of reclaimed bytes. */
+    static boolean lowStorage(long total,long available){
+        return total>0&&available>=0&&available<=total&&available<=total/10;
+    }
+    static boolean notifyFinding(boolean permitted,int count,int task,long checked,long lastNotified){
+        return permitted&&count>0&&(task==1||task==7||task==5)&&checked>0&&(lastNotified<=0||checked>=lastNotified&&checked-lastNotified>=DAY);
+    }
     private AutopilotPolicy(){}
 }
