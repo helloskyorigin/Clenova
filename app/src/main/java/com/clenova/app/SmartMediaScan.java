@@ -221,9 +221,7 @@ final class SmartMediaScan {
         return false;
     }
     private boolean isScreenshot(Item i){
-        String path=i.path==null?"":i.path.toLowerCase(Locale.ROOT);
-        for(String part:path.split("/"))if(part.equals("screenshots")||part.equals("screenshot"))return true;
-        return false;
+        return ScreenshotPolicy.isScreenshotFolder(i.path);
     }
     private String hash(Item i,byte[] buf)throws Exception{
         MessageDigest digest=MessageDigest.getInstance("SHA-256");long read=0;
