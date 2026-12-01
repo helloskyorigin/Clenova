@@ -32,7 +32,7 @@ public final class SwipePhotosActivity extends Activity {
     private boolean restoredState,backgrounded;
     private AlertDialog detailDialog;
     private Future<?> detailTask;
-    private boolean undoEntering,multiTouch;
+    private boolean undoEntering,multiTouch,panReanchor;
     private final Map<String,String> restoredChoices=new LinkedHashMap<>();
     private String restoredMonth="All photos";
     private boolean restoreReview;
@@ -245,13 +245,13 @@ public final class SwipePhotosActivity extends Activity {
         if(!resumed||animating||loading||approvedPending||verifying||shown!=current||!previewReady)return false;
         if(scaleDetector!=null)scaleDetector.onTouchEvent(e);
         switch(e.getActionMasked()){
-            case MotionEvent.ACTION_DOWN:downX=e.getRawX();downY=e.getRawY();lastTouchX=e.getRawX();lastTouchY=e.getRawY();dragging=false;multiTouch=false;photo.getParent().requestDisallowInterceptTouchEvent(true);return true;
+            case MotionEvent.ACTION_DOWN:downX=e.getRawX();downY=e.getRawY();lastTouchX=e.getRawX();lastTouchY=e.getRawY();dragging=false;multiTouch=false;panReanchor=false;photo.getParent().requestDisallowInterceptTouchEvent(true);return true;
             case MotionEvent.ACTION_POINTER_DOWN:multiTouch=true;dragging=false;resetCardMotion();return true;
             case MotionEvent.ACTION_POINTER_UP:
-                multiTouch=true;dragging=false;int remaining=e.getActionIndex()==0?1:0;lastTouchX=e.getX(remaining);lastTouchY=e.getY(remaining);return true;
+                multiTouch=true;dragging=false;panReanchor=true;return true;
             case MotionEvent.ACTION_MOVE:
                 if(e.getPointerCount()>1)return true;
-                if(zoom>1.01f){if(multiTouch){lastTouchX=e.getRawX();lastTouchY=e.getRawY();multiTouch=false;downX=lastTouchX;downY=lastTouchY;return true;}panX+=e.getRawX()-lastTouchX;panY+=e.getRawY()-lastTouchY;lastTouchX=e.getRawX();lastTouchY=e.getRawY();applyZoom();return true;}
+                if(zoom>1.01f){if(panReanchor){lastTouchX=e.getRawX();lastTouchY=e.getRawY();panReanchor=false;return true;}panX+=e.getRawX()-lastTouchX;panY+=e.getRawY()-lastTouchY;lastTouchX=e.getRawX();lastTouchY=e.getRawY();applyZoom();return true;}
                 if(multiTouch)return true;
                 float dx=e.getRawX()-downX,dy=e.getRawY()-downY;if(SwipeReviewPolicy.horizontal(dx,dy,dp(12)))dragging=true;
                 if(dragging){float strength=Math.min(1f,Math.abs(dx)/dp(110));int tint=dx>=0?blue:eligible(current)?violet:muted;if(motion()){photoCard.setTranslationX(dx*.72f);photoCard.setRotation(Math.max(-13,Math.min(13,dx/dp(18))));photoCard.setAlpha(1-.10f*strength);backCard.setScaleX(1+.018f*strength);backCard.setScaleY(1+.018f*strength);prismGlow.set(tint,strength,dx>0?1:-1);}swipeHint.setText(tr(dx>0?"KEEP":eligible(current)?"REVIEW":"PROTECTED"));swipeHint.setBackground(rounded(tint,12));swipeHint.setVisibility(View.VISIBLE);}return true;

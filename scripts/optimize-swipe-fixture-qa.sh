@@ -76,7 +76,29 @@ done
 tap workspace Review
 wait_label queued '1 photos to review'
 adb shell test -f "$fixture/clenova-optimize-qa.png"
+# Review and cancel a genuine Android Trash request before testing Undo.
+tap queued 'Review photos'
+wait_label review 'Move to Trash'
+grep -Fq 'clenova-optimize-qa.png' "$dir/review.xml"
+tap review 'Move to Trash'
+consent_seen=false
+for attempt in $(seq 1 25); do
+  dump consent
+  if python3 - "$dir/consent.xml" <<'PY'
+import sys,xml.etree.ElementTree as E
+nodes=list(E.parse(sys.argv[1]).iter('node'))
+assert any(n.get('package','') in ('com.android.providers.media','com.android.providers.media.module','com.google.android.providers.media','com.google.android.providers.media.module','com.android.permissioncontroller','com.google.android.permissioncontroller') and ('trash' in n.get('text','').lower() or 'bin' in n.get('text','').lower()) for n in nodes)
+PY
+  then consent_seen=true; break; fi
+  sleep 1
+done
+[[ "$consent_seen" == true ]] || { echo 'Native Trash approval not observed' >&2; exit 1; }
+adb shell input keyevent 4
+wait_label cancelled 'Continue reviewing'
+adb shell test -f "$fixture/clenova-optimize-qa.png"
+tap cancelled 'Continue reviewing'
+wait_label queued '1 photos to review'
 tap queued Undo
 wait_label undone 'Current photo, clenova-optimize-qa.png'
 adb shell test -f "$fixture/clenova-optimize-qa.png"
-echo 'Swipe queue and Undo verified without deleting fixture'
+echo 'Swipe queue, native Trash cancellation and Undo verified without deleting fixture'
