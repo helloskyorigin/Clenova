@@ -37,7 +37,7 @@ public final class AppManagerActivity extends Activity {
         blue=palette.accent;pale=palette.tint;green=palette.success;red=palette.danger;
         UiKit.systemBars(getWindow(),bg,dark);
         if(state!=null){pending=state.getBoolean("pending");pendingPkg=state.getString("pending_pkg","");pendingName=state.getString("pending_name","");operationId=state.getString("operation_id","");query=state.getString("query","");filter=state.getInt("filter");sort=state.getInt("sort");}
-        if(pending)status("Waiting for Android uninstall confirmation…");else refresh(false);
+        if(pending&&(pendingPkg.isEmpty()||operationId.isEmpty())){pending=false;pendingPkg="";pendingName="";operationId="";notice="Previous uninstall could not be verified.";}if(pending)status("Waiting for Android uninstall confirmation…");else refresh(false);
     }
     @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putBoolean("pending",pending);state.putString("pending_pkg",pendingPkg);state.putString("pending_name",pendingName);state.putString("operation_id",operationId);state.putString("query",query);state.putInt("filter",filter);state.putInt("sort",sort);}
     private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
@@ -137,13 +137,14 @@ public final class AppManagerActivity extends Activity {
         });});
     }
     private void verifyResult(int code){
+        if(!pending||busy||pendingPkg.isEmpty()||operationId.isEmpty())return;
         final String pkg=pendingPkg,name=pendingName,id=operationId;returnRefresh=false;pending=false;pendingPkg="";pendingName="";operationId="";busy=true;status("Checking uninstall result…");final int token=++epoch;
         task=io.submit(()->{boolean absent=false;if(code==RESULT_OK&&!pkg.isEmpty())for(int n=0;n<5;n++){if(engine.confirmedAbsent(pkg)){absent=true;break;}try{Thread.sleep(300);}catch(InterruptedException e){return;}}
             final boolean confirmed=absent;boolean logged=!confirmed||history.add(id,"app_manager","App uninstalled",name+" · Android confirmed and no longer visible",0,1,false);
             runOnUiThread(()->{if(destroyed||token!=epoch)return;busy=false;notice=confirmed?name+" uninstalled"+(logged?".":"; history could not be saved."):code==RESULT_OK?"Android reported success, but removal could not be verified.":"Uninstall not confirmed.";selectedPkg="";refresh(false);});});
     }
     private void showHistory(){phase=HISTORY;cancelIcons();LinearLayout l=root();header(l,"App activity history",false);LinearLayout b=body(l);int count=0;for(ActivityHistory.Entry e:history.entries())if("app_manager".equals(e.category)){LinearLayout c=block();add(c,text(e.title,16,ink,true),-1,-2);gap(c,5);add(c,text(e.detail,13,gray,false),-1,-2);gap(c,5);add(c,text(date(e.timestamp),12,gray,false),-1,-2);add(b,c,-1,-2);gap(b,9);count++;}if(count==0){LinearLayout c=block();add(c,center("No verified uninstalls yet",17,ink,true),-1,dp(65));add(b,c,-1,-2);}foot(l,"Only confirmed removals are logged. No storage recovery is assumed.");setContentView(l);}
-    @Override protected void onActivityResult(int request,int code,Intent data){super.onActivityResult(request,code,data);if(request==UNINSTALL){verifyResult(code);return;}if(request==USAGE){notice="";returnRefresh=false;refresh(false);return;}if(request==MANAGE||request==OPEN){returnRefresh=false;refresh(true);}}
+    @Override protected void onActivityResult(int request,int code,Intent data){super.onActivityResult(request,code,data);if(request==UNINSTALL){if(pending)verifyResult(code);return;}if(request==USAGE){notice="";returnRefresh=false;refresh(false);return;}if(request==MANAGE||request==OPEN){returnRefresh=false;refresh(true);}}
     @Override public void onBackPressed(){if(pending)return;if(busy){toast("Current operation is finishing");return;}if(phase==REVIEW||phase==PERMISSIONS||phase==INFO){showDetail();return;}if(phase!=HOME){showHome();return;}finish();}
     @Override protected void onResume(){super.onResume();foreground=true;boolean refreshNeeded=returnRefresh;returnRefresh=false;if(!initial&&!busy&&!pending&&(refreshNeeded||result!=null&&result.usage!=AppManagerEngine.usageAllowed(this)))refresh(phase!=HOME&&phase!=HISTORY);}
     @Override protected void onStop(){super.onStop();if(!isFinishing()&&!pending)returnRefresh=true;}
