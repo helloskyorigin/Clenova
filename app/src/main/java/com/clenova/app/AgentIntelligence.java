@@ -37,6 +37,20 @@ final class AgentIntelligence {
         int target=target(request);
         return target==action&&actionRequest(request);
     }
+    /** A fresh, locally understood instruction may start a read-only media scan.
+     * A proposal, a general question, or a cloud response alone never authorizes work. */
+    static boolean startsMediaScan(String request,int action,int previous){
+        if(action!=0&&action!=1&&action!=5&&action!=6&&action!=7)return false;
+        if(!maySuggest(request,action,previous))return false;
+        String q=norm(request);
+        return AgentActions.route(q)==action||followup(q)&&previous==action
+            ||q.matches("(?:please )?(?:(?:can|could) you |help me )?(?:find|show|check|scan|review|clean|delete|remove|free up|clear)\\b.*");
+    }
+    /** Permission continuation is scoped to the same live request, not just an action number. */
+    static boolean resumesMediaScan(String requestedChat,String currentChat,int task,int latest,boolean visible,boolean foreground){
+        return requestedChat!=null&&!requestedChat.isEmpty()&&requestedChat.equals(currentChat)
+            &&(task==0||task==1||task==5||task==6||task==7)&&task==latest&&visible&&foreground;
+    }
     static boolean unrelated(String input){
         return has(norm(input),"\\b(write|solve|generate|translate|summarize|explain|create|code|build)\\b.{0,50}\\b(homework|essay|poem|story|novel|joke|recipe|website|program|app code|script|math problem|business plan)\\b|\\b(stock market|cryptocurrency|politics|celebrity gossip)\\b");
     }
