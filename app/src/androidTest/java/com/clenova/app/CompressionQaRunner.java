@@ -96,6 +96,11 @@ public final class CompressionQaRunner extends Instrumentation {
             Uri saved=VideoCompressionEngine.saveGallery(c,out,VideoCompressionEngine.filename(source));owned.add(saved);
             require(VideoCompressionEngine.matches(c,saved,out),"saved video hash");
             require(Arrays.equals(original,bytes(uri)),"video original unchanged");
+            require(MessageDigest.isEqual(inputHash,VideoCompressionEngine.sourceDigest(c,source)),"source hash stable");
+            try(RandomAccessFile file=new RandomAccessFile(target,"rw")){int first=file.read();file.seek(0);file.write(first^1);}
+            boolean rejected=false;try{Uri unexpected=VideoCompressionEngine.saveGallery(c,out,VideoCompressionEngine.filename(source));owned.add(unexpected);}catch(IOException expected){rejected=true;}
+            require(rejected,"same-length corrupt video rejected before save");
+            require(VideoCompressionEngine.matches(c,saved,out),"existing saved video remains verified");
         }finally{runOnMainSync(()->{if(active[0]!=null)try{active[0].cancel();}catch(RuntimeException ignored){}});}
     }
     @Override public void onStart(){

@@ -72,7 +72,7 @@ public final class VideoCompressorActivity extends Activity {
     private final ProgressHolder progressHolder=new ProgressHolder();
     private final Runnable progressTick=new Runnable(){public void run(){
         if(!encoding||transformer==null||destroyed)return;
-        if(!VideoOutputPolicy.diskSafe(new StatFs(getCacheDir().getAbsolutePath()).getAvailableBytes())){if(active!=null&&temp!=null)failClip(active,temp,epoch,preset,"Not enough free space");return;}
+        if(!encoderDiskSafe()){if(active!=null&&temp!=null)failClip(active,temp,epoch,preset,"Not enough free space");return;}
         int value=-1;try{if(transformer.getProgress(progressHolder)==Transformer.PROGRESS_STATE_AVAILABLE)value=Math.max(0,Math.min(99,progressHolder.progress));}catch(RuntimeException ignored){}
         compressionProgress(value,false);handler.postDelayed(this,250);
     }};
@@ -293,6 +293,7 @@ public final class VideoCompressorActivity extends Activity {
             @Override public void onError(Composition composition,ExportResult result,ExportException e){if(!destroyed&&token==epoch&&serial==exportSerial&&encoding&&temp==target)failClip(c,target,token,chosen,"Video could not be compressed");}
         });transformer.start(VideoCompressionEngine.edited(c.source,chosen),target.getAbsolutePath());handler.post(progressTick);}catch(Exception|OutOfMemoryError e){failClip(c,target,token,chosen,"Could not start compression");}
     }
+    private boolean encoderDiskSafe(){try{return VideoOutputPolicy.diskSafe(new StatFs(getCacheDir().getAbsolutePath()).getAvailableBytes());}catch(RuntimeException e){return false;}}
     private void failClip(Clip c,File target,int token,VideoCompressionEngine.Preset chosen,String message){if(destroyed||token!=epoch||temp!=target)return;exportSerial++;encoding=false;handler.removeCallbacks(progressTick);Transformer previous=transformer;transformer=null;temp=null;if(previous!=null)try{previous.cancel();}catch(RuntimeException ignored){}target.delete();c.failure=tr(message);processed++;batchIndex++;handler.post(()->encodeNext(token,chosen));}
     private void finishCompression(int token){
         compactCancel.setEnabled(false);Runnable done=()->{if(destroyed||token!=epoch)return;stopCompressFx();busy=false;phase=RESULT;for(Clip c:selected.values())if(c.output!=null){active=c;break;}bindCompact();showActive();toast(outputCount()==0?"No videos compressed":outputCount()==selected.size()?"Compression complete":"Compression partially complete");};if(compressFx!=null&&outputCount()>0)compressFx.finish(done);else done.run();
