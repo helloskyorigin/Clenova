@@ -1,0 +1,44 @@
+name: Agent release verification
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'tests/**'
+      - 'scripts/agent-release-check.sh'
+      - '.github/workflows/agent-release-verification.yml'
+  pull_request:
+    paths:
+      - 'app/**'
+      - 'tests/**'
+      - 'scripts/agent-release-check.sh'
+      - '.github/workflows/agent-release-verification.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Agent JVM regression tests
+        run: bash scripts/agent-release-check.sh
+      - name: Android SDK
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Build and lint
+        run: bash gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug :app:assembleRelease
+      - name: Preserve debug APK and lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-verification
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app/build/reports/lint-results-debug.*
+          if-no-files-found: warn
