@@ -132,9 +132,11 @@ done
 [[ -n "$consent" ]] || { echo 'Native Trash consent button not found; no deletion authorized' >&2; cat build/tools-final-evidence/screenshot-fixture/shot_android_consent.xml >&2; exit 1; }
 # Cancel once, verify both originals, then repeat the exact reviewed operation.
 adb shell input keyevent 4
-wait_label shot_cancelled 'Clean'
+wait_label shot_cancelled "$remove, Not selected"
 adb shell test -f "$fixture/$keep"
 adb shell test -f "$fixture/$remove"
+tap shot_cancelled "$remove, Not selected"
+wait_label shot_cancelled '1 selected'
 tap shot_cancelled Clean
 wait_label shot_review 'Review screenshots'
 tap shot_review 'Move to Trash'
