@@ -855,7 +855,8 @@ public final class MainActivity extends Activity {
         }
         add(body,task,-1,-2);space(body,12);
         agentWorkOrb=null;agentProgressText=null;agentProgressBar=null;
-        if(agentDeviceJob!=null||agentScan!=null||agentCloudBusy){LinearLayout work=card(),workHeader=row();agentWorkOrb=new LivingAgentOrb(this,agentDeviceJob!=null?AgentOrbState.SCANNING:agentScan!=null?agentWorkState:AgentOrbState.THINKING,true);add(workHeader,agentWorkOrb,dp(64),dp(60));gap(workHeader,10);agentProgressText=txt(agentDeviceJob!=null?"Checking device information…":agentScan!=null?agentStage:"Thinking…",14,INK,600);agentProgressText.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);weight(workHeader,agentProgressText);add(work,workHeader,-1,-2);space(work,9);agentProgressBar=new android.widget.ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);agentProgressBar.setIndeterminate(true);agentProgressBar.setProgressTintList(ColorStateList.valueOf(BLUE));agentProgressBar.setIndeterminateTintList(ColorStateList.valueOf(BLUE));add(work,agentProgressBar,-1,dp(6));space(work,10);scanButton(work,"Cancel",false,this::cancelAgentWork);add(body,work,-1,-2);}
+        if(agentDeviceJob!=null||agentScan!=null||agentCloudBusy){LinearLayout work=card(),workHeader=row();agentWorkOrb=new LivingAgentOrb(this,AgentOrbState.work(agentPermissionPending,agentDeviceJob!=null,agentScan!=null,agentCloudBusy,agentWorkState),true);add(workHeader,agentWorkOrb,dp(64),dp(60));gap(workHeader,10);agentProgressText=txt(agentDeviceJob!=null?"Checking device information…":agentScan!=null?agentStage:"Thinking…",14,INK,600);agentProgressText.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);weight(workHeader,agentProgressText);add(work,workHeader,-1,-2);space(work,9);agentProgressBar=new android.widget.ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);agentProgressBar.setIndeterminate(true);agentProgressBar.setProgressTintList(ColorStateList.valueOf(BLUE));agentProgressBar.setIndeterminateTintList(ColorStateList.valueOf(BLUE));add(work,agentProgressBar,-1,dp(6));space(work,10);scanButton(work,"Cancel",false,this::cancelAgentWork);add(body,work,-1,-2);}
+        if(agentPermissionPending){LinearLayout permission=card(),line=row();add(line,new LivingAgentOrb(this,AgentOrbState.ACCESS,true),dp(64),dp(60));gap(line,10);LinearLayout detail=column();add(detail,txt("Waiting for Android access",15,INK,600),-1,-2);space(detail,4);add(detail,txt("Your task continues after you grant access.",12,GRAY,400),-1,-2);weight(line,detail);add(permission,line,-1,-2);add(body,permission,-1,-2);}
         if(agentResultCurrent(agentLiveResult)&&!agentBusy()){space(body,12);renderAgentResults(body);}else if(agentVerifiedSuccess&&!agentBusy()){LinearLayout verified=row();add(verified,new LivingAgentOrb(this,AgentOrbState.COMPLETE,true),dp(64),dp(60));gap(verified,8);weight(verified,txt("Task complete · Verified",14,GREEN,600));add(body,verified,-1,-2);}
     }
     private boolean agentResultCurrent(SmartMediaScan.Result result){
@@ -867,10 +868,9 @@ public final class MainActivity extends Activity {
     }
     private void renderAgentResults(LinearLayout body){
         final SmartMediaScan.Result result=agentLiveResult;final int task=agentResultTask;
-        LinearLayout card=card(),heading=row();add(heading,new LivingAgentOrb(this,AgentOrbState.APPROVAL,true),dp(60),dp(56));gap(heading,8);
-        weight(heading,txt(task==0?"Cleanup plan · Review required":AgentActions.TITLES[task],14,INK,600));add(card,heading,-1,-2);space(card,6);
-        long bytes=0;int count=0;boolean covered=false;
+        LinearLayout card=card(),heading=row();long bytes=0;int count=0;boolean covered=false;
         for(int i=0;i<4;i++)if(AgentActions.allowsMediaCategory(task,i)&&agentCategoryScanned(result,i)){covered=true;bytes+=result.bytes(i);count+=result.groups.get(i).size();}
+        add(heading,new LivingAgentOrb(this,AgentOrbState.result(covered,count),true),dp(60),dp(56));gap(heading,8);weight(heading,txt(!covered?"Check incomplete":count==0?"No eligible candidates":task==0?"Cleanup plan · Review required":AgentActions.TITLES[task],14,INK,600));add(card,heading,-1,-2);space(card,6);
         add(card,txt("Potential space to recover",12,GRAY,500),-1,-2);space(card,6);add(card,txt(covered?scanBytes(bytes):"Unavailable",30,INK,700),-1,-2);space(card,7);
         add(card,txt(!covered?"Requested category could not be checked":result.partial||result.limited?"Partial scan · Accessible media only":"Accessible media reviewed",12,GRAY,400),-1,-2);space(card,10);
         for(int i=0;i<4;i++){
@@ -968,8 +968,8 @@ public final class MainActivity extends Activity {
             final int scope=agentScope(task);
             privacyDialog().setTitle(tr("Media access needed")).setMessage(tr("Clenova only scans media you allow. Nothing is removed."))
                 .setNegativeButton(tr("Cancel"),null).setPositiveButton(tr(ToolAccess.action(this,scope)),(d,w)->{
-                    if(agentBusy()||activeChat==null||task!=latestAgentProposal())return;agentPermissionPending=true;
-                    if(!ToolAccess.launch(this,scope,REQUEST_AGENT_MEDIA)){agentPermissionPending=false;folderToast("Could not open access settings");}
+                    if(agentBusy()||activeChat==null||task!=latestAgentProposal())return;agentPermissionPending=true;showAgent();
+                    if(!ToolAccess.launch(this,scope,REQUEST_AGENT_MEDIA)){agentPermissionPending=false;showAgent();folderToast("Could not open access settings");}
                 }).show();return;
         }
         if(task==3){agentTaskVisible=false;agentShortcut=true;agentLiveResult=null;scanResult=null;restoreAgentWindow();openProtection();return;}
