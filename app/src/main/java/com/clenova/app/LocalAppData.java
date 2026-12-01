@@ -31,10 +31,14 @@ final class LocalAppData {
         }catch(RuntimeException ignored){return new Size(-1,false);}
     }
     static boolean reset(Context context){
-        AutopilotScheduler.clear(context);
         boolean ok=true;
-        try{new SetupFolderAccess(context).clear();}catch(RuntimeException e){ok=false;}
+        // Disable scheduling first; invalidate any already running background discovery.
+        try{if(!context.getSharedPreferences("clenova_preferences",Context.MODE_PRIVATE).edit().putBoolean("agent_autopilot",false).commit())ok=false;}catch(RuntimeException e){ok=false;}
+        try{AutopilotScheduler.clear(context);}catch(RuntimeException e){ok=false;}
+        try{if(!new SetupFolderAccess(context).clear())ok=false;}catch(RuntimeException e){ok=false;}
         for(String name:STORES){
+            // Keep failed grant release metadata so the user can retry. Scheduler owns its revision.
+            if("clenova_setup_folder".equals(name)||"clenova_autopilot".equals(name))continue;
             try{if(!context.getSharedPreferences(name,Context.MODE_PRIVATE).edit().clear().commit())ok=false;}
             catch(RuntimeException e){ok=false;}
         }
