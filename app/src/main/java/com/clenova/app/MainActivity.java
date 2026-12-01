@@ -492,11 +492,19 @@ public final class MainActivity extends Activity {
         state.putInt("history_scroll_y",historyDetailId==null&&historyScroll!=null?historyScroll.getScrollY():historyScrollY);
 
     }
-    @Override protected void onStop(){
-        super.onStop();dismissAgentApproval();if(agentVisible)clearFluid();nextThumbGeneration();dupCache.evictAll();overviewHandler.removeCallbacks(finishPreparation);cancelOverview();deviceOverview=null;preparationReady=false;agentForeground=false;agentSessionHandler.removeCallbacks(agentExpiry);agentLiveResult=null;agentResultChat="";
+    /** A paused Activity cannot authorize a new Agent task or retain a live media review.
+     * Preserve the separate permission and native approval callback state. */
+    private void suspendAgentForeground(){
+        agentForeground=false;agentSessionHandler.removeCallbacks(agentExpiry);
+        dismissAgentApproval();if(agentDecisionsSheet!=null)agentDecisionsSheet.dismiss();
+        agentLiveResult=null;agentResultChat="";
+        if(agentVisible&&!agentTaskOrigin)scanResult=null;
         if(agentDeviceJob!=null){cancelAgentDeviceJob();appendAgent(false,"Device check interrupted. Ask again for fresh information.",-1);}
         if(agentScan!=null){cancelAgentScanJob();appendAgent(false,"Analysis interrupted. Retry to run a fresh scan.",-1);}
         if(agentCloudBusy){agentCloudBusy=false;agentGeneration++;cancelRelayRequest();appendAgent(false,"Request interrupted. Please send it again.",-1);}
+    }
+    @Override protected void onStop(){
+        super.onStop();suspendAgentForeground();if(agentVisible)clearFluid();nextThumbGeneration();dupCache.evictAll();overviewHandler.removeCallbacks(finishPreparation);cancelOverview();deviceOverview=null;preparationReady=false;
         stopRealVideo();
         if(verifyingCleanup||completionVisible)return;
         if(unusedVisible){if(unusedExternal||unusedUninstallPending||manualUninstallActive)return;if(manualUnused)showTools();else if(agentTaskOrigin)showAgent();else showClean();}
@@ -1072,6 +1080,7 @@ public final class MainActivity extends Activity {
         },"Clenova-agent-device-awareness").start();
     }
     private void submitAgentCommand(String text){
+        if(!agentForeground||!agentVisible||settingsVisible||isFinishing()||isDestroyed())return;
         expireAgentSession();if(agentBusy())return;String request=text.trim();if(request.isEmpty()||request.length()>600)return;agentDraft="";clearAgentRecovery();
         final String language=prefs.resolvedAgentLanguage();final int contextual=AgentIntelligence.contextQuestion(request);
         if(AgentIntelligence.contextReview(request)){
@@ -1108,7 +1117,7 @@ public final class MainActivity extends Activity {
             agentSessionHandler.postDelayed(agentRelayDeadline,35000L);
             relayWorker.allowCoreThreadTimeOut(true);
             try{relayRequest=relayWorker.submit(()->{
-                AgentRelay.Reply reply=null;try{reply=AgentRelay.ask(endpoint,token,request,context,language);}catch(Exception ignored){}
+                AgentRelay.Reply reply=null;try{reply=AgentRelay.ask(endpoint,token,request,context,language);}catch(Exception|OutOfMemoryError ignored){}
                 final AgentRelay.Reply response=reply;
                 runOnUiThread(()->{
                     if(!AgentSessionPolicy.validCallback(chat,activeChat==null?"":activeChat.id,generation==agentGeneration&&agentCloudBusy,agentForeground,isDestroyed()||isFinishing()))return;
@@ -1127,6 +1136,7 @@ public final class MainActivity extends Activity {
         AgentIntelligence.Reply fallback=AgentIntelligence.offline(request,language,previous);appendAgent(false,fallback.text,fallback.action);showAgent();
     }
     private void openAgentTask(int task,String request){
+        if(!agentForeground||!agentVisible||settingsVisible||isFinishing()||isDestroyed())return;
         expireAgentSession();if(agentBusy())return;agentDraft="";clearAgentRecovery();agentVerifiedSuccess=false;agentContextExpanded=false;boolean fresh=activeChat==null;appendAgent(true,request,-1);agentLiveResult=null;agentResultChat="";appendAgent(false,AgentReplyLanguage.plan(prefs.resolvedAgentLanguage(),task),task);agentTransition=fresh;showAgent();
     }
     private int agentScope(int task){return task==5?ToolAccess.VIDEOS:task==1||task==6||task==7?ToolAccess.PHOTOS:ToolAccess.MEDIA;}
@@ -1187,7 +1197,7 @@ public final class MainActivity extends Activity {
         if(agentBusy()||!agentVisible)return;restoreAgentWindow();agentShortcut=true;agentPreferencesFromHome=false;openAgentPreferences();
     }
     private void showAgentDecisions(){
-        if(isDestroyed()||isFinishing()||!agentVisible||agentBusy())return;
+        if(isDestroyed()||isFinishing()||!agentVisible||!agentForeground||settingsVisible||agentBusy())return;
         if(agentDecisionsSheet!=null)agentDecisionsSheet.dismiss();
         final AgentSmartSheet sheet=new AgentSmartSheet(this,7,tr("Pending decisions"),dark,navigationMotion(),false,tr("Expand sheet"),tr("Collapse sheet"),tr("Close sheet"));agentDecisionsSheet=sheet;
         sheet.setOnDismissListener(d->{if(agentDecisionsSheet==sheet)agentDecisionsSheet=null;});
@@ -3425,7 +3435,7 @@ public final class MainActivity extends Activity {
     private void leaveAgentPreferences(){
         if(agentPreferencesFromHome){agentPreferencesFromHome=false;restoreHomeScroll=true;showHome();}else openSettings();
     }
-    @Override protected void onPause(){if(manualUnused&&manualUninstallActive&&!unusedUninstallPending&&!verifyingCleanup&&unusedSignal!=null){stopManualUninstall();}if(manualShots&&realShotReview&&runningScan!=null&&!dupTrashPending&&!verifyingCleanup){runningScan.cancel();runningScan=null;realShotReview=false;showRealScreenshots();}if(activeVideoPlayer!=null){if(activeVideoTick!=null&&activeVideoSeek!=null)activeVideoSeek.removeCallbacks(activeVideoTick);try{activeVideoPlayer.pause();}catch(RuntimeException ignored){}if(activeVideoPlay!=null)activeVideoPlay.setText(tr("Play"));}if(manualVideos&&realVideoReview&&runningScan!=null&&!dupTrashPending&&!verifyingCleanup){runningScan.cancel();runningScan=null;realVideoReview=false;showRealVideos();}if(manualSimilar&&realSimilarReview&&runningScan!=null&&!dupTrashPending&&!verifyingCleanup){runningScan.cancel();runningScan=null;realSimilarReview=false;showRealSimilar();}if(duplicateRechecking){if(runningScan!=null){runningScan.cancel();runningScan=null;}duplicateRechecking=false;realDupReview=false;scanResult=null;realDupSelected.clear();showTools();}if(homePlanRechecking){if(runningScan!=null)runningScan.cancel();runningScan=null;homePlanRechecking=false;clearHomeSafetyOverlay();clearHomePhotoPlan();showHomePlan();}splashHandler.removeCallbacks(finishSplash);if(onboardingIntro!=null)onboardingIntro.setActive(false);if(onboardingUnified!=null)onboardingUnified.setActive(false);if(onboardingAutopilot!=null)onboardingAutopilot.setActive(false);if(onboardingAgent!=null)onboardingAgent.setActive(false);
+    @Override protected void onPause(){suspendAgentForeground();if(manualUnused&&manualUninstallActive&&!unusedUninstallPending&&!verifyingCleanup&&unusedSignal!=null){stopManualUninstall();}if(manualShots&&realShotReview&&runningScan!=null&&!dupTrashPending&&!verifyingCleanup){runningScan.cancel();runningScan=null;realShotReview=false;showRealScreenshots();}if(activeVideoPlayer!=null){if(activeVideoTick!=null&&activeVideoSeek!=null)activeVideoSeek.removeCallbacks(activeVideoTick);try{activeVideoPlayer.pause();}catch(RuntimeException ignored){}if(activeVideoPlay!=null)activeVideoPlay.setText(tr("Play"));}if(manualVideos&&realVideoReview&&runningScan!=null&&!dupTrashPending&&!verifyingCleanup){runningScan.cancel();runningScan=null;realVideoReview=false;showRealVideos();}if(manualSimilar&&realSimilarReview&&runningScan!=null&&!dupTrashPending&&!verifyingCleanup){runningScan.cancel();runningScan=null;realSimilarReview=false;showRealSimilar();}if(duplicateRechecking){if(runningScan!=null){runningScan.cancel();runningScan=null;}duplicateRechecking=false;realDupReview=false;scanResult=null;realDupSelected.clear();showTools();}if(homePlanRechecking){if(runningScan!=null)runningScan.cancel();runningScan=null;homePlanRechecking=false;clearHomeSafetyOverlay();clearHomePhotoPlan();showHomePlan();}splashHandler.removeCallbacks(finishSplash);if(onboardingIntro!=null)onboardingIntro.setActive(false);if(onboardingUnified!=null)onboardingUnified.setActive(false);if(onboardingAutopilot!=null)onboardingAutopilot.setActive(false);if(onboardingAgent!=null)onboardingAgent.setActive(false);
         overviewForeground=false;if(dashboardView instanceof HomeDashboard)((HomeDashboard)dashboardView).clearPreviews();stopOverviewObserver();overviewHandler.removeCallbacks(finishPreparation);cancelOverview();deviceOverview=null;preparationReady=false;super.onPause();}
     @Override protected void onResume(){
         super.onResume();AutopilotScheduler.reconcile(this,prefs);overviewForeground=true;observeOverview();
