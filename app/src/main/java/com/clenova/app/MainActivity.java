@@ -52,6 +52,7 @@ public final class MainActivity extends Activity {
     private String agentCommand="";
     private int agentTask=-1;
     private android.widget.EditText agentInput;
+    private String agentDraft=""; // Unsaved instruction, memory only.
     private static final int REQUEST_AGENT_MEDIA=104;
     private AgentChatStore agentChats;
     private AgentChatStore.Chat activeChat;
@@ -801,7 +802,7 @@ public final class MainActivity extends Activity {
         clearAgentSession();return true;
     }
     private void clearAgentSession(){
-        agentSessionHandler.removeCallbacks(agentExpiry);cancelAgentDeviceJob();cancelAgentScanJob();clearAgentRecovery();
+        agentDraft="";agentSessionHandler.removeCallbacks(agentExpiry);cancelAgentDeviceJob();cancelAgentScanJob();clearAgentRecovery();
         agentCloudBusy=false;agentGeneration++;cancelRelayRequest();clearAgentPermission();
         agentLiveResult=null;agentResultChat="";agentCompressionChat="";agentNativeChat="";agentVerifiedSuccess=false;agentContextExpanded=false;if(agentVisible&&!agentTaskOrigin)scanResult=null;agentTaskVisible=false;
         if(agentChats!=null&&!agentChats.clear())folderToast("Could not clear saved conversation");
@@ -838,7 +839,7 @@ public final class MainActivity extends Activity {
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         LinearLayout root=column();root.setBackgroundColor(BG);root.setPadding(dp(UiKit.gutter(this)),v(10),dp(UiKit.gutter(this)),v(10));
         LinearLayout header=row();add(header,agentHeaderButton("agent_menu","Agent menu",this::showAgentDrawer),dp(48),dp(48));
-        LinearLayout identity=column();identity.setGravity(Gravity.CENTER);TextView title=centered("Clenova Agent",18,INK,700);title.setMaxLines(2);add(identity,title,-1,-2);space(identity,2);add(identity,centered(agentBusy()?"Task in progress":"Your phone, in your control",11,GRAY,500),-1,-2);weight(header,identity);
+        LinearLayout identity=column();identity.setGravity(Gravity.CENTER);TextView title=centered("Clenova Agent",18,INK,700);title.setMaxLines(2);add(identity,title,-1,-2);space(identity,2);add(identity,centered(agentBusy()?"Task in progress":agentVerifiedSuccess?"Task verified":agentLiveResult!=null?"Review available":"Your phone, in your control",11,GRAY,500),-1,-2);weight(header,identity);
         add(header,agentHeaderButton(activeChat==null?"settings":"new_chat",activeChat==null?"Agent settings":"New conversation",activeChat==null?this::openAgentSettings:this::newAgentChat),dp(48),dp(48));add(root,header,-1,-2);
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setVerticalScrollBarEnabled(false);scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         LinearLayout body=column();body.setPadding(0,v(12),0,v(12));scroll.addView(body,new ScrollView.LayoutParams(-1,-1));root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1f));
@@ -888,7 +889,7 @@ public final class MainActivity extends Activity {
         add(hero,centered("How can I help your phone?",compact?23:27,INK,700),-1,-2);space(hero,5);
         add(hero,centered("Ready for you",13,UiPolish.palette(dark).signature,600),-1,-2);add(body,hero,-1,-2);space(body,compact?12:22);
         addProactiveAgentCard(body);
-        add(body,txt("Suggested for your phone",12,GRAY,600),-1,-2);space(body,7);
+        TextView suggested=txt("Suggested for your phone",12,GRAY,600);if(android.os.Build.VERSION.SDK_INT>=28)suggested.setAccessibilityHeading(true);add(body,suggested,-1,-2);space(body,7);
         add(body,agentSuggestion("storage_drive","Free up storage",0),-1,-2);space(body,7);
         add(body,agentSuggestion("images","Organize my photos",7),-1,-2);space(body,7);
         add(body,agentSuggestion("phone","Find unused apps",2),-1,-2);space(body,7);
@@ -896,9 +897,9 @@ public final class MainActivity extends Activity {
     }
     private void addAgentComposer(LinearLayout root){
         LinearLayout composer=row();GradientDrawable inputShell=round(WHITE,24);inputShell.setStroke(dp(1),UiPolish.palette(dark).border);composer.setBackground(inputShell);pad(composer,11,5);
-        android.widget.EditText input=new android.widget.EditText(this);agentInput=input;input.setSingleLine(true);input.setTextSize(15);input.setTextColor(INK);input.setHintTextColor(GRAY);input.setHint(tr(agentBusy()?"Working…":"Tell me what your phone needs..."));input.setContentDescription(tr("Phone task instruction"));input.setEnabled(!agentBusy());input.setBackgroundColor(Color.TRANSPARENT);input.setPadding(dp(5),0,dp(5),0);input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(600)});input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEND);composer.addView(input,new LinearLayout.LayoutParams(0,dp(44),1f));gap(composer,6);
-        FrameLayout send=new FrameLayout(this);send.addView(new Glyph(this,"arrow_up",Color.WHITE),new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.CENTER));send.setContentDescription(tr("Send"));tap(send,UiPolish.CTA_BLUE,24,()->submitAgentCommand(input.getText().toString()));send.setEnabled(false);send.setAlpha(.45f);
-        input.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence q,int st,int c,int a){}public void onTextChanged(CharSequence q,int st,int before,int count){boolean enabled=!agentBusy()&&!q.toString().trim().isEmpty();send.setEnabled(enabled);send.setAlpha(enabled?1f:.45f);}public void afterTextChanged(android.text.Editable e){}});
+        android.widget.EditText input=new android.widget.EditText(this);agentInput=input;input.setSingleLine(false);input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);input.setMinLines(1);input.setMaxLines(UiPolish.agentComposerLines(getResources().getConfiguration().screenHeightDp,getResources().getConfiguration().fontScale));input.setGravity(Gravity.CENTER_VERTICAL);input.setTextSize(15);input.setTextColor(INK);input.setHintTextColor(GRAY);input.setHint(tr(agentBusy()?"Working…":"Tell me what your phone needs..."));input.setContentDescription(tr("Phone task instruction"));input.setSaveEnabled(false);input.setEnabled(!agentBusy());input.setBackgroundColor(Color.TRANSPARENT);input.setPadding(dp(5),0,dp(5),0);input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(600)});input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEND);input.setMinHeight(dp(48));input.setText(agentDraft);input.setSelection(input.length());composer.addView(input,new LinearLayout.LayoutParams(0,-2,1f));gap(composer,6);
+        FrameLayout send=new FrameLayout(this);send.addView(new Glyph(this,"arrow_up",Color.WHITE),new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.CENTER));send.setContentDescription(tr("Send"));tap(send,UiPolish.CTA_BLUE,24,()->submitAgentCommand(input.getText().toString()));send.setEnabled(!agentBusy()&&!agentDraft.trim().isEmpty());send.setAlpha(send.isEnabled()?1f:.45f);
+        input.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence q,int st,int c,int a){}public void onTextChanged(CharSequence q,int st,int before,int count){if(agentInput==input)agentDraft=q.toString();boolean enabled=!agentBusy()&&!q.toString().trim().isEmpty();send.setEnabled(enabled);send.setAlpha(enabled?1f:.45f);}public void afterTextChanged(android.text.Editable e){}});
         input.setOnEditorActionListener((v,id,event)->{if(id==android.view.inputmethod.EditorInfo.IME_ACTION_SEND){submitAgentCommand(input.getText().toString());return true;}return false;});add(composer,send,dp(48),dp(48));add(root,composer,-1,-2);if(activeChat==null){space(root,5);add(root,centered("Nothing is removed without your approval.",10,GRAY,400),-1,-2);}
     }
     private FrameLayout agentHeaderButton(String glyph,String label,Runnable action){return headerControl(glyph,tr(label),INK,action);}
@@ -921,7 +922,7 @@ public final class MainActivity extends Activity {
         LinearLayout label=row();add(label,new Glyph(this,"sparkles",BLUE),dp(20),dp(20));gap(label,8);weight(label,txt("Current request",12,GRAY,600));add(task,label,-1,-2);space(task,7);
         for(int i=start;i<n;i++){
             AgentChatStore.Message message=activeChat.messages.get(i);
-            if(message.user){TextView instruction=txt(message.text,20,INK,700);instruction.setTextIsSelectable(true);add(task,instruction,-1,-2);}
+            if(message.user){TextView instruction=txt(message.text,UiPolish.agentInstructionSize(getResources().getConfiguration().fontScale),INK,700);instruction.setTextIsSelectable(true);add(task,instruction,-1,-2);}
             else{space(task,12);thinRule(task);space(task,10);TextView reply=txt(message.text,15,INK,400);reply.setLineSpacing(dp(3),1f);reply.setTextIsSelectable(true);add(task,reply,-1,-2);
                 if(i==n-1&&message.action>=0&&message.action<AgentActions.TITLES.length&&!agentBusy()){
                     space(task,12);LinearLayout action=column();action.setBackground(round(BG,14));pad(action,12,12);add(action,txt(AgentActions.TITLES[message.action],15,INK,600),-1,-2);space(action,8);
@@ -934,7 +935,7 @@ public final class MainActivity extends Activity {
         if(agentDeviceJob!=null||agentScan!=null||agentCloudBusy){LinearLayout work=card(),workHeader=row();agentWorkOrb=new LivingAgentOrb(this,AgentOrbState.work(agentPermissionPending,agentDeviceJob!=null,agentScan!=null,agentCloudBusy,agentWorkState),true);add(workHeader,agentWorkOrb,dp(64),dp(60));gap(workHeader,10);agentProgressText=txt(agentDeviceJob!=null?"Checking device information…":agentScan!=null?agentStage:"Thinking…",14,INK,600);agentProgressText.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);weight(workHeader,agentProgressText);add(work,workHeader,-1,-2);space(work,9);agentProgressBar=new android.widget.ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);agentProgressBar.setIndeterminate(true);agentProgressBar.setProgressTintList(ColorStateList.valueOf(BLUE));agentProgressBar.setIndeterminateTintList(ColorStateList.valueOf(BLUE));add(work,agentProgressBar,-1,dp(6));space(work,10);scanButton(work,"Cancel",false,this::cancelAgentWork);add(body,work,-1,-2);}
         if(agentPermissionPending){LinearLayout permission=card(),line=row();add(line,new LivingAgentOrb(this,AgentOrbState.ACCESS,true),dp(64),dp(60));gap(line,10);LinearLayout detail=column();add(detail,txt("Waiting for Android access",15,INK,600),-1,-2);space(detail,4);add(detail,txt("Your task continues after you grant access.",12,GRAY,400),-1,-2);weight(line,detail);add(permission,line,-1,-2);add(body,permission,-1,-2);}
         if(agentCanRetry()&&latestAgentProposal()<0){space(body,8);LinearLayout retry=card();add(retry,txt("Continue with a fresh check",14,INK,600),-1,-2);space(retry,5);add(retry,txt("The previous check may have been interrupted. No old selection will be reused.",12,GRAY,400),-1,-2);space(retry,8);scanButton(retry,"Retry check",true,this::retryAgentReadOnly);add(body,retry,-1,-2);}
-        if(agentResultCurrent(agentLiveResult)&&!agentBusy()){space(body,12);renderAgentResults(body);}else if(agentVerifiedSuccess&&!agentBusy()){LinearLayout verified=row();add(verified,new LivingAgentOrb(this,AgentOrbState.COMPLETE,true),dp(64),dp(60));gap(verified,8);weight(verified,txt("Task complete · Verified",14,GREEN,600));add(body,verified,-1,-2);}
+        if(agentResultCurrent(agentLiveResult)&&!agentBusy()){space(body,12);renderAgentResults(body);}else if(agentVerifiedSuccess&&!agentBusy()){LinearLayout receiptCard=card(),verified=row();add(verified,new LivingAgentOrb(this,AgentOrbState.COMPLETE,true),dp(64),dp(60));gap(verified,8);LinearLayout receiptText=column();add(receiptText,txt("Task complete · Verified",15,GREEN,700),-1,-2);space(receiptText,4);add(receiptText,txt("Result confirmed on this device",12,GRAY,400),-1,-2);weight(verified,receiptText);add(receiptCard,verified,-1,-2);add(body,receiptCard,-1,-2);}
     }
     private boolean agentResultCurrent(SmartMediaScan.Result result){
         return result!=null&&result==agentLiveResult&&activeChat!=null&&activeChat.id.equals(agentResultChat)
@@ -964,7 +965,7 @@ public final class MainActivity extends Activity {
         LinearLayout card=card(),heading=row();long bytes=agentResultBytes;int count=agentResultCount;boolean covered=false;
         for(int i=0;i<4;i++)if(AgentActions.allowsMediaCategory(task,i)&&agentCategoryScanned(result,i))covered=true;
         add(heading,new LivingAgentOrb(this,AgentOrbState.result(covered,count),true),dp(60),dp(56));gap(heading,8);weight(heading,txt(!covered?"Check incomplete":count==0?"No eligible candidates":task==0?"Cleanup plan · Review required":AgentActions.TITLES[task],14,INK,600));add(card,heading,-1,-2);space(card,6);
-        add(card,txt("Potential space to recover",12,GRAY,500),-1,-2);space(card,6);add(card,txt(covered?scanBytes(bytes):"Unavailable",30,INK,700),-1,-2);space(card,7);
+        add(card,txt("Candidate file size",12,GRAY,500),-1,-2);space(card,6);add(card,txt(covered?scanBytes(bytes):"Unavailable",30,INK,700),-1,-2);space(card,7);
         add(card,txt(!covered?"Requested category could not be checked":result.partial||result.limited?"Partial scan · Accessible media only":"Accessible media reviewed",12,GRAY,400),-1,-2);space(card,10);
         for(int i=0;i<4;i++){
             final int category=i;if(!AgentActions.allowsMediaCategory(task,i)||!agentCategoryScanned(result,i))continue;
@@ -977,13 +978,13 @@ public final class MainActivity extends Activity {
             if(task==0)scanButton(card,"Review & approve",true,()->openAgentCategoryApproval(result));
             else scanButton(card,task==1?"Review & approve":AgentActions.BUTTONS[task],true,()->openAgentMediaReview(result,AgentActions.mediaCategory(task)));
         }else add(card,txt(covered?"No eligible candidates found in this scan.":"Try again with the required access.",13,GRAY,500),-1,-2);
-        space(card,7);add(card,txt("Nothing removed. Review each file before approving.",12,GREEN,500),-1,-2);add(body,card,-1,-2);
+        space(card,7);add(card,txt("Nothing removed. Trash may still occupy storage.",12,GRAY,500),-1,-2);add(body,card,-1,-2);
     }
     private void leaveAgentForTool(){agentNativeChat=activeChat==null?"":activeChat.id;agentLiveResult=null;agentResultChat="";agentVisible=false;agentTaskVisible=false;agentTaskOrigin=true;showClean();}
     private boolean liveNativeAgentSession(){return agentTaskOrigin&&!expireAgentSession()&&activeChat!=null&&AgentIntelligence.sameNativeSession(agentNativeChat,activeChat.id);}
     private void dismissAgentApproval(){if(agentApprovalSheet!=null){AgentSmartSheet sheet=agentApprovalSheet;agentApprovalSheet=null;sheet.dismiss();}}
     private AgentSmartSheet newAgentApproval(String title){
-        dismissAgentApproval();AgentSmartSheet sheet=new AgentSmartSheet(this,7,tr(title),dark,navigationMotion(),false,tr("Expand sheet"),tr("Collapse sheet"),tr("Close sheet"));agentApprovalSheet=sheet;
+        dismissAgentApproval();android.content.res.Configuration config=getResources().getConfiguration();AgentSmartSheet sheet=new AgentSmartSheet(this,7,tr(title),dark,navigationMotion(),UiPolish.agentExpandedApproval(config.screenHeightDp,config.fontScale),tr("Expand sheet"),tr("Collapse sheet"),tr("Close sheet"));agentApprovalSheet=sheet;
         sheet.setOnDismissListener(d->{if(agentApprovalSheet==sheet)agentApprovalSheet=null;});return sheet;
     }
     private void showAgentApproval(AgentSmartSheet sheet){sheet.show();if(sheet.getWindow()!=null)UiKit.systemBars(sheet.getWindow(),WHITE,dark);}
@@ -1007,17 +1008,17 @@ public final class MainActivity extends Activity {
         AgentSmartSheet sheet=newAgentApproval("Approve duplicate cleanup");LinearLayout body=sheet.body();
         add(body,txt("Only exact duplicate copies are listed. Choose the files to move to Android Trash; at least one verified copy stays protected.",13,GRAY,400),-1,-2);space(body,10);
         final java.util.Set<String> selected=new java.util.LinkedHashSet<>();final java.util.Map<String,Long> sizes=new java.util.LinkedHashMap<>();
-        TextView summary=txt("0 "+tr("selected"),15,INK,600);add(body,summary,-1,-2);space(body,8);
+        LinearLayout footer=column();footer.setPadding(0,dp(6),0,0);thinRule(footer);space(footer,6);TextView summary=txt("0 "+tr("selected"),15,INK,600);summary.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);add(footer,summary,-1,-2);space(footer,8);
         TextView approve=centered("Move to Trash",15,Color.WHITE,600);approve.setEnabled(false);approve.setAlpha(.45f);
-        Runnable update=()->{long bytes=0;for(String id:selected){Long size=sizes.get(id);if(size!=null)bytes+=Math.max(0,size);}summary.setText(selected.size()+" "+tr("selected")+" · "+scanBytes(bytes));approve.setEnabled(!selected.isEmpty());approve.setAlpha(selected.isEmpty()?.45f:1f);};
+        Runnable update=()->{long bytes=0;for(String id:selected){Long size=sizes.get(id);if(size!=null)bytes=AgentDevicePolicy.addNonnegative(bytes,size);}summary.setText(selected.size()+" "+tr("selected")+" · "+scanBytes(bytes));approve.setEnabled(!selected.isEmpty());approve.setAlpha(selected.isEmpty()?.45f:1f);};
         int shown=0;for(SmartMediaScan.Item item:result.groups.get(0)){if(shown>=DuplicateApproval.MAX_BATCH)break;if(item.protectedItem||item.uri==null||item.bytes<=0||sizes.containsKey(item.uri.toString()))continue;
-            final String id=item.uri.toString();sizes.put(id,item.bytes);shown++;android.widget.CheckBox check=new android.widget.CheckBox(this);check.setText(item.name+" · "+scanBytes(item.bytes));check.setTextColor(INK);check.setButtonTintList(ColorStateList.valueOf(BLUE));check.setMinHeight(dp(48));check.setChecked(false);check.setOnCheckedChangeListener((v,on)->{if(on)selected.add(id);else selected.remove(id);update.run();});add(body,check,-1,-2);
+            final String id=item.uri.toString();sizes.put(id,item.bytes);shown++;android.widget.CheckBox check=new android.widget.CheckBox(this);check.setText(item.name+" · "+scanBytes(item.bytes));check.setTextColor(INK);check.setButtonTintList(ColorStateList.valueOf(BLUE));check.setMinHeight(dp(48));check.setPadding(dp(4),dp(5),dp(4),dp(5));check.setChecked(false);check.setOnCheckedChangeListener((v,on)->{if(on)selected.add(id);else selected.remove(id);update.run();});add(body,check,-1,-2);
         }
         if(shown<result.groups.get(0).size()){space(body,6);add(body,txt("Showing up to 100 eligible copies. Open the full review to inspect other candidates.",12,GRAY,400),-1,-2);}
         space(body,8);tap(approve,BLUE,UiPolish.BUTTON_RADIUS,()->{
             if(agentApprovalSheet!=sheet||!AgentIntelligence.approvalBatch(selected.size(),sizes.size(),agentResultCurrent(result),!agentBusy()))return;
             java.util.Set<String> approved=new java.util.HashSet<>(selected);dismissAgentApproval();scanResult=result;leaveAgentForTool();realDupSelected.clear();realDupSelected.addAll(approved);recheckDuplicateTrash();
-        });approve.setEnabled(false);approve.setAlpha(.45f);add(body,approve,-1,dp(52));space(body,7);
+        });approve.setEnabled(false);approve.setAlpha(.45f);approve.setMinHeight(dp(52));approve.setPadding(dp(10),dp(8),dp(10),dp(8));add(footer,approve,-1,-2);sheet.setBodyFooter(footer);space(body,7);
         scanButton(body,"Full photo review",false,()->{if(agentApprovalSheet!=sheet||agentBusy()||!agentResultCurrent(result))return;dismissAgentApproval();scanResult=result;leaveAgentForTool();openRealDuplicates(false);});showAgentApproval(sheet);
     }
     private void openAgentMediaReview(SmartMediaScan.Result result,int category){
@@ -1051,7 +1052,7 @@ public final class MainActivity extends Activity {
         },"Clenova-agent-device-awareness").start();
     }
     private void submitAgentCommand(String text){
-        expireAgentSession();if(agentBusy())return;String request=text.trim();if(request.isEmpty()||request.length()>600)return;clearAgentRecovery();
+        expireAgentSession();if(agentBusy())return;String request=text.trim();if(request.isEmpty()||request.length()>600)return;agentDraft="";clearAgentRecovery();
         final String language=prefs.resolvedAgentLanguage();final int contextual=AgentIntelligence.contextQuestion(request);
         if(AgentIntelligence.contextReview(request)){
             boolean retain=agentResultCurrent(agentLiveResult)&&AgentIntelligence.freshContext(agentResultChecked,android.os.SystemClock.elapsedRealtime());
@@ -1104,7 +1105,7 @@ public final class MainActivity extends Activity {
         AgentIntelligence.Reply fallback=AgentIntelligence.offline(request,language,previous);appendAgent(false,fallback.text,fallback.action);showAgent();
     }
     private void openAgentTask(int task,String request){
-        expireAgentSession();if(agentBusy())return;clearAgentRecovery();agentVerifiedSuccess=false;agentContextExpanded=false;boolean fresh=activeChat==null;appendAgent(true,request,-1);agentLiveResult=null;agentResultChat="";appendAgent(false,AgentReplyLanguage.plan(prefs.resolvedAgentLanguage(),task),task);agentTransition=fresh;showAgent();
+        expireAgentSession();if(agentBusy())return;agentDraft="";clearAgentRecovery();agentVerifiedSuccess=false;agentContextExpanded=false;boolean fresh=activeChat==null;appendAgent(true,request,-1);agentLiveResult=null;agentResultChat="";appendAgent(false,AgentReplyLanguage.plan(prefs.resolvedAgentLanguage(),task),task);agentTransition=fresh;showAgent();
     }
     private int agentScope(int task){return task==5?ToolAccess.VIDEOS:task==1||task==6||task==7?ToolAccess.PHOTOS:ToolAccess.MEDIA;}
     private boolean agentHasAccess(int task){return ToolAccess.has(this,agentScope(task));}
@@ -1467,7 +1468,7 @@ public final class MainActivity extends Activity {
         LinearLayout body=column();body.setPadding(0,v(18),0,v(12));scroll.addView(body,new ScrollView.LayoutParams(-1,-2));root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1f));return body;
     }
     private void scanButton(LinearLayout root,String label,boolean primary,Runnable action){
-        TextView button=centered(label,UiPolish.ACTION_SP,primary?Color.WHITE:INK,600);tap(button,primary?BLUE:WHITE,UiPolish.BUTTON_RADIUS,action);add(root,button,-1,dp(UiPolish.PRIMARY_HEIGHT));
+        TextView button=centered(label,UiPolish.ACTION_SP,primary?Color.WHITE:INK,600);tap(button,primary?BLUE:WHITE,UiPolish.BUTTON_RADIUS,action);button.setMinHeight(dp(UiPolish.PRIMARY_HEIGHT));button.setPadding(dp(10),dp(8),dp(10),dp(8));add(root,button,-1,-2);
     }
     private void startSmartScan(){
         if(runningScan!=null)return;
