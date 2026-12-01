@@ -54,7 +54,7 @@ public final class PhotoCompressorActivity extends Activity {
     private final Handler notices=new Handler(Looper.getMainLooper());
     private boolean resultAnimating,pickerPending,folderPending;
     private int galleryAccess;
-    private final ExecutorService studioDecoder=Executors.newSingleThreadExecutor();
+    private final java.util.concurrent.ThreadPoolExecutor studioDecoder=PreviewWork.pool(1);
     private PrismCompressOverlay compressFx;
     private View compactPreview;
     private LinearLayout compactExtras;
@@ -104,7 +104,7 @@ public final class PhotoCompressorActivity extends Activity {
     private String key(PhotoCompressionEngine.Source s){return s.uri.toString();}
     private String monthOf(PhotoCompressionEngine.Source s){return months.computeIfAbsent(key(s),k->s.original==null?"Picked files":s.original.modified<=0?"Unknown date":new java.text.SimpleDateFormat("MMMM yyyy",Locale.getDefault()).format(new Date(s.original.modified)));}
     private void status(String msg){LinearLayout l=root();header(l,"Photo Compressor",false);LinearLayout c=col();c.setGravity(Gravity.CENTER);ProgressBar p=new ProgressBar(this);add(c,p,dp(42),dp(42));gap(c,15);add(c,center(msg,14,gray,false),-1,-2);l.addView(c,new LinearLayout.LayoutParams(-1,0,1));setContentView(l);}
-    private void cancelThumbs(){studioEpoch++;if(studioPreviewTask!=null){studioPreviewTask.cancel(true);studioPreviewTask=null;}thumbEpoch++;for(Future<?> f:thumbJobs)f.cancel(true);thumbJobs.clear();thumbnails.purge();}
+    private void cancelThumbs(){studioEpoch++;if(studioPreviewTask!=null){studioPreviewTask.cancel(true);studioPreviewTask=null;}studioDecoder.purge();thumbEpoch++;for(Future<?> f:thumbJobs)f.cancel(true);thumbJobs.clear();thumbnails.purge();}
     private void thumbnail(ImageView view,Uri uri,int requested){final int max=PreviewWork.previewEdge(requested,Runtime.getRuntime().maxMemory());final int token=thumbEpoch;
         thumbJobs.add(thumbnails.submit(()->{Bitmap b=null;try{
             if(Build.VERSION.SDK_INT>=29)b=getContentResolver().loadThumbnail(uri,new android.util.Size(max,max),null);
@@ -123,7 +123,7 @@ public final class PhotoCompressorActivity extends Activity {
                 Map<String,PhotoCompressionEngine.Source> current=new HashMap<>();for(PhotoCompressionEngine.Source s:gallery)current.put(key(s),s);
                 // Refresh removes stale gallery selections; explicit picker grants remain separate.
                 selected.entrySet().removeIf(e->e.getValue().original!=null&&!current.containsKey(e.getKey()));
-                for(String k:new ArrayList<>(selected.keySet()))if(selected.get(k).original!=null){PhotoCompressionEngine.Source old=selected.get(k),now=current.get(k);if(now==null||old.bytes!=now.bytes||old.original.modified!=now.original.modified||old.original.generation!=now.original.generation||!old.version.equals(now.version))selected.remove(k);else selected.put(k,now);}
+                for(String k:new ArrayList<>(selected.keySet()))if(selected.get(k).original!=null){PhotoCompressionEngine.Source old=selected.get(k),now=current.get(k);if(now==null||!SmartMediaScan.sameIdentity(old.original,now.original)||!old.version.equals(now.version))selected.remove(k);else selected.put(k,now);}
                 if(phase==GALLERY)showGallery();});
         }catch(Exception|OutOfMemoryError e){runOnUiThread(()->{if(destroyed||token!=epoch)return;scanner=null;loading=false;error="Could not load photos. Browse files or refresh.";if(phase==GALLERY)showGallery();});}});
     }
@@ -141,7 +141,7 @@ public final class PhotoCompressorActivity extends Activity {
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){super.onRequestPermissionsResult(code,permissions,results);if(code==ACCESS)accessReturned();}
     private void pick(){if(busy||pickerPending)return;if(selected.size()>=MAX){toast("Maximum 100 photos");return;}Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("image/*");i.addCategory(Intent.CATEGORY_OPENABLE);i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);try{pickerPending=true;startActivityForResult(i,PICK);}catch(ActivityNotFoundException e){pickerPending=false;toast("No file picker available");}}
     private void importPhotos(Intent data){
-        LinkedHashSet<Uri> uris=new LinkedHashSet<>();if(data.getData()!=null)uris.add(data.getData());ClipData clips=data.getClipData();if(clips!=null)for(int i=0;i<clips.getItemCount();i++){Uri u=clips.getItemAt(i).getUri();if(u!=null)uris.add(u);}
+        LinkedHashSet<Uri> uris=new LinkedHashSet<>();if(data.getData()!=null)uris.add(data.getData());ClipData clips=data.getClipData();if(clips!=null)for(int i=0;i<clips.getItemCount()&&uris.size()<MAX*2;i++){Uri u=clips.getItemAt(i).getUri();if(u!=null)uris.add(u);}
         if(uris.isEmpty()){loadGallery();return;}if(scanner!=null){scanner.cancel();scanner=null;loading=false;}busy=true;status("Reading selected photos…");final int token=++epoch;final int room=MAX-selected.size();final Set<String> existing=new HashSet<>(selected.keySet());
         task=io.submit(()->{List<PhotoCompressionEngine.Source> added=new ArrayList<>();int failed=0,overflow=0;for(Uri u:uris){if(Thread.currentThread().isInterrupted())return;if(existing.contains(u.toString()))continue;if(added.size()>=room){overflow++;continue;}try{added.add(PhotoCompressionEngine.inspect(this,u));}catch(Exception|OutOfMemoryError e){failed++;}}
             final int bad=failed,extra=overflow;runOnUiThread(()->{if(destroyed||token!=epoch)return;busy=false;for(PhotoCompressionEngine.Source s:added)selected.put(key(s),s);month="All photos";page=0;refreshGallery=false;loadGallery();if(bad>0||extra>0)toast((bad>0?bad+" unreadable. ":"")+(extra>0?"Maximum 100 photos; "+extra+" not added.":""));});});
@@ -193,7 +193,7 @@ public final class PhotoCompressorActivity extends Activity {
     }
     private void showStudioImage(String id,boolean result){
         PhotoCompressionEngine.Source source=selected.get(id);if(source==null||studioImage==null)return;previewKey=id;
-        if(studioPreviewTask!=null)studioPreviewTask.cancel(true);final int token=++studioEpoch;
+        if(studioPreviewTask!=null)studioPreviewTask.cancel(true);studioDecoder.purge();final int token=++studioEpoch;
         for(Map.Entry<String,TextView> e:studioMarks.entrySet()){boolean current=e.getKey().equals(id);e.getValue().setVisibility(current?View.VISIBLE:View.GONE);}
         PhotoCompressionEngine.Output out=result?studioOutput(id):null;studioName.setText(source.name);studioSize.setText(size(out==null?source.bytes:out.bytes));
         int width=out!=null?out.width:source.original==null?0:source.original.width,height=out!=null?out.height:source.original==null?0:source.original.height;
@@ -255,7 +255,7 @@ public final class PhotoCompressorActivity extends Activity {
         compactReduction.setText(tr("Processing on your device"));compactReduction.setTextColor(blue);compactEstimateHint.setVisibility(View.GONE);
     }
     private void startCompression(){
-        if(busy||resultAnimating||!foreground||selected.size()<1||selected.size()>MAX)return;clearPrism();clearOutputs();batchCount=selected.size();completedCount=0;busy=true;phase=ENCODING;final int token=++epoch;List<PhotoCompressionEngine.Source> input=new ArrayList<>(selected.values());PhotoCompressionEngine.Preset q=preset;PhotoCompressionEngine.Format f=format;compressProgress(0);FrameLayout content=findViewById(android.R.id.content);if(content!=null){compressFx=new PrismCompressOverlay(this,compactPreview);content.addView(compressFx,new FrameLayout.LayoutParams(-1,-1));compressFx.start();}
+        if(busy||resultAnimating||!foreground||selected.size()<1||selected.size()>MAX)return;if(selected.values().stream().anyMatch(x->x.original!=null)&&!AccessDecision.sameScope(galleryAccess,ToolAccess.mediaMask(this),ToolAccess.PHOTOS)){toast("Photo access changed. Select photos again.");loadGallery();return;}cancelThumbs();clearPrism();clearOutputs();batchCount=selected.size();completedCount=0;busy=true;phase=ENCODING;final int token=++epoch;List<PhotoCompressionEngine.Source> input=new ArrayList<>(selected.values());PhotoCompressionEngine.Preset q=preset;PhotoCompressionEngine.Format f=format;compressProgress(0);FrameLayout content=findViewById(android.R.id.content);if(content!=null){compressFx=new PrismCompressOverlay(this,compactPreview);content.addView(compressFx,new FrameLayout.LayoutParams(-1,-1));compressFx.start();}
         task=io.submit(()->{
             for(int index=0;index<input.size();index++){if(Thread.currentThread().isInterrupted())return;PhotoCompressionEngine.Source s=input.get(index);final int pos=index;
                 runOnUiThread(()->{if(!destroyed&&token==epoch)compressProgress(pos);});
@@ -313,7 +313,7 @@ public final class PhotoCompressorActivity extends Activity {
         if(request==ACCESS){accessReturned();return;}
         if(request==PICK){pickerPending=false;if(result==RESULT_OK&&data!=null){importPhotos(data);}else if(phase==GALLERY){refreshGallery=false;loadGallery();}return;}
         if(request==FOLDER){folderPending=false;if(result==RESULT_OK&&data!=null&&data.getData()!=null)saveTo(data.getData());return;}
-        if(request==TRASH){final CleanupReceipt receipt=cleanupReceipt;cleanupReceipt=null;trashPending=false;busy=true;status("Checking cleanup result…");
+        if(request==TRASH&&trashPending){final CleanupReceipt receipt=cleanupReceipt;cleanupReceipt=null;trashPending=false;busy=true;status("Checking cleanup result…");
             CleanupReceipt.verifyAsync(this,receipt,result==RESULT_OK,verified->{busy=false;for(PhotoCompressionEngine.Output o:outputs)if(verified.confirmed.contains(o.source.uri.toString()))o.trashed=true;pendingTrash.clear();toast(verified.detail()+(verified.logged?"":" History could not be saved."));if(outputs.isEmpty())loadGallery();else showResult();});}
     }
     @Override public void onBackPressed(){if(trashPending||resultAnimating||folderPending||pickerPending)return;if(busy){if(phase==ENCODING)confirmCancel();else toast("Current operation is finishing");return;}if(phase==HISTORY||phase==SETTINGS){showGallery();return;}if(phase==RESULT){if(unsaved().isEmpty()){newBatch();return;}dialog().setTitle("Discard unsaved copies?").setMessage("Saved copies and originals stay unchanged.").setNegativeButton("Stay",null).setPositiveButton("Discard",(d,w)->{clearOutputs();showSettings();}).show();return;}finish();}

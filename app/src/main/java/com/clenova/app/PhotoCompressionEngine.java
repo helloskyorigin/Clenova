@@ -32,22 +32,24 @@ final class PhotoCompressionEngine {
         Output(Source s,File f,String m,int w,int h,byte[] input,byte[] output){source=s;file=f;mime=m;bytes=f.length();width=w;height=h;inputHash=input;hash=output;}
     }
     static Source inspect(Context c,Uri uri)throws IOException {
-        if(!"content".equals(uri.getScheme()))throw new IOException("Unsupported photo URI");
+        if(uri==null||!"content".equals(uri.getScheme()))throw new IOException("Unsupported photo URI");
         ContentResolver r=c.getContentResolver();String name="Photo",mime=r.getType(uri);long bytes=-1;
         try(Cursor cur=r.query(uri,new String[]{OpenableColumns.DISPLAY_NAME,OpenableColumns.SIZE},null,null,null)){
             if(cur!=null&&cur.moveToFirst()){if(!cur.isNull(0))name=cur.getString(0);if(!cur.isNull(1))bytes=cur.getLong(1);}
         }catch(RuntimeException ignored){}
         if(bytes<=0)try(android.os.ParcelFileDescriptor fd=r.openFileDescriptor(uri,"r")){if(fd!=null)bytes=fd.getStatSize();}
+        if(name==null||name.isEmpty())name="Photo";
         if(bytes<=0||mime==null||!mime.startsWith("image/"))throw new IOException("Unknown photo size or type");
         return new Source(uri,name,mime,bytes,null,"");
     }
     private static void check()throws InterruptedIOException{if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("Cancelled");}
     private static InputStream open(Context c,Uri u)throws IOException{InputStream in=c.getContentResolver().openInputStream(u);if(in==null)throw new IOException("Cannot read photo");return in;}
     static byte[] hash(Context c,Uri u)throws Exception{try(InputStream in=open(c,u)){return digest(in);}}
-    private static byte[] sourceDigest(Context c,Source s)throws Exception{
-        MessageDigest d=MessageDigest.getInstance("SHA-256");long total=0;byte[] b=new byte[65536];
-        try(InputStream in=open(c,s.uri)){int n;while((n=in.read(b))!=-1){check();if(n>s.bytes-total)throw new IOException("Source size changed");total+=n;d.update(b,0,n);}}
-        if(total!=s.bytes)throw new IOException("Source size changed");return d.digest();
+    private static byte[] sourceDigest(Context c,Source s)throws Exception{try(InputStream in=open(c,s.uri)){return exactDigest(in,s.bytes);}}
+    private static byte[] exactDigest(InputStream in,long expected)throws Exception{
+        if(expected<=0)throw new IOException("Invalid expected size");MessageDigest d=MessageDigest.getInstance("SHA-256");long total=0;byte[] b=new byte[65536];int n;
+        while((n=in.read(b))!=-1){check();if(n==0)throw new IOException("Unreadable stream");if(n>expected-total)throw new IOException("File size changed");total+=n;d.update(b,0,n);}
+        if(total!=expected)throw new IOException("File size changed");return d.digest();
     }
     private static byte[] digest(InputStream in)throws Exception{MessageDigest d=MessageDigest.getInstance("SHA-256");byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1){check();d.update(b,0,n);}return d.digest();}
     private static String targetMime(String actual,Format format)throws IOException{
@@ -79,15 +81,15 @@ final class PhotoCompressionEngine {
         if(Build.VERSION.SDK_INT>=28){
             return ImageDecoder.decodeBitmap(ImageDecoder.createSource(c.getContentResolver(),s.uri),(decoder,info,src)->{
                 if(info.isAnimated())throw new IllegalArgumentException("Animated images are not supported");
-                int w=info.getSize().getWidth(),h=info.getSize().getHeight();float ratio=Math.min(1f,preset.edge/(float)Math.max(w,h));
-                decoder.setTargetSize(Math.max(1,Math.round(w*ratio)),Math.max(1,Math.round(h*ratio)));
+                int w=info.getSize().getWidth(),h=info.getSize().getHeight();int[] target=PhotoOutputPolicy.target(w,h,preset.edge);
+                decoder.setTargetSize(target[0],target[1]);
                 decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB));
             });
         }
         BitmapFactory.Options options=new BitmapFactory.Options();options.inJustDecodeBounds=true;
         try(InputStream in=open(c,s.uri)){BitmapFactory.decodeStream(in,null,options);}
         if(options.outWidth<=0||options.outHeight<=0)throw new IOException("Unreadable photo");
-        options.inSampleSize=1;while(Math.max(options.outWidth,options.outHeight)/options.inSampleSize>preset.edge*2)options.inSampleSize*=2;
+        options.inSampleSize=PhotoOutputPolicy.legacySample(options.outWidth,options.outHeight,preset.edge);
         options.inJustDecodeBounds=false;options.inPreferredConfig=Bitmap.Config.ARGB_8888;options.inPreferredColorSpace=ColorSpace.get(ColorSpace.Named.SRGB);
         Bitmap b;try(InputStream in=open(c,s.uri)){b=BitmapFactory.decodeStream(in,null,options);}
         if(b==null)throw new IOException("Unreadable photo");
@@ -103,41 +105,44 @@ final class PhotoCompressionEngine {
         }catch(Exception|OutOfMemoryError e){b.recycle();throw e;}
     }
     static Output compress(Context c,Source s,Preset preset,Format format)throws Exception{
-        check();BitmapFactory.Options bounds=new BitmapFactory.Options();bounds.inJustDecodeBounds=true;
+        check();if(s==null||s.bytes<=0||preset==null||format==null)throw new IOException("Invalid compression request");BitmapFactory.Options bounds=new BitmapFactory.Options();bounds.inJustDecodeBounds=true;
         try(InputStream in=open(c,s.uri)){BitmapFactory.decodeStream(in,null,bounds);}
         String actual=bounds.outMimeType;
         if(actual==null||bounds.outWidth<1||bounds.outHeight<1)throw new IOException("Unsupported or damaged photo");
         Runtime runtime=Runtime.getRuntime();
-        if(!PreviewWork.photoBudget(bounds.outWidth,bounds.outHeight,preset.edge,PreviewWork.remainingHeap(runtime.maxMemory(),runtime.totalMemory(),runtime.freeMemory()),Build.VERSION.SDK_INT<28))throw new IOException("Not enough memory for this quality. Choose a smaller preset.");
+        if(!PhotoOutputPolicy.memoryBudget(bounds.outWidth,bounds.outHeight,preset.edge,PreviewWork.remainingHeap(runtime.maxMemory(),runtime.totalMemory(),runtime.freeMemory()),Build.VERSION.SDK_INT<28))throw new IOException("Not enough memory for this quality. Choose a smaller preset.");
         checkAnimation(c,s,actual);String mime=targetMime(actual,format);byte[] inputHash=sourceDigest(c,s);
+        long available=new android.os.StatFs(c.getCacheDir().getAbsolutePath()).getAvailableBytes();long outputBudget=PhotoOutputPolicy.outputBudget(available,bounds.outWidth,bounds.outHeight,preset.edge);if(outputBudget<=0)throw new IOException("Not enough free space for compressed output");
         File file=File.createTempFile("clenova-photo-",extension(mime),c.getCacheDir());boolean ok=false;Bitmap b=null,flat=null;
         try{
             check();b=decode(c,s,preset);if(b==null)throw new IOException("Could not decode photo");
             if("image/jpeg".equals(mime)&&b.hasAlpha()){flat=Bitmap.createBitmap(b.getWidth(),b.getHeight(),Bitmap.Config.ARGB_8888);Canvas canvas=new Canvas(flat);canvas.drawColor(Color.WHITE);canvas.drawBitmap(b,0,0,null);}
             Bitmap.CompressFormat encoder="image/jpeg".equals(mime)?Bitmap.CompressFormat.JPEG:"image/png".equals(mime)?Bitmap.CompressFormat.PNG:Build.VERSION.SDK_INT>=30?Bitmap.CompressFormat.WEBP_LOSSY:Bitmap.CompressFormat.WEBP;
-            try(OutputStream out=new BufferedOutputStream(new FileOutputStream(file))){if(!(flat==null?b:flat).compress(encoder,preset.quality,out))throw new IOException("Encoding failed");}
+            try(OutputStream out=new BufferedOutputStream(new LimitedOutput(new FileOutputStream(file),outputBudget))){if(!(flat==null?b:flat).compress(encoder,preset.quality,out))throw new IOException("Encoding failed");}
             check();if(file.length()<=0)throw new IOException("Empty output");
             BitmapFactory.Options verified=new BitmapFactory.Options();verified.inJustDecodeBounds=true;BitmapFactory.decodeFile(file.getAbsolutePath(),verified);
-            if(verified.outWidth!=b.getWidth()||verified.outHeight!=b.getHeight()||!CompressionQuality.photoDimensions(verified.outWidth,verified.outHeight,preset.edge)||!mime.equals(verified.outMimeType))throw new IOException("Invalid output dimensions or format");
+            if(verified.outWidth!=b.getWidth()||verified.outHeight!=b.getHeight()||!PhotoOutputPolicy.validDimensions(bounds.outWidth,bounds.outHeight,verified.outWidth,verified.outHeight,preset.edge)||!mime.equals(verified.outMimeType))throw new IOException("Invalid output dimensions or format");
             BitmapFactory.Options small=new BitmapFactory.Options();small.inSampleSize=1;while(Math.max(verified.outWidth,verified.outHeight)/small.inSampleSize>512)small.inSampleSize*=2;
             Bitmap sample=BitmapFactory.decodeFile(file.getAbsolutePath(),small);if(sample==null)throw new IOException("Output could not be decoded");sample.recycle();
             if(!MessageDigest.isEqual(inputHash,sourceDigest(c,s)))throw new IOException("Source changed during compression");
-            byte[] outputHash;try(InputStream in=new FileInputStream(file)){outputHash=digest(in);}
+            byte[] outputHash;try(InputStream in=new FileInputStream(file)){outputHash=exactDigest(in,file.length());}
             Output result=new Output(s,file,mime,b.getWidth(),b.getHeight(),inputHash,outputHash);ok=true;return result;
         }finally{if(flat!=null)flat.recycle();if(b!=null)b.recycle();if(!ok)file.delete();}
     }
     static String extension(String mime){return "image/png".equals(mime)?".png":"image/webp".equals(mime)?".webp":".jpg";}
     static String name(Output out){String n=out.source.name.replaceFirst("(?i)\\.[a-z0-9]{1,8}$","").replaceAll("[^a-zA-Z0-9_-]","_");if(n.length()>40)n=n.substring(0,40);return "Clenova_"+n+"_"+UUID.randomUUID().toString().substring(0,8)+extension(out.mime);}
-    static boolean matches(Context c,Output out)throws Exception{return out.saved!=null&&MessageDigest.isEqual(out.hash,hash(c,out.saved));}
+    private static boolean matchesUri(Context c,Output out,Uri uri)throws Exception{try(InputStream in=open(c,uri)){return MessageDigest.isEqual(out.hash,exactDigest(in,out.bytes));}}
+    static boolean matches(Context c,Output out)throws Exception{return out.saved!=null&&matchesUri(c,out,out.saved);}
+    private static void verifyTemporary(Output out)throws Exception{if(out==null||!out.file.isFile()||out.file.length()!=out.bytes)throw new IOException("Temporary photo missing");try(InputStream in=new FileInputStream(out.file)){if(!MessageDigest.isEqual(out.hash,exactDigest(in,out.bytes)))throw new IOException("Temporary photo changed");}}
     private static void copy(Context c,Output out,Uri uri)throws Exception{
         if(!out.file.isFile()||out.file.length()!=out.bytes)throw new IOException("Temporary photo missing");
         long copied=0;try(InputStream in=new FileInputStream(out.file);OutputStream dst=c.getContentResolver().openOutputStream(uri,"w")){
             if(dst==null)throw new IOException("Cannot open destination");byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1){check();dst.write(b,0,n);copied+=n;}dst.flush();
         }
-        if(copied!=out.bytes||!MessageDigest.isEqual(out.hash,hash(c,uri)))throw new IOException("Saved copy did not verify");
+        if(copied!=out.bytes||!matchesUri(c,out,uri))throw new IOException("Saved copy did not verify");
     }
     static Uri save(Context c,Output out,Uri tree)throws Exception{
-        check();ContentResolver r=c.getContentResolver();Uri uri=null;boolean published=false,created=false;
+        check();verifyTemporary(out);ContentResolver r=c.getContentResolver();Uri uri=null;boolean published=false,created=false;
         try{
             if(tree==null){
                 if(Build.VERSION.SDK_INT<29)throw new IOException("Choose a folder");
@@ -151,9 +156,15 @@ final class PhotoCompressionEngine {
             if(tree!=null){long bytes=-1;try(Cursor cur=r.query(uri,new String[]{OpenableColumns.SIZE},null,null,null)){if(cur!=null&&cur.moveToFirst()&&!cur.isNull(0))bytes=cur.getLong(0);}if(bytes!=0)throw new IOException("Destination must be a new empty document");created=true;}
             copy(c,out,uri);check();
             if(tree==null){ContentValues done=new ContentValues();done.put(MediaStore.MediaColumns.IS_PENDING,0);if(r.update(uri,done,null,null)!=1)throw new IOException("Cannot publish photo");}
-            check();if(!MessageDigest.isEqual(out.hash,hash(c,uri)))throw new IOException("Published copy did not verify");
+            check();if(!matchesUri(c,out,uri))throw new IOException("Published copy did not verify");
             published=true;return uri;
         }finally{if(!published&&created&&uri!=null&&!uri.equals(out.source.uri))try{if(tree==null)r.delete(uri,null,null);else DocumentsContract.deleteDocument(r,uri);}catch(Exception ignored){}}
+    }
+    private static final class LimitedOutput extends FilterOutputStream{
+        private long remaining;LimitedOutput(OutputStream out,long limit){super(out);remaining=limit;}
+        private void reserve(int n)throws IOException{check();if(n<0||n>remaining)throw new IOException("Compressed output exceeded safe disk budget");remaining-=n;}
+        @Override public void write(int value)throws IOException{reserve(1);out.write(value);}
+        @Override public void write(byte[] data,int offset,int length)throws IOException{reserve(length);out.write(data,offset,length);}
     }
     private PhotoCompressionEngine(){}
 }

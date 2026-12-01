@@ -57,7 +57,7 @@ final class UnusedAppScan {
     }
     private boolean profileAllowsUninstall(){
         UserManager users=context.getSystemService(UserManager.class);
-        try{return users!=null&&!users.isManagedProfile()&&!users.hasUserRestriction(UserManager.DISALLOW_UNINSTALL_APPS);}catch(RuntimeException e){return false;}
+        try{return users!=null&&Build.VERSION.SDK_INT>=30&&!users.isManagedProfile()&&!users.hasUserRestriction(UserManager.DISALLOW_UNINSTALL_APPS);}catch(RuntimeException e){return false;}
     }
     private static long version(PackageInfo info){return Build.VERSION.SDK_INT>=28?info.getLongVersionCode():info.versionCode;}
     private Map<String,UsageStats> history(long now){
