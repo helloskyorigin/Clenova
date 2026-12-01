@@ -45,7 +45,7 @@ public final class ManageFilesActivity extends Activity {
     @Override public void onCreate(Bundle state){
         super.onCreate(state);prefs=new AppPreferences(this);dark=UiKit.dark(this,prefs.appearance());UiPolish.Palette p=UiPolish.palette(dark);bg=p.background;card=p.card;ink=p.ink;muted=p.muted;blue=p.accent;pale=p.tint;red=p.danger;
         engine=new DownloadFiles(this,prefs,new ProtectedFiles(this),new ProtectedFolders(this),true,false,true);
-        UiKit.systemBars(getWindow(),bg,dark);render();if(state!=null)toast("File access session reset. Choose files or folders again.");
+        UiKit.systemBars(getWindow(),bg,dark);Uri granted=new SetupFolderAccess(this).current();if(safeTree(granted)){folderId=DocumentsContract.getTreeDocumentId(granted);roots.put(folderId,granted);tree=granted;}render();if(tree!=null)refresh();else if(state!=null)toast("File access session reset. Choose files or folders again.");
     }
     private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private String tr(String s){return AppStrings.translate(prefs.language(),s);}
