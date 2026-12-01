@@ -4,12 +4,11 @@ set -euo pipefail
 pkg=com.clenova.app
 job=4410453
 mkdir -p build/autopilot-evidence
-# Home smoke completes onboarding with Agent enabled and media access denied.
-adb shell run-as "$pkg" cat shared_prefs/clenova_preferences.xml | grep -F 'name="agent_autopilot" value="true"'
+source "$(dirname "${BASH_SOURCE[0]}")/onboarding-smoke-helper.sh"
 adb shell am force-stop "$pkg"
 adb shell pm grant "$pkg" android.permission.READ_MEDIA_IMAGES
 adb shell pm grant "$pkg" android.permission.READ_MEDIA_VIDEO
-adb shell am start -W -n "$pkg/.MainActivity"
+onboarding_start autopilot
 # Exercise the approved controls before the real scan so the final receipt is fresh.
 dump_auto(){
   adb shell uiautomator dump /sdcard/autopilot-qa.xml >/dev/null
@@ -38,6 +37,12 @@ dump_auto controls_half
 tap_auto controls_half 'Expand sheet'
 dump_auto controls_active
 grep -F 'Always one step ahead.' build/autopilot-evidence/controls_active.xml
+# Permission-only onboarding leaves Autopilot off by default. Enable via the real UI.
+if ! pref_auto | grep -Fq 'name="agent_autopilot" value="true"'; then
+  tap_auto controls_active Autopilot
+  dump_auto controls_active
+fi
+pref_auto | grep -F 'name="agent_autopilot" value="true"'
 tap_auto controls_active Autopilot
 dump_auto controls_paused
 pref_auto | grep -F 'name="agent_autopilot" value="false"'

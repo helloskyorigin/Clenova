@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Disposable emulator media only; no destructive consent is issued.
 set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/onboarding-smoke-helper.sh"
 mkdir -p build/home-plan-evidence
 pkg=com.clenova.app
 fixture=/sdcard/Pictures/ClenovaPlanQA
@@ -30,7 +31,7 @@ for attempt in $(seq 1 30); do
   sleep 1
 done
 grep -q clenova-qa-a.png <<<"$rows"; grep -q clenova-qa-b.png <<<"$rows"
-adb shell am start -W -n "$pkg/.MainActivity" >/dev/null
+onboarding_start home-plan
 dump(){
   adb shell uiautomator dump /sdcard/home-plan-qa.xml >/dev/null
   adb pull /sdcard/home-plan-qa.xml "build/home-plan-evidence/$1.xml" >/dev/null
@@ -55,6 +56,7 @@ wait_label(){
   for attempt in $(seq 1 30); do
     dump "$1"
     if grep -Fq "$2" "build/home-plan-evidence/$1.xml"; then return; fi
+    if [[ "$2" == "Review plan" ]]; then adb shell input swipe 540 1700 540 800 350; fi
     sleep 1
   done
   echo "Missing $2" >&2; return 1

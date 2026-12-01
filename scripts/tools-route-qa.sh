@@ -128,7 +128,7 @@ start_tools denied
 find_tile denied-entry Duplicates
 tap denied-entry Duplicates
 wait_for denied-dialog 'Media access needed'
-tap denied-dialog Cancel
+adb shell input keyevent 4
 wait_for denied-return 'Tools, selected'
 adb shell pm grant "$pkg" android.permission.READ_MEDIA_IMAGES
 adb shell pm grant "$pkg" android.permission.READ_MEDIA_VIDEO

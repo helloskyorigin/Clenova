@@ -22,8 +22,7 @@ onboarding_access() {
   mkdir -p build/onboarding-evidence
   local xml="build/onboarding-evidence/$name-access.xml"
   for iteration in $(seq 1 25); do
-    adb shell uiautomator dump /sdcard/onboarding-access.xml >/dev/null
-    adb pull /sdcard/onboarding-access.xml "$xml" >/dev/null
+    qa_dump /sdcard/onboarding-access.xml "$xml" || continue
     adb exec-out screencap -p > "build/onboarding-evidence/$name-access-$iteration.png"
     action="$(python3 - "$xml" <<'PY'
 import sys,re,xml.etree.ElementTree as ET
@@ -52,3 +51,20 @@ PY
 }
 # Retained for older standalone scripts; do not replay removed introductions.
 onboarding_continue() { onboarding_access "$1"; }
+
+# Never consume a previous hierarchy after a failed uiautomator dump.
+qa_dump(){
+  local remote="$1" localfile="$2" attempt
+  for attempt in $(seq 1 5); do
+    rm -f "$localfile"
+    adb shell rm -f "$remote" >/dev/null 2>&1 || continue
+    if adb shell uiautomator dump "$remote" >/dev/null 2>&1 && adb pull "$remote" "$localfile" >/dev/null 2>&1 && python3 - "$localfile" <<'PY'
+import sys,xml.etree.ElementTree as E
+root=E.parse(sys.argv[1]).getroot()
+assert root.tag=='hierarchy' and len(list(root.iter('node')))>0
+PY
+    then return 0; fi
+    sleep 1
+  done
+  echo "Could not capture fresh hierarchy: $localfile" >&2; return 1
+}

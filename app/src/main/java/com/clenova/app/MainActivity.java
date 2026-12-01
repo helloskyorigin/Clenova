@@ -1429,7 +1429,8 @@ public final class MainActivity extends Activity {
     }
     private void closeDuplicateTool(){if(dupTrashPending||verifyingCleanup)return;if(duplicateRechecking){cancelDuplicateSafety();return;}if(runningScan!=null){runningScan.cancel();runningScan=null;}clearScanRequest();showTools();}
     private void refreshDuplicates(){if(runningScan!=null||dupTrashPending||verifyingCleanup)return;scanResult=null;realDupVisible=false;openRealDuplicates(false);}
-    private boolean duplicateSelectable(SmartMediaScan.Item item){return item!=null&&!item.protectedItem&&!duplicateSessionKeep.contains(item.uri.toString());}
+    private boolean manualPhotoIdentity(SmartMediaScan.Item item){return item!=null&&item.image&&item.bytes>0&&item.modified>0&&item.generation>0&&item.addedGeneration>0&&item.storeVersion!=null&&!item.storeVersion.isEmpty()&&item.path!=null&&item.volume!=null&&android.os.Build.VERSION.SDK_INT>=30;}
+    private boolean duplicateSelectable(SmartMediaScan.Item item){return manualPhotoIdentity(item)&&!item.protectedItem&&!duplicateSessionKeep.contains(item.uri.toString());}
     private void pruneManualDuplicateSelection(){if(scanResult==null){realDupSelected.clear();return;}java.util.Set<String> eligible=new java.util.HashSet<>();for(SmartMediaScan.Item item:scanResult.groups.get(0))if(duplicateSelectable(item))eligible.add(item.uri.toString());realDupSelected.retainAll(eligible);}
     private long manualDuplicateBytes(){long bytes=0;for(SmartMediaScan.Item item:scanResult.groups.get(0))if(duplicateSelectable(item))bytes+=Math.max(0,item.bytes);return bytes;}
     private int manualDuplicateCount(){int count=0;for(SmartMediaScan.Item item:scanResult.groups.get(0))if(duplicateSelectable(item))count++;return count;}
@@ -1506,7 +1507,7 @@ public final class MainActivity extends Activity {
         LinearLayout details=column();details.setBackground(round(BG,14));pad(details,12,8);String[][] data={{"Size",scanBytes(item.bytes)},{"Resolution",duplicateResolution(item)},{"Format",item.mime==null||item.mime.isEmpty()?tr("Unknown"):item.mime},{"Folder",item.path==null?tr("Unknown"):item.path}};
         for(int n=0;n<data.length;n++){if(n>0)thinRule(details);LinearLayout line=row();line.setMinimumHeight(dp(42));weight(line,txt(data[n][0],12,GRAY,500));TextView value=txt(data[n][1],12,INK,600);value.setMaxWidth(dp(170));add(line,value,-2,-2);add(details,line,-1,-2);}add(body,details,-1,-2);space(body,9);
         if(item.protectedItem)add(body,txt("Retained or protected copy — cannot be selected.",12,GREEN,500),-1,-2);
-        else{String id=item.uri.toString();LinearLayout actions=row();TextView keep=centered(duplicateSessionKeep.contains(id)?"Remove keep mark":"Keep photo",13,BLUE,600);tap(keep,PALE,12,()->{if(!duplicateSessionKeep.remove(id)){duplicateSessionKeep.add(id);realDupSelected.remove(id);}showManualDuplicatePreview(group,number,index,fromGroup);});weight(actions,keep);gap(actions,8);TextView choose=centered(realDupSelected.contains(id)?"Deselect":"Select",13,Color.WHITE,600);tap(choose,BLUE,12,()->{toggleDuplicate(item);showManualDuplicatePreview(group,number,index,fromGroup);});choose.setEnabled(duplicateSelectable(item));choose.setAlpha(duplicateSelectable(item)?1:.45f);weight(actions,choose);add(body,actions,-1,dp(48));}
+        else{String id=item.uri.toString();LinearLayout actions=row();TextView keep=centered(duplicateSessionKeep.contains(id)?"Remove keep mark":"Keep photo",13,BLUE,600);tap(keep,PALE,12,()->{if(!duplicateSessionKeep.remove(id)){duplicateSessionKeep.add(id);realDupSelected.remove(id);}showManualDuplicatePreview(group,number,index,fromGroup);});weight(actions,keep);gap(actions,8);TextView choose=centered(realDupSelected.contains(id)?"Deselect":"Select",13,Color.WHITE,600);tap(choose,BLUE,12,()->{toggleDuplicate(item);showManualDuplicatePreview(group,number,index,fromGroup);});choose.setEnabled(duplicateSelectable(item));choose.setAlpha(duplicateSelectable(item)?1:.45f);weight(actions,choose);space(root,6);add(root,actions,-1,dp(48));}
         homeAction(root,"Done",true,back);presentManualPhotoPreview(root,back);
     }
 
@@ -1744,11 +1745,11 @@ public final class MainActivity extends Activity {
     private java.util.List<SmartMediaScan.Item> similarOrdered(SimilarPhotoScan.Group group){
         java.util.List<SmartMediaScan.Item> ordered=new java.util.ArrayList<>();if(group.best!=null)ordered.add(group.best);for(SmartMediaScan.Item item:group.items)if(item!=group.best)ordered.add(item);return ordered;
     }
-    private boolean similarSelectable(SimilarPhotoScan.Group group,SmartMediaScan.Item item){return SimilarPhotoScan.candidate(group,item)&&!realSimilarKeep.contains(item.uri.toString());}
-    private boolean similarSelectable(SmartMediaScan.Item item){return item!=null&&!item.protectedItem&&!realSimilarKeep.contains(item.uri.toString())&&scanResult!=null&&scanResult.groups.get(3).contains(item);}
-    private int manualSimilarCount(){int count=0;for(SmartMediaScan.Item item:scanResult.groups.get(3))if(!item.protectedItem&&!realSimilarKeep.contains(item.uri.toString()))count++;return count;}
-    private long manualSimilarBytes(){long bytes=0;for(SmartMediaScan.Item item:scanResult.groups.get(3))if(!item.protectedItem&&!realSimilarKeep.contains(item.uri.toString()))bytes+=Math.max(0,item.bytes);return bytes;}
-    private void pruneManualSimilarSelection(){if(scanResult==null){realSimilarSelected.clear();return;}java.util.Set<String> eligible=new java.util.HashSet<>();for(SmartMediaScan.Item item:scanResult.groups.get(3))if(!item.protectedItem&&!realSimilarKeep.contains(item.uri.toString()))eligible.add(item.uri.toString());realSimilarSelected.retainAll(eligible);}
+    private boolean similarSelectable(SimilarPhotoScan.Group group,SmartMediaScan.Item item){return manualPhotoIdentity(item)&&SimilarPhotoScan.candidate(group,item)&&!realSimilarKeep.contains(item.uri.toString());}
+    private boolean similarSelectable(SmartMediaScan.Item item){return manualPhotoIdentity(item)&&!item.protectedItem&&!realSimilarKeep.contains(item.uri.toString())&&scanResult!=null&&scanResult.groups.get(3).contains(item);}
+    private int manualSimilarCount(){int count=0;for(SmartMediaScan.Item item:scanResult.groups.get(3))if(similarSelectable(item))count++;return count;}
+    private long manualSimilarBytes(){long bytes=0;for(SmartMediaScan.Item item:scanResult.groups.get(3))if(similarSelectable(item))bytes+=Math.max(0,item.bytes);return bytes;}
+    private void pruneManualSimilarSelection(){if(scanResult==null){realSimilarSelected.clear();return;}java.util.Set<String> eligible=new java.util.HashSet<>();for(SmartMediaScan.Item item:scanResult.groups.get(3))if(similarSelectable(item))eligible.add(item.uri.toString());realSimilarSelected.retainAll(eligible);}
     private void toggleSimilar(SimilarPhotoScan.Group group,SmartMediaScan.Item item){
         if(!similarSelectable(group,item)||dupTrashPending||verifyingCleanup||runningScan!=null)return;String id=item.uri.toString();
         if(!realSimilarSelected.remove(id)){if(realSimilarSelected.size()>=DuplicateApproval.MAX_BATCH){folderToast("Select up to 100 photos at a time");return;}realSimilarSelected.add(id);}
@@ -1802,7 +1803,7 @@ public final class MainActivity extends Activity {
         if(isDestroyed()||isFinishing()||duplicateSheet==null||!duplicateSheet.isShowing())return;
         if(similarPreviewSheet==null){
             AgentSmartSheet sheet=new AgentSmartSheet(this,7,tr("Photo preview"),dark,navigationMotion(),false,tr("Expand sheet"),tr("Collapse sheet"),tr("Close sheet"));
-            similarPreviewSheet=sheet;sheet.show();if(sheet.getWindow()!=null)UiKit.systemBars(sheet.getWindow(),WHITE,dark);
+            similarPreviewSheet=sheet;sheet.setOnDismissListener(d->{if(similarPreviewSheet==sheet){similarPreviewSheet=null;if(!isDestroyed()&&!isFinishing()&&duplicateSheet!=null&&overviewForeground){if(manualSimilar)showRealSimilar();else if(manualDuplicates)showRealDuplicates();}}});sheet.show();if(sheet.getWindow()!=null)UiKit.systemBars(sheet.getWindow(),WHITE,dark);
         }
         content.setBackgroundColor(WHITE);content.setPadding(0,0,0,0);
         // Keep the preview detent when paging or changing selection; only a new preview starts at half height.
@@ -1826,7 +1827,7 @@ public final class MainActivity extends Activity {
         LinearLayout details=column();details.setBackground(round(BG,14));pad(details,12,8);String[][] data={{"Size",scanBytes(item.bytes)},{"Resolution",duplicateResolution(item)},{"Format",item.mime==null||item.mime.isEmpty()?tr("Unknown"):item.mime},{"Folder",item.path==null?tr("Unknown"):item.path}};
         for(int n=0;n<data.length;n++){if(n>0)thinRule(details);LinearLayout line=row();line.setMinimumHeight(dp(42));weight(line,txt(data[n][0],12,GRAY,500));TextView value=txt(data[n][1],12,INK,600);value.setMaxWidth(dp(170));add(line,value,-2,-2);add(details,line,-1,-2);}add(body,details,-1,-2);space(body,9);
         if(item==group.best||item.protectedItem)add(body,txt(item==group.best?"Recommended photo — kept for safety.":"Protected photo — cannot be selected.",12,GREEN,500),-1,-2);
-        else{String id=item.uri.toString();LinearLayout actions=row();TextView keep=centered(realSimilarKeep.contains(id)?"Remove keep mark":"Keep photo",13,BLUE,600);tap(keep,PALE,12,()->{if(!realSimilarKeep.remove(id)){realSimilarKeep.add(id);realSimilarSelected.remove(id);}showManualSimilarPreview(group,number,index,fromGroup);});weight(actions,keep);gap(actions,8);TextView choose=centered(realSimilarSelected.contains(id)?"Deselect":"Select",13,Color.WHITE,600);tap(choose,BLUE,12,()->{toggleSimilar(group,item);showManualSimilarPreview(group,number,index,fromGroup);});choose.setEnabled(similarSelectable(group,item));choose.setAlpha(similarSelectable(group,item)?1:.45f);weight(actions,choose);add(body,actions,-1,dp(48));}
+        else{String id=item.uri.toString();LinearLayout actions=row();TextView keep=centered(realSimilarKeep.contains(id)?"Remove keep mark":"Keep photo",13,BLUE,600);tap(keep,PALE,12,()->{if(!realSimilarKeep.remove(id)){realSimilarKeep.add(id);realSimilarSelected.remove(id);}showManualSimilarPreview(group,number,index,fromGroup);});weight(actions,keep);gap(actions,8);TextView choose=centered(realSimilarSelected.contains(id)?"Deselect":"Select",13,Color.WHITE,600);tap(choose,BLUE,12,()->{toggleSimilar(group,item);showManualSimilarPreview(group,number,index,fromGroup);});choose.setEnabled(similarSelectable(group,item));choose.setAlpha(similarSelectable(group,item)?1:.45f);weight(actions,choose);space(root,6);add(root,actions,-1,dp(48));}
         homeAction(root,"Done",true,back);presentManualPhotoPreview(root,back);
     }
 
