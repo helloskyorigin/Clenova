@@ -42,6 +42,18 @@ public final class PreviewWorkTest {
             PreviewWork.clear(cleared);check(pending.isCancelled());check(cleared.getQueue().isEmpty());
             Future<?> next=cleared.submit(()->{});hold.countDown();next.get(2,TimeUnit.SECONDS);
         }finally{hold.countDown();cleared.shutdownNow();}
+        ThreadPoolExecutor stopping=PreviewWork.pool(1);
+        CountDownLatch running=new CountDownLatch(1), waitForStop=new CountDownLatch(1);
+        try{
+            stopping.execute(()->{running.countDown();try{waitForStop.await();}catch(InterruptedException e){Thread.currentThread().interrupt();}});
+            check(running.await(2,TimeUnit.SECONDS));
+            Future<?> queued=stopping.submit(()->{throw new AssertionError("shutdown task ran");});
+            stopping.shutdownNow();
+            check(queued.isCancelled());check(stopping.getQueue().isEmpty());
+            Future<?> rejected=stopping.submit(()->{throw new AssertionError("rejected task ran");});
+            check(rejected.isCancelled());
+            check(stopping.awaitTermination(2,TimeUnit.SECONDS));
+        }finally{waitForStop.countDown();stopping.shutdownNow();}
         check(PreviewWork.backgroundHashBudget(64*mb,false)==128*mb);
         check(PreviewWork.backgroundHashBudget(256*mb,true)==128*mb);
         check(PreviewWork.backgroundHashBudget(128*mb,false)==256*mb);
