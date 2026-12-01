@@ -99,7 +99,7 @@ public final class MainActivity extends Activity {
     private SmartMediaScan runningScan;
     private static final int REQUEST_DUP_TRASH=97, REQUEST_SIMILAR_TRASH=98, REQUEST_VIDEO_TRASH=99, REQUEST_SCREENSHOT_TRASH=100, REQUEST_HOME_PLAN_TRASH=105;
     private static final int REQUEST_AGENT_COMPRESS=106;
-    private String agentCompressionChat="";
+    private String agentCompressionChat="",agentNativeChat="";
     private boolean realShotVisible,realShotReview,realShotPreview,shotAfterScan,shotFromResults;
     private int shotPage,shotFilter,shotSort;
     private final java.util.Set<String> shotSelected=new java.util.LinkedHashSet<>(),shotKeep=new java.util.HashSet<>();
@@ -339,7 +339,7 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
         prefs=new AppPreferences(this);
         agentChats=new AgentChatStore(this);activeChat=agentChats.current();
-        if(state!=null)agentCompressionChat=state.getString("agent_compression_chat","");
+        if(state!=null){agentCompressionChat=state.getString("agent_compression_chat","");agentNativeChat=state.getString("agent_native_chat","");}
         protectedFolders=new ProtectedFolders(this);
         protectedFiles=new ProtectedFiles(this);
         history=new ActivityHistory(this);
@@ -367,6 +367,15 @@ public final class MainActivity extends Activity {
             int task=state.getInt("tool_agent_task",-1);String chat=state.getString("tool_agent_chat","");
             if(AgentIntelligence.resumesMediaScan(chat,activeChat.id,task,latestAgentProposal(),agentVisible,true)){
                 agentPermissionPending=true;agentPermissionReady=state.getBoolean("tool_agent_permission_ready");agentPermissionChat=chat;agentScanTask=task;showAgent();return;
+            }
+        }
+        // Reattach to the existing Android picker/settings request; never relaunch it on recreation.
+        if(state!=null&&activeChat!=null&&AgentIntelligence.sameNativeSession(agentNativeChat,activeChat.id)&&state.getBoolean("tool_agent_origin")){
+            if(state.getBoolean("agent_native_picker")){
+                agentTaskOrigin=true;showClean();downloadsVisible=true;downloadsPicking=true;largeFileThreshold=0;downloadsFilter=-1;downloadsSort=largeFilesMode?1:0;downloadsQuery="";downloadsPage=0;showDownloads();return;
+            }
+            if(state.getBoolean("agent_native_usage")){
+                agentTaskOrigin=true;showClean();unusedVisible=true;unusedExternal=true;showUnusedPermission();return;
             }
         }
         if(state!=null&&state.getBoolean("tool_scan_pending")){homePlanExpanded=state.getBoolean("home_plan_expanded");
@@ -403,7 +412,8 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onSaveInstanceState(Bundle state){
         super.onSaveInstanceState(state);
-        state.putString("agent_compression_chat",agentCompressionChat);
+        state.putString("agent_compression_chat",agentCompressionChat);state.putString("agent_native_chat",agentNativeChat);
+        state.putBoolean("agent_native_picker",agentTaskOrigin&&downloadsVisible&&downloadsPicking);state.putBoolean("agent_native_usage",agentTaskOrigin&&unusedVisible&&unusedExternal);
         state.putBoolean("onboarding_intro_visible",onboardingIntro!=null||(launchSplash!=null&&!prefs.onboardingComplete()));
         state.putBoolean("onboarding_unified_visible",onboardingUnified!=null);
         state.putBoolean("onboarding_autopilot_visible",onboardingAutopilot!=null);
@@ -768,7 +778,7 @@ public final class MainActivity extends Activity {
     private void clearAgentSession(){
         agentSessionHandler.removeCallbacks(agentExpiry);cancelAgentDeviceJob();
         if(agentScan!=null){agentScan.cancel();agentScan=null;}agentCloudBusy=false;agentGeneration++;cancelRelayRequest();clearAgentPermission();
-        agentLiveResult=null;agentResultChat="";agentCompressionChat="";agentVerifiedSuccess=false;agentContextExpanded=false;if(agentVisible&&!agentTaskOrigin)scanResult=null;agentTaskVisible=false;
+        agentLiveResult=null;agentResultChat="";agentCompressionChat="";agentNativeChat="";agentVerifiedSuccess=false;agentContextExpanded=false;if(agentVisible&&!agentTaskOrigin)scanResult=null;agentTaskVisible=false;
         if(agentChats!=null&&!agentChats.clear())folderToast("Could not clear saved conversation");
         activeChat=null;
     }
@@ -797,7 +807,7 @@ public final class MainActivity extends Activity {
         realSimilarVisible=false;realSimilarReview=false;realDupVisible=false;realDupReview=false;scanVisible=false;scanReviewVisible=false;
         dupAfterScan=false;similarAfterScan=false;videoAfterScan=false;shotAfterScan=false;nextThumbGeneration();
         settingsVisible=false;agentSettingsVisible=false;agentPrefsVisible=false;historyVisible=false;protectionVisible=false;filesVisible=false;foldersVisible=false;permissionsVisible=false;privacyVisible=false;helpVisible=false;feedbackVisible=false;aboutVisible=false;termsVisible=false;policyVisible=false;
-        storageVisible=false;cleanVisible=false;agentVisible=true;agentTaskVisible=activeChat!=null;agentTaskOrigin=false;agentShortcut=false;cleanScroll=null;
+        storageVisible=false;cleanVisible=false;agentVisible=true;agentTaskVisible=activeChat!=null;agentTaskOrigin=false;agentNativeChat="";agentShortcut=false;completionVisible=false;cleanScroll=null;
         restoreAgentWindow();
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         LinearLayout root=column();root.setBackgroundColor(BG);root.setPadding(dp(UiKit.gutter(this)),v(10),dp(UiKit.gutter(this)),v(10));
@@ -838,7 +848,7 @@ public final class MainActivity extends Activity {
         LinearLayout line=row();line.setMinimumHeight(dp(54));pad(line,12,8);
         FrameLayout badge=new FrameLayout(this);badge.setBackground(round(PALE,12));badge.addView(new Glyph(this,icon,BLUE),new FrameLayout.LayoutParams(dp(21),dp(21),Gravity.CENTER));add(line,badge,dp(36),dp(36));gap(line,11);
         TextView label=txt(title,15,INK,600);weight(line,label);gap(line,6);add(line,new Glyph(this,"chevron",GRAY),dp(15),dp(15));
-        tap(line,WHITE,UiPolish.CARD_RADIUS,()->{if(task<0)submitAgentCommand("Check my storage");else openAgentTask(task,title);});line.setContentDescription(tr(title));markNavigationRole(line);return line;
+        tap(line,WHITE,UiPolish.CARD_RADIUS,()->{if(task<0)submitAgentCommand("Check my storage");else{openAgentTask(task,title);startAgentTask(task);}});line.setContentDescription(tr(title));markNavigationRole(line);return line;
     }
     private void renderAgentConversation(LinearLayout body){
         int n=activeChat.messages.size();int start=n;
@@ -894,7 +904,8 @@ public final class MainActivity extends Activity {
         }else add(card,txt(covered?"No eligible candidates found in this scan.":"Try again with the required access.",13,GRAY,500),-1,-2);
         space(card,7);add(card,txt("Nothing removed. Review each file before approving.",12,GREEN,500),-1,-2);add(body,card,-1,-2);
     }
-    private void leaveAgentForTool(){agentLiveResult=null;agentResultChat="";agentVisible=false;agentTaskVisible=false;agentTaskOrigin=true;showClean();}
+    private void leaveAgentForTool(){agentNativeChat=activeChat==null?"":activeChat.id;agentLiveResult=null;agentResultChat="";agentVisible=false;agentTaskVisible=false;agentTaskOrigin=true;showClean();}
+    private boolean liveNativeAgentSession(){return agentTaskOrigin&&!expireAgentSession()&&activeChat!=null&&AgentIntelligence.sameNativeSession(agentNativeChat,activeChat.id);}
     private void openAgentMediaReview(SmartMediaScan.Result result,int category){
         if(agentBusy()||!agentResultCurrent(result)||!AgentActions.allowsMediaCategory(agentResultTask,category)||!agentCategoryScanned(result,category)||result.groups.get(category).isEmpty())return;
         scanResult=result;leaveAgentForTool();if(category==0)openRealDuplicates(false);else if(category==1)openRealVideos(false);else if(category==2)openRealScreenshots(false);else openRealSimilar(false);
@@ -933,7 +944,7 @@ public final class MainActivity extends Activity {
         if(deviceKind!=AgentDevicePolicy.NONE){beginAgentDeviceCheck(deviceKind,language);return;}
         if(local!=null){
             appendAgent(false,local.text,local.action);showAgent();
-            if(AgentIntelligence.startsMediaScan(request,local.action,previous))startAgentTask(local.action);
+            if(AgentIntelligence.startsMediaScan(request,local.action,previous)||AgentIntelligence.startsNativeTool(request,local.action,previous))startAgentTask(local.action);
             return;
         }
         if(!relayEndpoint.isEmpty()&&!relayToken.isEmpty()&&AgentIntelligence.scoped(request)){
@@ -972,6 +983,7 @@ public final class MainActivity extends Activity {
     private void startAgentTask(int task){
         if(expireAgentSession()){showAgent();return;}if(agentBusy()||activeChat==null||!agentVisible||!agentForeground||isFinishing()||isDestroyed()||settingsVisible||task!=latestAgentProposal()||task<0||task>=AgentActions.TITLES.length)return;
         if(task==AgentActions.PHOTO_COMPRESS||task==AgentActions.VIDEO_COMPRESS){
+            if(!agentCompressionChat.isEmpty())return;
             // Open the existing copy-only tool; neither a chat reply nor a relay can save or delete a file.
             try{
                 agentCompressionChat=activeChat.id;
@@ -992,7 +1004,11 @@ public final class MainActivity extends Activity {
                 }).show();return;
         }
         if(task==3){agentTaskVisible=false;agentShortcut=true;agentLiveResult=null;scanResult=null;restoreAgentWindow();openProtection();return;}
-        leaveAgentForTool();if(task==2)openUnusedApps();else if(task==4)openDownloads();else if(task==8)openLargeFiles();else if(task==9)openClutter();
+        leaveAgentForTool();
+        if(task==2)openUnusedApps();
+        else if(task==4){openDownloads();pickDownloads();}
+        else if(task==8){openLargeFiles();android.net.Uri saved=new SetupFolderAccess(this).current();if(saved!=null)loadLargeFolder(saved);else pickDownloads();}
+        else if(task==9){openClutter();pickDownloads();}
     }
     private void beginAgentScan(int task){
         if(agentBusy()||!agentForeground||!agentVisible||settingsVisible||isFinishing()||isDestroyed()||activeChat==null||task!=latestAgentProposal()||!agentHasAccess(task))return;agentLiveResult=null;agentResultChat="";agentStage=tr("Reading media library");agentWorkState=AgentOrbState.SCANNING;
@@ -2692,7 +2708,7 @@ public final class MainActivity extends Activity {
         new Thread(()->{java.util.Set<String> removedIds=new java.util.HashSet<>();int[] result;try{result=engine.remove(selected,removalSignal,removedIds,(examined,total)->runOnUiThread(()->{if(!isDestroyed()&&!isFinishing()&&downloadsBusy&&downloadsSignal==removalSignal&&manualLargeFiles&&fluidOverlay!=null)fluidOverlay.progress(tr("Cleaning"),examined,total);}));}catch(Exception|OutOfMemoryError e){result=new int[]{removedIds.size(),selected.size()-removedIds.size()};}final int removed=result[0],failed=result[1];
             final String detail=removed+" removals reported by the document provider; "+failed+" not removed. Recovered storage has not been measured.";
             final boolean logged=removed==0||history.add(null,"document_cleanup","Document removal reported",detail,0,removed,false);
-            runOnUiThread(()->{if(isDestroyed())return;downloadsBusy=false;downloadsSignal=null;deviceOverview=null;if(agentTaskOrigin&&activeChat!=null)appendAgent(false,detail,-1);if(manualLargeFiles){downloadsBusy=true;String notice=removed+" "+tr("removals reported by provider")+(failed>0?" · "+failed+" "+tr("not removed"):"")+(!logged?" · "+tr("History unavailable"):"");fluidSuccess(removedIds,notice,()->{downloadsBusy=false;downloadItems.removeIf(item->removedIds.contains(item.uri.toString()));downloadSelected.clear();showDownloads();fluidNotice(notice);});}else{downloadSelected.clear();downloadItems.clear();showCleanupOutcome(removed==0?"No removals reported":failed==0?"File cleanup complete":"File cleanup partial",detail,removed,0,removed>0&&failed==0,logged);}});
+            runOnUiThread(()->{if(isDestroyed())return;downloadsBusy=false;downloadsSignal=null;deviceOverview=null;if(liveNativeAgentSession()){agentVerifiedSuccess=false;appendAgent(false,detail,-1);}if(manualLargeFiles){downloadsBusy=true;String notice=removed+" "+tr("removals reported by provider")+(failed>0?" · "+failed+" "+tr("not removed"):"")+(!logged?" · "+tr("History unavailable"):"");fluidSuccess(removedIds,notice,()->{downloadsBusy=false;downloadItems.removeIf(item->removedIds.contains(item.uri.toString()));downloadSelected.clear();showDownloads();fluidNotice(notice);});}else{downloadSelected.clear();downloadItems.clear();showCleanupOutcome(removed==0?"No removals reported":failed==0?"File cleanup complete":"File cleanup partial",detail,removed,0,removed>0&&failed==0,logged);}});
         },"Clenova-downloads-remove").start();
     }
 
@@ -3261,7 +3277,7 @@ public final class MainActivity extends Activity {
             splashHandler.removeCallbacks(finishSplash);splashHandler.postDelayed(finishSplash,Math.max(0,splashDeadline-android.os.SystemClock.elapsedRealtime()));
         }
         agentForeground=true;boolean expired=expireAgentSession();scheduleAgentExpiry();finishAgentPermission();if(agentVisible&&!settingsVisible&&!agentPermissionPending&&!agentTaskOrigin&&!verifyingCleanup&&!completionVisible&&(expired||activeChat!=null)&&!agentCloudBusy&&agentScan==null)showAgent();
-        if(unusedExternal){unusedExternal=false;if(unusedVisible&&!unusedUninstallPending)refreshUnusedApps();}else if(unusedVisible&&!unusedUninstallPending&&!verifyingCleanup&&!manualUninstallActive&&!UnusedAppScan.allowed(this)){if(unusedSignal!=null){unusedSignal.cancel();unusedSignal=null;unusedGeneration++;}showUnusedApps();}
+        if(unusedExternal){unusedExternal=false;if(unusedVisible&&!unusedUninstallPending){if(agentTaskOrigin&&!liveNativeAgentSession())showAgent();else refreshUnusedApps();}}else if(unusedVisible&&!unusedUninstallPending&&!verifyingCleanup&&!manualUninstallActive&&!UnusedAppScan.allowed(this)){if(unusedSignal!=null){unusedSignal.cancel();unusedSignal=null;unusedGeneration++;}showUnusedApps();}
         if(downloadsOpening){downloadsOpening=false;if(downloadsVisible)refreshDownloads();}
         if(permissionsVisible&&devicePermissions!=null)openAppPermissions();
         if((agentPrefsVisible||autopilotSheet!=null)&&refreshAutopilotScreen!=null)refreshAutopilotScreen.run();
@@ -4271,9 +4287,9 @@ public final class MainActivity extends Activity {
         }
         if(onboardingAccess!=null&&onboardingAccess.activityResult(requestCode,resultCode,data))return;
         if(handleToolPermission(requestCode))return;
-        if(requestCode==REQUEST_APP_UNINSTALL){finishUnusedUninstall(resultCode==RESULT_OK);return;}
-        if(requestCode==PICK_LARGE_FOLDER){downloadsPicking=false;if(!downloadsVisible||downloadsBusy)return;if(resultCode==RESULT_OK&&data!=null&&data.getData()!=null&&(largeFilesMode||clutterMode))loadLargeFolder(data.getData());else if(downloadsVisible)showDownloads();return;}
-        if(requestCode==PICK_DOWNLOAD_FILES){downloadsPicking=false;if(!downloadsVisible||downloadsBusy)return;if(resultCode==RESULT_OK&&data!=null)loadPickedDownloads(data);else if(downloadsVisible)showDownloads();return;}
+        if(requestCode==REQUEST_APP_UNINSTALL){if(unusedUninstallPending&&!verifyingCleanup)finishUnusedUninstall(resultCode==RESULT_OK);return;}
+        if(requestCode==PICK_LARGE_FOLDER){downloadsPicking=false;if(!downloadsVisible||downloadsBusy)return;if(agentTaskOrigin&&!liveNativeAgentSession()){showAgent();return;}if(resultCode==RESULT_OK&&data!=null&&data.getData()!=null&&(largeFilesMode||clutterMode))loadLargeFolder(data.getData());else if(downloadsVisible)showDownloads();return;}
+        if(requestCode==PICK_DOWNLOAD_FILES){downloadsPicking=false;if(!downloadsVisible||downloadsBusy)return;if(agentTaskOrigin&&!liveNativeAgentSession()){showAgent();return;}if(resultCode==RESULT_OK&&data!=null)loadPickedDownloads(data);else if(agentTaskOrigin&&downloadItems.isEmpty()){appendAgent(false,"File selection cancelled. Nothing was removed.",-1);showAgent();}else if(downloadsVisible)showDownloads();return;}
         if(requestCode==REQUEST_HOME_PLAN_TRASH){if(resultCode!=RESULT_OK){dupTrashPending=false;cleanupReceipt=null;clearHomeSafetyOverlay();if(homeFinalReview&&homePlanAccessValid())renderHomeFinalReview();else showHomePlan();folderToast("Cleanup cancelled");return;}clearHomePhotoPlan();finishMediaCleanup(true);return;}
         if(requestCode==REQUEST_DUP_TRASH&&dupTrashPending&&manualDuplicates&&resultCode!=RESULT_OK){dupTrashPending=false;cleanupReceipt=null;clearFluid();if(duplicateSheet!=null)duplicateSheet.setWorkspaceLocked(false);if(scanResult!=null&&ToolAccess.full(this,ToolAccess.PHOTOS))showRealDuplicates();else{scanResult=null;openRealDuplicates(false);}folderToast("Cleanup cancelled");return;}
         if(requestCode==REQUEST_SIMILAR_TRASH&&manualSimilar&&resultCode!=RESULT_OK){dupTrashPending=false;cleanupReceipt=null;clearFluid();if(duplicateSheet!=null)duplicateSheet.setWorkspaceLocked(false);if(scanResult!=null&&ToolAccess.full(this,ToolAccess.PHOTOS))showRealSimilar();else{scanResult=null;openRealSimilar(false);}folderToast("Cleanup cancelled");return;}
@@ -4512,7 +4528,7 @@ public final class MainActivity extends Activity {
             boolean absent=false;if(approved&&!pkg.isEmpty())for(int i=0;i<5;i++){if(new AppManagerEngine(this).confirmedAbsent(pkg)){absent=true;break;}try{Thread.sleep(250);}catch(InterruptedException e){break;}}
             final boolean confirmed=absent;final String detail=confirmed?name+" · Android approved and app no longer visible. Storage recovery not measured.":approved?"Android reported success but removal could not be verified.":"Uninstall not confirmed.";
             final boolean logged=!confirmed||journal.add(id,"app_manager","App uninstalled",detail,0,1,false);
-            runOnUiThread(()->{if(isDestroyed()||isFinishing())return;verifyingCleanup=false;deviceOverview=null;if(manualUnused){if(confirmed)manualUninstallConfirmed++;manualUninstallLogged&=logged;verifyingCleanup=true;fluidSuccess(confirmed?java.util.Collections.singleton(pkg):java.util.Collections.emptySet(),confirmed?tr("App uninstalled"):tr("Uninstall not verified"),confirmed&&manualUninstallConfirmed==manualUninstallRequested,()->{verifyingCleanup=false;if(confirmed&&unusedResult!=null)unusedResult.items.removeIf(i->i.pkg.equals(pkg));clearFluid();if(confirmed&&manualUninstallActive&&!manualUninstallQueue.isEmpty()&&overviewForeground&&UnusedAppScan.allowed(this)){showUnusedApps();nextManualUninstall();}else showManualUninstallCompletion();});return;}if(agentTaskOrigin&&activeChat!=null){agentVerifiedSuccess=confirmed;appendAgent(false,detail,-1);}showCleanupOutcome(confirmed?"Uninstall complete":"Uninstall not verified",detail,confirmed?1:0,0,confirmed,logged);});
+            runOnUiThread(()->{if(isDestroyed()||isFinishing())return;verifyingCleanup=false;deviceOverview=null;if(manualUnused){if(confirmed)manualUninstallConfirmed++;manualUninstallLogged&=logged;verifyingCleanup=true;fluidSuccess(confirmed?java.util.Collections.singleton(pkg):java.util.Collections.emptySet(),confirmed?tr("App uninstalled"):tr("Uninstall not verified"),confirmed&&manualUninstallConfirmed==manualUninstallRequested,()->{verifyingCleanup=false;if(confirmed&&unusedResult!=null)unusedResult.items.removeIf(i->i.pkg.equals(pkg));clearFluid();if(confirmed&&manualUninstallActive&&!manualUninstallQueue.isEmpty()&&overviewForeground&&UnusedAppScan.allowed(this)){showUnusedApps();nextManualUninstall();}else showManualUninstallCompletion();});return;}if(liveNativeAgentSession()){agentVerifiedSuccess=confirmed;appendAgent(false,detail,-1);}showCleanupOutcome(confirmed?"Uninstall complete":"Uninstall not verified",detail,confirmed?1:0,0,confirmed,logged);});
         },"Clenova-uninstall-receipt").start();
     }
     private void finishMediaCleanup(boolean approved){
@@ -4526,7 +4542,7 @@ public final class MainActivity extends Activity {
         CleanupReceipt.verifyAsync(this,receipt,approved,(examined,total)->{if(cleaning!=null&&homeCleaningSurface==cleaning&&verifyingCleanup)cleaning.update(examined,total);else if(fluid&&fluidOverlay!=null&&verifyingCleanup)fluidOverlay.progress(tr("Cleaning"),examined,total);},result->{
             if(!fluid){mediaVerificationPending=false;cleanupReceipt=null;}verifyingCleanup=false;deviceOverview=null;
             if(fluid&&(manualDuplicates||manualSimilar)&&!approved&&result.count()==0&&scanResult!=null&&overviewForeground&&ToolAccess.has(this,ToolAccess.PHOTOS)){mediaVerificationPending=false;cleanupReceipt=null;realDupReview=false;realSimilarReview=false;unlockCleanWorkspace();if(manualDuplicates)showRealDuplicates();else showRealSimilar();fluidNotice("Trash cancelled · No cleanup claimed");return;}
-            if(agentTaskOrigin&&activeChat!=null){agentVerifiedSuccess=result.complete()&&result.count()>0;appendAgent(false,result.detail(),-1);}
+            if(liveNativeAgentSession()){agentVerifiedSuccess=result.complete()&&result.count()>0;appendAgent(false,result.detail(),-1);}
             if(result.count()>0&&!combined&&!fluid)AutopilotScheduler.changed(this,prefs);
             if(combined){homeCleanupState().edit().putBoolean("actual_mode",true).putInt("confirmed",result.count()).putInt("requested",result.requested).apply();
                 // Invalidate old background aggregates and any in-flight discovery revision.
@@ -4616,7 +4632,7 @@ public final class MainActivity extends Activity {
         add(body,centered("Storage may be freed when Trash is emptied.",12,GRAY,400),-1,-2);
         String title=complete?"Cleanup complete":result.confirmed>0?"Cleanup partially verified":"Cleanup not verified";
         if(manualDuplicates){homeAction(root,"Back to Tools",true,this::showTools);presentDuplicateWorkspace(root,title,true,false,this::showTools);}
-        else{homeAction(root,"Back to Home",true,this::returnFromHomeCleanup);presentHomeWorkspace(root,title,true,false);}
+        else{homeAction(root,agentTaskOrigin?"Back to Agent":"Back to Home",true,agentTaskOrigin?()->{dismissHomePlanSheet();homeCleanupSummary=null;showAgent();}:this::returnFromHomeCleanup);presentHomeWorkspace(root,title,true,false);}
         if(navigationMotion()&&complete){mark.setScaleX(.78f);mark.setScaleY(.78f);mark.setAlpha(.8f);mark.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(UiPolish.STANDARD_MOTION_MS).start();}
     }
     private void returnFromHomeCleanup(){completionVisible=false;homeCleanupSummary=null;cancelOverview();deviceOverview=null;restoreHomeScroll=false;showHome();}
@@ -4631,7 +4647,7 @@ public final class MainActivity extends Activity {
         if(bytes>0){space(result,10);add(result,txt("Original file size · "+scanBytes(bytes),14,INK,500),-1,-2);}
         space(result,8);add(result,txt("Actual available storage is refreshed on Home. No recovery amount is assumed.",12,GRAY,400),-1,-2);add(body,result,-1,-2);
         if(!logged){space(body,12);add(body,txt("Activity could not be saved.",12,GRAY,400),-1,-2);}
-        scanButton(root,"Back to Home",true,this::showHome);space(root,8);scanButton(root,agentTaskOrigin?"Back to Agent":homeReviewOrigin?"Back to recommendation":"Continue cleaning",false,this::leaveCleanupOutcome);setContentView(root);
+        if(agentTaskOrigin){scanButton(root,"Back to Agent",true,this::leaveCleanupOutcome);space(root,8);scanButton(root,"Back to Home",false,this::showHome);}else{scanButton(root,"Back to Home",true,this::showHome);space(root,8);scanButton(root,homeReviewOrigin?"Back to recommendation":"Continue cleaning",false,this::leaveCleanupOutcome);}setContentView(root);
     }
     private void leaveCleanupOutcome(){completionVisible=false;returnFromScan();}
     private void showHome() {
