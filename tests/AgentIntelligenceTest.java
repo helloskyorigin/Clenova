@@ -52,6 +52,8 @@ public final class AgentIntelligenceTest {
         action("write a story about phone storage",-1,-1);
         if(AgentIntelligence.maySuggest("What are large videos?",5,-1)||AgentIntelligence.maySuggest("write a story about phone storage",0,-1)||AgentIntelligence.maySuggest("large videos",5,-1))throw new AssertionError("noun alone is not a command");
         if(!AgentIntelligence.maySuggest("mere duplicate photos ko hata do",1,-1))throw new AssertionError("Hinglish intent");
+        if(AgentIntelligence.cloudAdviceAllowed("I have cleaned your phone")||AgentIntelligence.cloudAdviceAllowed("Your phone has 15 GB free")||AgentIntelligence.cloudAdviceAllowed("मैंने फ़ोटो हटा दिया")||AgentIntelligence.cloudAdviceAllowed("Your phone has 12 apps"))throw new AssertionError("Unverified cloud evidence");
+        if(!AgentIntelligence.cloudAdviceAllowed("Android may ask for access. Choose what to review."))throw new AssertionError("General cloud guidance");
         System.out.println("Agent intelligence routing, answers and suggestion safety passed");
     }
 }

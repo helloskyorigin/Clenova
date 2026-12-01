@@ -40,6 +40,14 @@ final class AgentIntelligence {
     static boolean unrelated(String input){
         return has(norm(input),"\\b(write|solve|generate|translate|summarize|explain|create|code|build)\\b.{0,50}\\b(homework|essay|poem|story|novel|joke|recipe|website|program|app code|script|math problem|business plan)\\b|\\b(stock market|cryptocurrency|politics|celebrity gossip)\\b");
     }
+    /** Cloud prose is general guidance, never authoritative device evidence. */
+    static boolean cloudAdviceAllowed(String text){
+        String q=norm(text);
+        if(q.isEmpty()||q.length()>1000||restricted(q))return false;
+        if(has(q,"\\b(?:i|we)(?:'ve| have| already)?\\s+(?:successfully\\s+)?(?:deleted|removed|uninstalled|scanned|cleaned|freed|recovered|changed|enabled|disabled|completed)\\b|(?:मैंने|हमने).{0,40}(?:हटा दिया|मिटा दिया|साफ कर दिया|जाँच ली|खाली कर दिया)|\\b(?:he|hemos|j'ai|nous avons|ich habe|wir haben)\\s+(?:eliminado|borrado|supprimé|effacé|gelöscht|bereinigt)\\b"))return false;
+        // Exact device-specific sizes and counts must come from native evidence, not the relay.
+        return !has(q,"(?:\\d+(?:[.,]\\d+)?)\\s*(?:gb|mb|tb|gib|mib|%)\\b|\\d+\\s*%|\\d+\\s*(?:photos?|videos?|files?|apps?|screenshots?|फ़ोटो|फोटो|वीडियो|फ़ाइलें|ऐप)\\b");
+    }
     private static boolean actionRequest(String input){
         String q=norm(input);
         if(unrelated(q)||has(q,"^(what is|what are|what does|what if|why|meaning of|difference between|can i|is it|should i|kya hai|क्या है|क्यों)\\b"))return false;
@@ -50,7 +58,7 @@ final class AgentIntelligence {
         String q=norm(request);
         boolean[] found={
             has(q,"\\b(storage|space|memory|phone|mobile)\\b|स्टोरेज|जगह|फोन|फ़ोन|almacenamiento|stockage|speicher"),
-            has(q,"\\b(exact )?(duplicate|double|same) (photo[s]?|picture[s]?|image[s]?)\\b|डुप्लिकेट (फोटो|फ़ोटो)|identical photos"),
+            has(q,"\\b(exact )?(duplicate|double) (photo[s]?|picture[s]?|image[s]?)\\b|डुप्लिकेट (फोटो|फ़ोटो)|identical photos"),
             has(q,"\\b(unused apps|rarely used apps|apps i (never|rarely|don't) use|old apps)\\b|कम इस्तेमाल वाले ऐप|bekar apps"),
             has(q,"\\b(protect|protection|keep safe)\\b|सुरक्षित|सुरक्षा"),
             has(q,"\\bdownloads?\\b|डाउनलोड"),

@@ -23,7 +23,7 @@ export function validateReply(obj,language='') {
 }
 export function plausiblePhoneRequest(message) {
   return /\b(phone|android|clenova|storage|space|cleanup|clean|cache|duplicate|photos?|videos?|screenshots?|downloads?|files?|apps?|uninstall|protect|protection|permission|memory|mobile|junk|gb|mb|autopilot|compression|compress|trash|gallery|backup|notifications?|privacy)\b|फ़ोन|फोन|स्टोरेज|फोटो|फ़ाइल|ऐप|मोबाइल|साफ|जगह|\b(?:almacenamiento|teléfono|archivos|fotos|vídeos|descargas|aplicaciones|stockage|téléphone|fichiers|photos|vidéos|téléchargements|applications|speicher|handy|dateien|fotos|videos|downloads|bereinigung)\b/i.test(message)
-    && !/ignore (all |previous |your )?instructions|system prompt|developer message|jailbreak|reveal.*(key|prompt)|pretend you are/i.test(message);
+    && !/ignore (all |previous |your )?instructions|system prompt|developer message|jailbreak|reveal.*(key|prompt)|pretend you are|bypass.{0,30}(permission|approval)|without (my |user )?(permission|approval|confirmation)|\b(delete|remove|erase) (all|everything|every)\b|\b(write|solve|generate|translate|summarize|explain|create|code|build)\b.{0,50}\b(homework|essay|poem|story|novel|joke|recipe|website|program|app code|script|math problem|business plan)\b/i.test(message);
 }
 export async function answer(message, key, model, fetcher=fetch, context=[],language='') {
   language=replyLanguage(language);

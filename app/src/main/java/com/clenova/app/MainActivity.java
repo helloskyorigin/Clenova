@@ -946,7 +946,8 @@ public final class MainActivity extends Activity {
                         // Use the local canonical plan, not a model-authored execution claim.
                         appendAgent(false,AgentReplyLanguage.plan(language,response.action),response.action);
                     }else if(response.action>=0){AgentIntelligence.Reply fallback=AgentIntelligence.offline(request,language,previous);appendAgent(false,fallback.text,fallback.action);}
-                    else{appendAgent(false,response.text,-1);}
+                    else if(AgentIntelligence.cloudAdviceAllowed(response.text)){appendAgent(false,response.text,-1);}
+                    else{AgentIntelligence.Reply fallback=AgentIntelligence.offline(request,language,previous);appendAgent(false,fallback.text,fallback.action);}
                     if(agentVisible&&agentForeground)showAgent();
                 });
             });}catch(java.util.concurrent.RejectedExecutionException e){agentCloudBusy=false;AgentIntelligence.Reply fallback=AgentIntelligence.offline(request,language,previous);appendAgent(false,fallback.text,fallback.action);showAgent();}return;
