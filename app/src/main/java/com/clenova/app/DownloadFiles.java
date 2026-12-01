@@ -66,13 +66,13 @@ final class DownloadFiles {
         String id;try{id=DocumentsContract.getDocumentId(uri);}catch(RuntimeException e){return null;}
         boolean verified=EXTERNAL.equals(authority)&&(largeMode||clutterMode||manageMode?externalPath(id):externalDownload(id));
         if(EXTERNAL.equals(authority)&&!verified)return null;
-        if(!granted(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION))return null;
+        if(!granted(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)){partial=true;return null;}
         String[] cols={"_display_name","mime_type","_size","last_modified","flags"};
         try(Cursor c=resolver.query(uri,cols,null,null,null,signal)){
-            if(c==null||!c.moveToFirst())return null;
+            if(c==null||!c.moveToFirst()){partial=true;return null;}
             String name=c.getString(0),mime=c.getString(1);if(name==null||mime==null||DocumentsContract.Document.MIME_TYPE_DIR.equals(mime))return null;
             long bytes=c.isNull(2)?-1:c.getLong(2),modified=c.isNull(3)?-1:c.getLong(3),flags=c.isNull(4)?0:c.getLong(4);
-            if(largeMode&&!manageMode&&bytes<LARGE_MIN)return null;
+            if(largeMode&&!manageMode&&bytes<LARGE_MIN){if(bytes<0)partial=true;return null;}
             int type=type(name,mime),clutter=ClutterRules.category(name,mime);if(clutterMode&&clutter<0)return null;boolean protectedItem=files.excludes(uri);
             // Resolve known external-storage paths; unknown aliases fail closed.
             for(ProtectedFiles.Entry e:files.entries()){
@@ -97,7 +97,7 @@ final class DownloadFiles {
                 &&(flags&DocumentsContract.Document.FLAG_VIRTUAL_DOCUMENT)==0
                 &&granted(uri,Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
             return new Item(uri,id,name,mime,bytes,modified,flags,type,verified,protectedItem,delete);
-        }catch(android.os.OperationCanceledException e){throw e;}catch(RuntimeException e){return null;}
+        }catch(android.os.OperationCanceledException e){throw e;}catch(RuntimeException e){partial=true;return null;}
     }
     List<Item> readAll(Collection<Uri> uris,CancellationSignal signal){
         List<Item> out=new ArrayList<>();Map<String,Item> unique=new LinkedHashMap<>();
