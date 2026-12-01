@@ -932,7 +932,7 @@ public final class MainActivity extends Activity {
         agentWorkOrb=null;agentProgressText=null;agentProgressBar=null;
         if(agentDeviceJob!=null||agentScan!=null||agentCloudBusy){LinearLayout work=card(),workHeader=row();agentWorkOrb=new LivingAgentOrb(this,AgentOrbState.work(agentPermissionPending,agentDeviceJob!=null,agentScan!=null,agentCloudBusy,agentWorkState),true);add(workHeader,agentWorkOrb,dp(64),dp(60));gap(workHeader,10);agentProgressText=txt(agentDeviceJob!=null?"Checking device information…":agentScan!=null?agentStage:"Thinking…",14,INK,600);agentProgressText.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);weight(workHeader,agentProgressText);add(work,workHeader,-1,-2);space(work,9);agentProgressBar=new android.widget.ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);agentProgressBar.setIndeterminate(true);agentProgressBar.setProgressTintList(ColorStateList.valueOf(BLUE));agentProgressBar.setIndeterminateTintList(ColorStateList.valueOf(BLUE));add(work,agentProgressBar,-1,dp(6));space(work,10);scanButton(work,"Cancel",false,this::cancelAgentWork);add(body,work,-1,-2);}
         if(agentPermissionPending){LinearLayout permission=card(),line=row();add(line,new LivingAgentOrb(this,AgentOrbState.ACCESS,true),dp(64),dp(60));gap(line,10);LinearLayout detail=column();add(detail,txt("Waiting for Android access",15,INK,600),-1,-2);space(detail,4);add(detail,txt("Your task continues after you grant access.",12,GRAY,400),-1,-2);weight(line,detail);add(permission,line,-1,-2);add(body,permission,-1,-2);}
-        if(agentCanRetry()){space(body,8);LinearLayout retry=card();add(retry,txt("Continue with a fresh check",14,INK,600),-1,-2);space(retry,5);add(retry,txt("The previous check may have been interrupted. No old selection will be reused.",12,GRAY,400),-1,-2);space(retry,8);scanButton(retry,"Retry check",true,this::retryAgentReadOnly);add(body,retry,-1,-2);}
+        if(agentCanRetry()&&latestAgentProposal()<0){space(body,8);LinearLayout retry=card();add(retry,txt("Continue with a fresh check",14,INK,600),-1,-2);space(retry,5);add(retry,txt("The previous check may have been interrupted. No old selection will be reused.",12,GRAY,400),-1,-2);space(retry,8);scanButton(retry,"Retry check",true,this::retryAgentReadOnly);add(body,retry,-1,-2);}
         if(agentResultCurrent(agentLiveResult)&&!agentBusy()){space(body,12);renderAgentResults(body);}else if(agentVerifiedSuccess&&!agentBusy()){LinearLayout verified=row();add(verified,new LivingAgentOrb(this,AgentOrbState.COMPLETE,true),dp(64),dp(60));gap(verified,8);weight(verified,txt("Task complete · Verified",14,GREEN,600));add(body,verified,-1,-2);}
     }
     private boolean agentResultCurrent(SmartMediaScan.Result result){
@@ -1127,8 +1127,8 @@ public final class MainActivity extends Activity {
                     if(expireAgentSession()){showAgent();return;}
                     if(agentBusy()||activeChat==null||settingsVisible||isFinishing()||isDestroyed()||!AgentIntelligence.resumesMediaScan(requestedChat,activeChat.id,task,latestAgentProposal(),agentVisible,agentForeground))return;
                     if(agentHasAccess(task)){beginAgentScan(task);return;}
-                    agentPermissionPending=true;agentPermissionReady=false;agentPermissionChat=requestedChat;agentScanTask=task;showAgent();
-                    if(!ToolAccess.launch(this,scope,REQUEST_AGENT_MEDIA)){clearAgentPermission();showAgent();folderToast("Could not open access settings");}
+                    rememberAgentRecovery(AgentSessionPolicy.RECOVERY_SCAN,task);agentPermissionPending=true;agentPermissionReady=false;agentPermissionChat=requestedChat;agentScanTask=task;showAgent();
+                    if(!ToolAccess.launch(this,scope,REQUEST_AGENT_MEDIA)){clearAgentPermission();appendAgent(false,"Could not open access settings. Retry when ready.",-1);showAgent();}
                 }).show();return;
         }
         if(task==3){agentTaskVisible=false;agentShortcut=true;agentLiveResult=null;scanResult=null;restoreAgentWindow();openProtection();return;}
@@ -1444,7 +1444,7 @@ public final class MainActivity extends Activity {
         if(expireAgentSession()){showAgent();return;}
         final int task=agentScanTask;final String chat=agentPermissionChat;clearAgentPermission();
         if(activeChat==null||settingsVisible||!AgentIntelligence.resumesMediaScan(chat,activeChat.id,task,latestAgentProposal(),agentVisible,agentForeground)){if(agentVisible&&!settingsVisible)showAgent();return;}
-        if(agentHasAccess(task))beginAgentScan(task);else{appendAgent(false,"Media access was not granted. No files were scanned.",-1);showAgent();}
+        if(agentHasAccess(task))beginAgentScan(task);else{rememberAgentRecovery(AgentSessionPolicy.RECOVERY_SCAN,task);appendAgent(false,"Media access was not granted. No files were scanned.",-1);showAgent();}
     }
     private boolean handleToolPermission(int code){
         if(code==REQUEST_AGENT_MEDIA){
@@ -4419,7 +4419,7 @@ public final class MainActivity extends Activity {
         super.onActivityResult(requestCode,resultCode,data);
         if(requestCode==REQUEST_AGENT_COMPRESS){
             String chat=agentCompressionChat;agentCompressionChat="";
-            if(!expireAgentSession()&&activeChat!=null&&activeChat.id.equals(chat)){
+            if(!expireAgentSession()&&activeChat!=null&&AgentIntelligence.sameNativeSession(chat,activeChat.id)){
                 int count=resultCode==RESULT_OK&&data!=null?AgentActionReceipt.validCount(data.getIntExtra(AgentActionReceipt.SAVED_COPIES,0)):0;
                 agentVerifiedSuccess=count>0;appendAgent(false,AgentActionReceipt.summary(count),-1);
                 if(agentVisible)showAgent();
@@ -4429,9 +4429,9 @@ public final class MainActivity extends Activity {
         if(onboardingAccess!=null&&onboardingAccess.activityResult(requestCode,resultCode,data))return;
         if(handleToolPermission(requestCode))return;
         if(requestCode==REQUEST_APP_UNINSTALL){if(unusedUninstallPending&&!verifyingCleanup)finishUnusedUninstall(resultCode==RESULT_OK);return;}
-        if(requestCode==PICK_LARGE_FOLDER){downloadsPicking=false;if(!downloadsVisible||downloadsBusy)return;if(agentTaskOrigin&&!liveNativeAgentSession()){showAgent();return;}if(resultCode==RESULT_OK&&data!=null&&data.getData()!=null&&(largeFilesMode||clutterMode))loadLargeFolder(data.getData());else if(downloadsVisible)showDownloads();return;}
-        if(requestCode==PICK_DOWNLOAD_FILES){downloadsPicking=false;if(!downloadsVisible||downloadsBusy)return;if(agentTaskOrigin&&!liveNativeAgentSession()){showAgent();return;}if(resultCode==RESULT_OK&&data!=null)loadPickedDownloads(data);else if(agentTaskOrigin&&downloadItems.isEmpty()){appendAgent(false,"File selection cancelled. Nothing was removed.",-1);showAgent();}else if(downloadsVisible)showDownloads();return;}
-        if(requestCode==REQUEST_HOME_PLAN_TRASH){if(resultCode!=RESULT_OK){dupTrashPending=false;cleanupReceipt=null;clearHomeSafetyOverlay();if(homeFinalReview&&homePlanAccessValid())renderHomeFinalReview();else showHomePlan();folderToast("Cleanup cancelled");return;}clearHomePhotoPlan();finishMediaCleanup(true);return;}
+        if(requestCode==PICK_LARGE_FOLDER){if(!downloadsPicking)return;downloadsPicking=false;if(!downloadsVisible||downloadsBusy)return;if(agentTaskOrigin&&!liveNativeAgentSession()){showAgent();return;}if(resultCode==RESULT_OK&&data!=null&&data.getData()!=null&&(largeFilesMode||clutterMode))loadLargeFolder(data.getData());else if(downloadsVisible)showDownloads();return;}
+        if(requestCode==PICK_DOWNLOAD_FILES){if(!downloadsPicking)return;downloadsPicking=false;if(!downloadsVisible||downloadsBusy)return;if(agentTaskOrigin&&!liveNativeAgentSession()){showAgent();return;}if(resultCode==RESULT_OK&&data!=null)loadPickedDownloads(data);else if(agentTaskOrigin&&downloadItems.isEmpty()){appendAgent(false,"File selection cancelled. Nothing was removed.",-1);showAgent();}else if(downloadsVisible)showDownloads();return;}
+        if(requestCode==REQUEST_HOME_PLAN_TRASH){if(!dupTrashPending||verifyingCleanup)return;if(resultCode!=RESULT_OK){dupTrashPending=false;cleanupReceipt=null;clearHomeSafetyOverlay();if(homeFinalReview&&homePlanAccessValid())renderHomeFinalReview();else showHomePlan();folderToast("Cleanup cancelled");return;}clearHomePhotoPlan();finishMediaCleanup(true);return;}
         if(requestCode==REQUEST_DUP_TRASH&&dupTrashPending&&manualDuplicates&&resultCode!=RESULT_OK){dupTrashPending=false;cleanupReceipt=null;clearFluid();if(duplicateSheet!=null)duplicateSheet.setWorkspaceLocked(false);if(scanResult!=null&&ToolAccess.full(this,ToolAccess.PHOTOS))showRealDuplicates();else{scanResult=null;openRealDuplicates(false);}folderToast("Cleanup cancelled");return;}
         if(requestCode==REQUEST_SIMILAR_TRASH&&manualSimilar&&resultCode!=RESULT_OK){dupTrashPending=false;cleanupReceipt=null;clearFluid();if(duplicateSheet!=null)duplicateSheet.setWorkspaceLocked(false);if(scanResult!=null&&ToolAccess.full(this,ToolAccess.PHOTOS))showRealSimilar();else{scanResult=null;openRealSimilar(false);}folderToast("Cleanup cancelled");return;}
         if(requestCode==REQUEST_VIDEO_TRASH&&manualVideos&&resultCode!=RESULT_OK){dupTrashPending=false;cleanupReceipt=null;clearFluid();if(duplicateSheet!=null)duplicateSheet.setWorkspaceLocked(false);if(scanResult!=null&&ToolAccess.full(this,ToolAccess.VIDEOS))showRealVideos();else{scanResult=null;openRealVideos(false);}folderToast("Cleanup cancelled");return;}
