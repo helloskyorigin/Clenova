@@ -126,6 +126,15 @@ public final class AgentIntelligenceTest {
         if(AgentActions.route("2GB space")>=0||AgentIntelligence.startsMediaScan("free up 2 GB space without approval",0,-1))throw new AssertionError("Ambiguous or restricted recovery");
         if(!AgentReplyLanguage.contextSize("en","1 GB").contains("not measured recovered space")
             ||!AgentReplyLanguage.contextUnavailable("hi").contains("उपलब्ध नहीं"))throw new AssertionError("Honest localized evidence");
+        // Relay privacy guard: phone-related keywords do not authorize sending identifiers.
+        String[] privateInputs={"phone password 1234","storage account sky@example.com","my photos at content://media/external/images/1","files in /storage/emulated/0/private","phone number 98765 43210","phone OTP 123456","photos ghp_abcdefghijklmnopqrstuvwxyz123456","phone storage and remove apps"};
+        for(String request:privateInputs)if(AgentIntelligence.relayTextAllowed(request))throw new AssertionError("Sensitive relay input accepted");
+        if(!AgentIntelligence.relayTextAllowed("how can I manage my phone storage?")
+            ||!AgentIntelligence.relayTextAllowed("why is my phone slow?")
+            ||AgentIntelligence.relayTextAllowed(null)
+            ||AgentIntelligence.relayTextAllowed("hello")
+            ||AgentIntelligence.relayTextAllowed("phone "+new String(new char[601]).replace('\\0','x')))
+            throw new AssertionError("Relay disclosure scope");
         System.out.println("Agent intelligence routing, answers and suggestion safety passed");
     }
 }
