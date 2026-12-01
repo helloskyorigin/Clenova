@@ -97,6 +97,8 @@ jobs:
           java -cp /tmp/clenova-tests com.clenova.app.PreviewWorkTest
           javac -d /tmp/clenova-tests app/src/main/java/com/clenova/app/VisualSimilarityPolicy.java tests/VisualSimilarityPolicyTest.java
           java -cp /tmp/clenova-tests com.clenova.app.VisualSimilarityPolicyTest
+          javac -d /tmp/clenova-tests app/src/main/java/com/clenova/app/ScreenshotPolicy.java tests/ScreenshotPolicyTest.java
+          java -cp /tmp/clenova-tests com.clenova.app.ScreenshotPolicyTest
       - name: Verify Autopilot scheduling policy
         run: |
           javac -d /tmp/clenova-tests app/src/main/java/com/clenova/app/AutopilotPolicy.java tests/AutopilotPolicyTest.java
