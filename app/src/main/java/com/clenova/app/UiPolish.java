@@ -57,5 +57,9 @@ final class UiPolish {
     }
     static int waveSteps(boolean low){return low?32:64;}
     static int waveParticles(boolean low){return low?22:42;}
+    // Keep Agent actions readable when the available viewport or font scale is constrained.
+    static boolean agentExpandedApproval(int heightDp,float fontScale){return heightDp<640||fontScale>=1.3f;}
+    static int agentComposerLines(int heightDp,float fontScale){return heightDp<480||fontScale>=1.6f?2:3;}
+    static int agentInstructionSize(float fontScale){return fontScale>=1.3f?18:20;}
     private UiPolish(){}
 }
