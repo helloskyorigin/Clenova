@@ -21,6 +21,7 @@ png=b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',24,24,8,2,0,0,0))+
 PY
 adb shell mkdir -p "$fixture"
 adb push "$tmp/clenova-optimize-qa.png" "$fixture/clenova-optimize-qa.png" >/dev/null
+adb shell touch -t 202001010000 "$fixture/clenova-optimize-qa.png"
 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file://$fixture/clenova-optimize-qa.png" >/dev/null
 for attempt in $(seq 1 25); do
  rows=$(adb shell content query --uri content://media/external/images/media --projection _display_name)
