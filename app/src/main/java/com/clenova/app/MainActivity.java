@@ -374,7 +374,6 @@ public final class MainActivity extends Activity {
             showCleanupOutcome("Cleanup not verified","The pending Android approval could not be restored. No cleanup result is claimed.",0,0,false,true);return;
         }
         if(dupTrashPending&&manualMedia()){showDuplicateWaiting();return;}
-        if(dupTrashPending&&manualMedia()){restoreFluidMediaSurface();fluidStatus("Waiting for Android");return;}
         if(unusedUninstallPending&&manualUnused){unusedVisible=true;unusedResult=new UnusedAppScan.Result();unusedResult.partial=true;unusedResult.allowed=UnusedAppScan.allowed(this);showManualUnusedApps(new java.util.ArrayList<>());if(duplicateSheet!=null)duplicateSheet.setWorkspaceLocked(true);fluidStatus("Waiting for Android");return;}
         if(dupTrashPending&&homeReviewOrigin){showHomeWaitingForConsent();return;}
         if(dupTrashPending||unusedUninstallPending){LinearLayout root=scanShell("Waiting for Android",()->{}),body=scanBody(root);add(body,centered("Waiting for your approval",20,INK,600),-1,-2);setContentView(root);return;}
@@ -397,6 +396,8 @@ public final class MainActivity extends Activity {
                 agentTaskOrigin=true;showClean();unusedVisible=true;unusedExternal=true;showUnusedPermission();return;
             }
         }
+        if(state!=null&&state.getBoolean("manual_native_picker")&&manualLargeFiles){downloadsVisible=true;downloadsPicking=true;largeFileThreshold=0;downloadsFilter=-1;downloadsSort=largeFilesMode?1:0;downloadsQuery="";downloadsPage=0;showDownloads();return;}
+        if(state!=null&&state.getBoolean("manual_native_usage")&&manualUnused){unusedVisible=true;unusedExternal=true;showUnusedPermission();return;}
         if(state!=null&&state.getBoolean("tool_scan_pending")){homePlanExpanded=state.getBoolean("home_plan_expanded");
             int pendingCategory=HomePlanPolicy.restoredCategory(state.getInt("home_photo_category"));if(pendingCategory!=0){showHomePlan();homePhotoCategory=pendingCategory;homePlanVisible=false;}else if(manualMedia()){boolean similar=manualSimilar,videos=manualVideos,shots=manualShots;showTools();manualSimilar=similar;manualVideos=videos;manualShots=shots;manualDuplicates=!similar&&!videos&&!shots;}else showClean();requestingScan=true;agentTaskOrigin=state.getBoolean("tool_agent_origin");
             int route=state.getInt("tool_scan_route");dupAfterScan=route==1;videoAfterScan=route==2;similarAfterScan=route==3;shotAfterScan=route==4;return;
@@ -435,6 +436,7 @@ public final class MainActivity extends Activity {
         state.putString("agent_compression_chat",agentCompressionChat);state.putString("agent_native_chat",agentNativeChat);
         state.putInt("agent_recovery_kind",agentRecoveryKind);state.putInt("agent_recovery_target",agentRecoveryTarget);state.putLong("agent_recovery_at",agentRecoveryAt);state.putString("agent_recovery_chat",agentRecoveryChat);
         state.putBoolean("agent_native_picker",agentTaskOrigin&&downloadsVisible&&downloadsPicking);state.putBoolean("agent_native_usage",agentTaskOrigin&&unusedVisible&&unusedExternal);
+        state.putBoolean("manual_native_picker",manualLargeFiles&&downloadsVisible&&downloadsPicking);state.putBoolean("manual_native_usage",manualUnused&&unusedVisible&&unusedExternal);
         state.putBoolean("onboarding_intro_visible",onboardingIntro!=null||(launchSplash!=null&&!prefs.onboardingComplete()));
         state.putBoolean("onboarding_unified_visible",onboardingUnified!=null);
         state.putBoolean("onboarding_autopilot_visible",onboardingAutopilot!=null);
@@ -827,7 +829,13 @@ public final class MainActivity extends Activity {
         scheduleAgentExpiry();
     }
     private void showAgent(){
-        dismissAgentApproval();clearFluid();
+        // Never inherit a previous manual tool workspace or its selection into the Agent.
+        if(dupTrashPending||verifyingCleanup||unusedUninstallPending||downloadsBusy)return;
+        dismissAgentApproval();dismissDuplicateSheet();dismissHomePlanSheet();clearFluid();
+        manualDuplicates=false;manualSimilar=false;manualVideos=false;manualShots=false;manualLargeFiles=false;manualManageFiles=false;manualUnused=false;
+        manualUninstallActive=false;manualUninstallQueue.clear();manualLargeFolder=null;manualLargeScanned=false;manualLargePartial=false;
+        duplicateSessionKeep.clear();realDupSelected.clear();realSimilarSelected.clear();realSimilarKeep.clear();realVideoSelected.clear();realVideoKeep.clear();shotSelected.clear();shotKeep.clear();clearHomePhotoPlan();homePlanVisible=false;homePlanRechecking=false;
+        downloadsPicking=false;downloadsOpening=false;unusedExternal=false;
         if(agentDrawer!=null)agentDrawer.dismiss();if(agentDecisionsSheet!=null)agentDecisionsSheet.dismiss();
         if(agentSmartSheet!=null)agentSmartSheet.dismiss();agentLanguageSubtitle=null;
         homeReviewOrigin=false;
@@ -1146,7 +1154,7 @@ public final class MainActivity extends Activity {
         leaveAgentForTool();
         if(task==2)openUnusedApps();
         else if(task==4){openDownloads();pickDownloads();}
-        else if(task==8){openLargeFiles();android.net.Uri saved=new SetupFolderAccess(this).current();if(saved!=null)loadLargeFolder(saved);else pickDownloads();}
+        else if(task==8){openLargeFiles();android.net.Uri saved=new SetupFolderAccess(this).current();if(saved!=null)loadLargeFolder(saved);else chooseLargeFolder();}
         else if(task==9){openClutter();pickDownloads();}
     }
     private void beginAgentScan(int task){
@@ -4441,7 +4449,7 @@ public final class MainActivity extends Activity {
         if(onboardingAccess!=null&&onboardingAccess.activityResult(requestCode,resultCode,data))return;
         if(handleToolPermission(requestCode))return;
         if(requestCode==REQUEST_APP_UNINSTALL){if(unusedUninstallPending&&!verifyingCleanup)finishUnusedUninstall(resultCode==RESULT_OK);return;}
-        if(requestCode==PICK_LARGE_FOLDER){if(!downloadsPicking)return;downloadsPicking=false;if(!downloadsVisible||downloadsBusy)return;if(agentTaskOrigin&&!liveNativeAgentSession()){showAgent();return;}if(resultCode==RESULT_OK&&data!=null&&data.getData()!=null&&(largeFilesMode||clutterMode))loadLargeFolder(data.getData());else if(downloadsVisible)showDownloads();return;}
+        if(requestCode==PICK_LARGE_FOLDER){if(!downloadsPicking)return;downloadsPicking=false;if(!downloadsVisible||downloadsBusy)return;if(agentTaskOrigin&&!liveNativeAgentSession()){showAgent();return;}if(resultCode==RESULT_OK&&data!=null&&data.getData()!=null&&(largeFilesMode||clutterMode))loadLargeFolder(data.getData());else if(agentTaskOrigin&&downloadItems.isEmpty()){appendAgent(false,"Folder selection cancelled. Nothing was removed.",-1);showAgent();}else if(downloadsVisible)showDownloads();return;}
         if(requestCode==PICK_DOWNLOAD_FILES){if(!downloadsPicking)return;downloadsPicking=false;if(!downloadsVisible||downloadsBusy)return;if(agentTaskOrigin&&!liveNativeAgentSession()){showAgent();return;}if(resultCode==RESULT_OK&&data!=null)loadPickedDownloads(data);else if(agentTaskOrigin&&downloadItems.isEmpty()){appendAgent(false,"File selection cancelled. Nothing was removed.",-1);showAgent();}else if(downloadsVisible)showDownloads();return;}
         if(isTrashRequest(requestCode)){
             if(!dupTrashPending||verifyingCleanup||pendingTrashRequest!=requestCode)return;
