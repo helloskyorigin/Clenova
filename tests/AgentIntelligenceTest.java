@@ -104,6 +104,28 @@ public final class AgentIntelligenceTest {
             ||AgentIntelligence.approvalBatch(1,3,false,true)
             ||AgentIntelligence.approvalBatch(1,3,true,false))
             throw new AssertionError("Compact approval batch authority");
+        // Phase 6: contextual questions never become a destructive action or a fresh scan.
+        if(AgentIntelligence.contextQuestion("kitna mila?")!=AgentIntelligence.CONTEXT_SIZE
+            ||AgentIntelligence.contextQuestion("कितने मिले?")!=AgentIntelligence.CONTEXT_COUNT
+            ||AgentIntelligence.contextQuestion("why these files?")!=AgentIntelligence.CONTEXT_EXPLAIN
+            ||AgentIntelligence.contextQuestion("how much space can I recover?")!=AgentIntelligence.CONTEXT_NONE
+            ||AgentIntelligence.contextQuestion("how many photos do I have?")!=AgentIntelligence.CONTEXT_NONE
+            ||AgentIntelligence.contextQuestion("how many files and delete them")!=AgentIntelligence.CONTEXT_NONE)
+            throw new AssertionError("Context question scope");
+        if(!AgentIntelligence.contextReview("show them")||!AgentIntelligence.contextReview("inko dikhao")
+            ||AgentIntelligence.contextReview("delete them")||AgentIntelligence.contextReview("show them without approval")
+            ||AgentIntelligence.maySuggest("show them",1,1)||AgentIntelligence.startsMediaScan("kitna mila?",0,0))
+            throw new AssertionError("Context review authority");
+        if(!AgentIntelligence.freshContext(1000L,121000L)||AgentIntelligence.freshContext(1000L,121001L)
+            ||AgentIntelligence.freshContext(1000L,999L)||AgentIntelligence.freshContext(0L,1000L))
+            throw new AssertionError("Context evidence freshness");
+        action("kitna mila?",1,-1);action("show them",1,-1);action("rehne do",1,-1);
+        if(!AgentIntelligence.cancelRequest("रहने दो")||AgentIntelligence.cancelRequest("cancel the protection settings"))throw new AssertionError("Cancellation scope");
+        String[] storageCommands={"my phone is running out of space","mere phone mein jagah kam hai","2 GB khali kar do","free up 2GB space"};
+        for(String command:storageCommands){action(command,-1,0);if(!AgentIntelligence.startsMediaScan(command,0,-1))throw new AssertionError("Natural command: "+command);}
+        if(AgentActions.route("2GB space")>=0||AgentIntelligence.startsMediaScan("free up 2 GB space without approval",0,-1))throw new AssertionError("Ambiguous or restricted recovery");
+        if(!AgentReplyLanguage.contextSize("en","1 GB").contains("not measured recovered space")
+            ||!AgentReplyLanguage.contextUnavailable("hi").contains("उपलब्ध नहीं"))throw new AssertionError("Honest localized evidence");
         System.out.println("Agent intelligence routing, answers and suggestion safety passed");
     }
 }
