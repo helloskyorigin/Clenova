@@ -146,7 +146,7 @@ public final class SwipePhotosActivity extends Activity {
     }
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){
         super.onRequestPermissionsResult(request,permissions,results);if(request!=PHOTO_ACCESS)return;
-        permissionPending=false;reload=false;open();
+        permissionPending=false;reload=false;discardRestored();open();
     }
     private SmartMediaScan scan(){return new SmartMediaScan(this,prefs,new ProtectedFiles(this),new ProtectedFolders(this));}
     private void cancelReviewPreviews(){for(Future<?> f:reviewPreviews)f.cancel(true);reviewPreviews.clear();previews.purge();}
@@ -317,7 +317,7 @@ public final class SwipePhotosActivity extends Activity {
         }catch(Exception|OutOfMemoryError e){runOnUiThread(()->{if(destroyed||token!=epoch)return;job=null;loading=false;rememberChoices();open();toast("Photo or protection changed. Review refreshed.");});}});
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
-        super.onActivityResult(request,result,data);if(request==PHOTO_ACCESS){permissionPending=false;reload=false;open();return;}if(request!=TRASH)return;reload=false;approvedPending=false;verifyTrash(result==RESULT_OK);
+        super.onActivityResult(request,result,data);if(request==PHOTO_ACCESS){permissionPending=false;reload=false;discardRestored();open();return;}if(request!=TRASH||!approvedPending||verifying)return;reload=false;approvedPending=false;verifyTrash(result==RESULT_OK);
     }
     private void verifyTrash(boolean approved){
         verificationApproved=approved;verifying=true;loading=true;prismStatus("Verifying Trash");
