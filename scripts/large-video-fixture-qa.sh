@@ -20,7 +20,7 @@ source=pathlib.Path('app/src/androidTest/assets/compression_fixture.mp4')
 assert source.is_file() and source.stat().st_size<100*1024*1024
 small=root/'clenova-video-qa-small.mp4'
 large=root/'clenova-video-qa-large.mp4'
-subprocess.run(['ffmpeg','-hide_banner','-loglevel','error','-y','-stream_loop','9','-i',str(source),'-c','copy',str(small)],check=True)
+subprocess.run(['ffmpeg','-hide_banner','-loglevel','error','-y','-stream_loop','59','-i',str(source),'-c','copy',str(small)],check=True)
 shutil.copyfile(small,large)
 target=101*1024*1024
 padding=target-large.stat().st_size
@@ -64,7 +64,7 @@ PY
 }
 wait_label(){
   for attempt in $(seq 1 30); do
-    dump "$1"
+    if ! dump "$1"; then continue; fi
     if grep -Fq "$2" "build/tools-final-evidence/video-fixture/$1.xml"; then return; fi
     sleep 1
   done

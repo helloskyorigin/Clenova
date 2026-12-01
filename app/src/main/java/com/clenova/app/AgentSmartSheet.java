@@ -17,6 +17,7 @@ final class AgentSmartSheet extends Dialog {
     private final LinearLayout panel,body,header;
     private final ScrollView scroll;
     private final TextView expand,heading,closeControl;
+    private final String expandLabel,collapseLabel;
     private View workspace,blockingOverlay;
     private Runnable workspaceBack;
     private final float density;
@@ -25,12 +26,12 @@ final class AgentSmartSheet extends Dialog {
     private float startY;
     private int startHeight;
     AgentSmartSheet(Activity activity,int kind,String title,boolean dark,boolean motion,boolean expanded,String expandLabel,String collapseLabel,String closeLabel){
-        super(activity);this.activity=activity;this.kind=kind;this.motion=motion;this.expanded=expanded;density=activity.getResources().getDisplayMetrics().density;
+        super(activity);this.expandLabel=expandLabel;this.collapseLabel=collapseLabel;this.activity=activity;this.kind=kind;this.motion=motion;this.expanded=expanded;density=activity.getResources().getDisplayMetrics().density;
         requestWindowFeature(Window.FEATURE_NO_TITLE);setCancelable(true);
         UiPolish.Palette colors=UiPolish.palette(dark);
         root=new FrameLayout(activity);root.setBackgroundColor(Color.TRANSPARENT);
         View shade=new View(activity);shade.setBackgroundColor(0x550d1724);shade.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);root.addView(shade,new FrameLayout.LayoutParams(-1,-1));shade.setOnClickListener(v->close());
-        panel=new LinearLayout(activity);panel.setOrientation(LinearLayout.VERTICAL);panel.setClickable(true);
+        panel=new LinearLayout(activity){@Override public boolean onInterceptTouchEvent(MotionEvent e){return workspaceLocked||super.onInterceptTouchEvent(e);}@Override public boolean onTouchEvent(MotionEvent e){return workspaceLocked||super.onTouchEvent(e);}};panel.setOrientation(LinearLayout.VERTICAL);panel.setClickable(true);
         GradientDrawable shell=new GradientDrawable();shell.setColor(colors.card);float radius=dp(UiPolish.SHEET_RADIUS);shell.setCornerRadii(new float[]{radius,radius,radius,radius,0,0,0,0});panel.setBackground(shell);panel.setPadding(dp(UiPolish.SHEET_PAD),dp(2),dp(UiPolish.SHEET_PAD),dp(12));
         root.addView(panel,new FrameLayout.LayoutParams(-1,0,Gravity.BOTTOM));
         FrameLayout handle=new FrameLayout(activity);View bar=new View(activity);GradientDrawable barBg=new GradientDrawable();barBg.setColor(colors.muted);barBg.setCornerRadius(dp(4));bar.setBackground(barBg);bar.setAlpha(.5f);handle.addView(bar,new FrameLayout.LayoutParams(dp(38),dp(4),Gravity.CENTER));panel.addView(handle,new LinearLayout.LayoutParams(-1,dp(40)));
@@ -64,13 +65,13 @@ final class AgentSmartSheet extends Dialog {
         UiPolish.Palette colors=UiPolish.palette(UiKit.dark(activity,new AppPreferences(activity).appearance()));
         header.addView(UiKit.headerIcon(activity,icon,label,colors.accent,UiKit.dark(activity,new AppPreferences(activity).appearance()),action),1,new LinearLayout.LayoutParams(dp(48),dp(48)));
     }
-    void setWorkspaceLocked(boolean locked){workspaceLocked=locked;closeControl.setVisibility(locked?View.GONE:View.VISIBLE);panel.getChildAt(0).setEnabled(!locked);expand.setEnabled(!locked);if(workspace!=null)workspace.setImportantForAccessibility(locked?View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS:View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);}
+    void setWorkspaceLocked(boolean locked){workspaceLocked=locked;if(locked){cancelAnimation();panel.animate().cancel();panel.setTranslationY(0);snap(expanded,false);panel.clearFocus();}closeControl.setVisibility(locked?View.GONE:View.VISIBLE);panel.getChildAt(0).setEnabled(!locked);expand.setEnabled(!locked);if(workspace!=null)workspace.setImportantForAccessibility(locked?View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS:View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);}
     void setWorkspace(String title,View content,Runnable back,boolean full){
         setWorkspaceLocked(false);
         clearBlockingOverlay();
         if(workspace!=null)panel.removeView(workspace);else panel.removeView(scroll);
         workspace=content;workspaceBack=back;heading.setText(title);panel.addView(content,new LinearLayout.LayoutParams(-1,0,1));
-        if(full){expanded=true;snap(true,true);}
+        if(full&&!expanded){expanded=true;snap(true,true);}else snap(expanded,false);
     }
     void showBlockingOverlay(View content){
         clearBlockingOverlay();
@@ -97,7 +98,7 @@ final class AgentSmartSheet extends Dialog {
     private void cancelAnimation(){if(animation!=null){animation.cancel();animation=null;}}
     private void snap(boolean full,boolean animate){
         if(closing)return;expanded=full;if(root.getHeight()<=0)return;int end=full?fullHeight():SmartSheetPolicy.initial(kind,root.getHeight());
-        expand.setText(full?"⌄":"⌃");String label=full?"Collapse sheet":"Expand sheet";expand.setContentDescription(label);panel.getChildAt(0).setContentDescription(label);
+        expand.setText(full?"⌄":"⌃");String label=full?collapseLabel:expandLabel;expand.setContentDescription(label);panel.getChildAt(0).setContentDescription(label);
         cancelAnimation();if(!motion||!animate){setHeight(end);return;}
         animation=ValueAnimator.ofInt(panel.getHeight(),end);animation.setDuration(UiPolish.STANDARD_MOTION_MS);animation.setInterpolator(new android.view.animation.DecelerateInterpolator());animation.addUpdateListener(a->setHeight((int)a.getAnimatedValue()));animation.start();
     }

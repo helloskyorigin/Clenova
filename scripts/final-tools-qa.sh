@@ -24,7 +24,7 @@ for suite in home-smoke tools-route-qa manual-clean-fixture-qa similar-photo-fix
   adb shell settings put global transition_animation_scale 0
   adb shell settings put global window_animation_scale 0
   adb logcat -c || true
-  if [[ "$ready" == true ]] && bash "scripts/$suite.sh"; then
+  if [[ "$ready" == true ]] && timeout --kill-after=15s 8m bash "scripts/$suite.sh"; then
     echo "$suite: PASS" | tee -a build/tools-final-evidence/suites.txt
   else
     echo "$suite: FAIL" | tee -a build/tools-final-evidence/suites.txt
