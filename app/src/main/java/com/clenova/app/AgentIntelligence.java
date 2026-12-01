@@ -46,6 +46,23 @@ final class AgentIntelligence {
         return AgentActions.route(q)==action||followup(q)&&previous==action
             ||q.matches("(?:please )?(?:(?:can|could) you |help me )?(?:find|show|check|scan|review|clean|delete|remove|free up|clear)\\b.*");
     }
+    /** Direct native handoff never changes files, app settings or protection rules by itself. */
+    static boolean startsNativeTool(String request,int action,int previous){
+        if(action!=2&&action!=3&&action!=4&&action!=8&&action!=9
+                &&action!=AgentActions.PHOTO_COMPRESS&&action!=AgentActions.VIDEO_COMPRESS)return false;
+        if(restricted(request)||conflicting(request)||unrelated(request))return false;
+        String q=norm(request);
+        // Copy-only compressors are local-only. Never accept a relay-proposed action.
+        if(action>=AgentActions.RELAY_ACTION_COUNT)
+            return AgentActions.route(q)==action;
+        if(!maySuggest(request,action,previous))return false;
+        return AgentActions.route(q)==action||followup(q)&&previous==action
+            ||q.matches("(?:please )?(?:(?:can|could) you |help me )?(?:find|show|check|review|open|manage|organize|uninstall|remove|delete|clean|protect)\\b.*");
+    }
+    /** Provider-reported document removals are not independently verified Android Trash receipts. */
+    static boolean sameNativeSession(String expected,String current){
+        return expected!=null&&!expected.isEmpty()&&expected.equals(current);
+    }
     /** Permission continuation is scoped to the same live request, not just an action number. */
     static boolean resumesMediaScan(String requestedChat,String currentChat,int task,int latest,boolean visible,boolean foreground){
         return requestedChat!=null&&!requestedChat.isEmpty()&&requestedChat.equals(currentChat)
