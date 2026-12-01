@@ -38,7 +38,20 @@ dump manage-files
 grep -F 'Manage Files' build/clean-evidence/manage-files.xml
 grep -F 'Search files' build/clean-evidence/manage-files.xml
 grep -F 'Browse files +' build/clean-evidence/manage-files.xml
-grep -F 'Delete selected' build/clean-evidence/manage-files.xml
+# The minimal explorer exposes destructive controls only in selection mode.
+if grep -Fq 'text="Delete selected"' build/clean-evidence/manage-files.xml; then echo 'Unexpected destructive action outside selection mode'; exit 1; fi
+tap_text build/clean-evidence/manage-files.xml 'File options'
+dump manage-menu
+tap_text build/clean-evidence/manage-menu 'Select files'
+dump manage-selection
+python3 - build/clean-evidence/manage-selection.xml <<'PY'
+import sys,xml.etree.ElementTree as E
+matches=[n for n in E.parse(sys.argv[1]).iter('node') if n.get('text')=='Delete selected']
+assert matches and all(n.get('enabled')=='false' for n in matches), 'Empty file selection must not enable deletion'
+PY
+adb shell input keyevent 4
+sleep 1
+dump manage-files
 if grep -F 'Tools, selected' build/clean-evidence/manage-files.xml; then exit 1; fi
 tap_text build/clean-evidence/manage-files.xml 'Browse files +'
 sleep 2
