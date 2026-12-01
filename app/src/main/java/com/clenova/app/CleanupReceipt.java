@@ -38,9 +38,14 @@ final class CleanupReceipt {
     static CleanupReceipt restore(Bundle state){
         if(state==null)return null;ArrayList<String> u=state.getStringArrayList("uris"),v=state.getStringArrayList("versions");long[] s=state.getLongArray("sizes"),g=state.getLongArray("generations"),added=state.getLongArray("added_generations");
         String id=state.getString("id"),label=state.getString("label");
-        if(id==null||label==null||u==null||v==null||s==null||g==null||u.isEmpty()||u.size()>100||u.size()!=v.size()||u.size()!=s.length||u.size()!=g.length)return null;
+        if(id==null||id.isEmpty()||label==null||label.isEmpty()||u==null||v==null||s==null||g==null||u.isEmpty()||u.size()>100||u.size()!=v.size()||u.size()!=s.length||u.size()!=g.length)return null;
         int[] categories=state.getIntArray("categories");if(categories==null||categories.length!=u.size()){categories=new int[u.size()];Arrays.fill(categories,-1);}
         if(added==null||added.length!=u.size())return null; // Legacy receipts cannot prove row identity.
+        Set<String> seen=new HashSet<>();
+        for(int i=0;i<u.size();i++){
+            String key=u.get(i);if(key==null||!seen.add(key)||!CleanupSafety.receiptItem(v.get(i),s[i],added[i],g[i],categories[i],"Agent cleanup plan".equals(label)))return null;
+            Uri uri=Uri.parse(key);if(!"content".equals(uri.getScheme())||!"media".equals(uri.getAuthority())||uri.getPathSegments().size()<3)return null;
+        }
         return new CleanupReceipt(id,label,u,v,s,g,added,categories);
     }
     static final class Result{
@@ -61,8 +66,11 @@ final class CleanupReceipt {
     static void verifyAsync(Activity host,CleanupReceipt receipt,boolean approved,Progress progress,Done done){
         Context context=host.getApplicationContext();
         new Thread(()->{
-            Result result=receipt==null?new Result(0,approved):receipt.verify(context,approved,(examined,total)->{if(progress!=null)host.runOnUiThread(()->{if(!host.isDestroyed()&&!host.isFinishing())progress.checked(examined,total);});});
-            if(receipt!=null&&result.count()>0)result.logged=new ActivityHistory(context).add(receipt.id,"cleanup",receipt.label+" moved to Trash",result.detail(),0,result.count(),false);
+            Result observed;
+            try{observed=receipt==null?new Result(0,approved):receipt.verify(context,approved,(examined,total)->{if(progress!=null)host.runOnUiThread(()->{if(!host.isDestroyed()&&!host.isFinishing())progress.checked(examined,total);});});}
+            catch(RuntimeException|OutOfMemoryError e){observed=new Result(receipt==null?0:receipt.requestedCount(),approved);}
+            final Result result=observed;
+            if(receipt!=null&&result.count()>0)try{result.logged=new ActivityHistory(context).add(receipt.id,"cleanup",receipt.label+" moved to Trash",result.detail(),0,result.count(),false);}catch(RuntimeException|OutOfMemoryError e){result.logged=false;}
             host.runOnUiThread(()->{if(!host.isDestroyed()&&!host.isFinishing())done.finish(result);});
         },"Clenova-cleanup-receipt").start();
     }
@@ -76,7 +84,7 @@ final class CleanupReceipt {
                     if(cursor!=null&&cursor.moveToFirst()&&!cursor.isNull(0)&&!cursor.isNull(1)&&!cursor.isNull(2)&&!cursor.isNull(3)
                         &&Long.toString(cursor.getLong(0)).equals(uri.getLastPathSegment())&&cursor.getLong(1)==sizes[i]&&cursor.getInt(2)==1
                         &&!cursor.isNull(4)&&CleanupSafety.trashConfirmed(generations[i],addedGenerations[i],cursor.getLong(3),cursor.getLong(4))&&versions.get(i).equals(MediaStore.getVersion(c,parts.get(0)))){
-                        if(out.confirmed.add(uris.get(i))){out.bytes+=sizes[i];int category=categories[i];if(category>=0&&category<3)out.confirmedByCategory[category]++;}
+                        if(out.confirmed.add(uris.get(i))){out.bytes=CleanupSafety.sumBytes(out.bytes,sizes[i]);int category=categories[i];if(category>=0&&category<3)out.confirmedByCategory[category]++;}
                     }
                 }
             }catch(RuntimeException ignored){}finally{if(progress!=null)progress.checked(i+1,uris.size());}
