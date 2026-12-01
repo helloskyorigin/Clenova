@@ -224,7 +224,7 @@ public final class SwipePhotosActivity extends Activity {
     }
     private void confirmAccessChange(){new AlertDialog.Builder(this,dialogTheme()).setTitle(tr("Change photo access?")).setMessage(tr("Current choices will be cleared. No files will be changed.")).setNegativeButton(tr("Cancel"),null).setPositiveButton(tr("Continue"),(d,w)->{permissionPending=true;if(!ToolAccess.launchReselection(this,ToolAccess.PHOTOS,PHOTO_ACCESS)){permissionPending=false;toast("Could not open photo access");}}).show();}
     private Bitmap decode(SmartMediaScan.Item item,int requested)throws Exception{
-        final int max=PreviewWork.previewEdge(requested,Runtime.getRuntime().maxMemory());
+        final int max=adaptivePreviewEdge(requested);
         if(Build.VERSION.SDK_INT>=28)return ImageDecoder.decodeBitmap(ImageDecoder.createSource(getContentResolver(),item.uri),(decoder,info,source)->{
             int w=info.getSize().getWidth(),h=info.getSize().getHeight();float scale=Math.min(1f,max/(float)Math.max(w,h));decoder.setTargetSize(Math.max(1,Math.round(w*scale)),Math.max(1,Math.round(h*scale)));decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
         });
@@ -338,5 +338,6 @@ public final class SwipePhotosActivity extends Activity {
     @Override protected void onStop(){super.onStop();if(!permissionPending&&!approvedPending&&!verifying&&!isFinishing()){backgrounded=true;if(loading){rememberChoices();cancelWork();reload=true;}}}
     @Override protected void onPause(){resumed=false;resetDrag();closeDetail();super.onPause();}
     @Override protected void onResume(){super.onResume();resumed=true;if(!approvedPending&&!permissionPending&&!verifying&&(reload||(backgrounded&&(partial||!AccessDecision.sameScope(scanAccess,ToolAccess.mediaMask(this),ToolAccess.PHOTOS))))){rememberChoices();reload=false;open();}backgrounded=false;}
+    private int adaptivePreviewEdge(int requested){Runtime heap=Runtime.getRuntime();return PreviewWork.adaptiveEdge(requested,heap.maxMemory(),PreviewWork.remainingHeap(heap.maxMemory(),heap.totalMemory(),heap.freeMemory()));}
     @Override protected void onDestroy(){destroyed=true;cancelWork();worker.shutdownNow();previews.shutdownNow();super.onDestroy();}
 }
