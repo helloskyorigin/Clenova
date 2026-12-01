@@ -14,19 +14,20 @@ adb shell pm grant "$pkg" android.permission.READ_MEDIA_VIDEO
 # Make a real playable MP4 above the 100 MiB threshold by adding a valid free atom.
 # A small copy is the negative control; no fake media extension or metadata.
 python3 - "$tmp" <<'PY'
-import pathlib,shutil,struct,sys
+import pathlib,shutil,struct,sys,subprocess
 root=pathlib.Path(sys.argv[1])
 source=pathlib.Path('app/src/androidTest/assets/compression_fixture.mp4')
 assert source.is_file() and source.stat().st_size<100*1024*1024
 small=root/'clenova-video-qa-small.mp4'
 large=root/'clenova-video-qa-large.mp4'
-shutil.copyfile(source,small);shutil.copyfile(source,large)
+subprocess.run(['ffmpeg','-hide_banner','-loglevel','error','-y','-stream_loop','9','-i',str(source),'-c','copy',str(small)],check=True)
+shutil.copyfile(small,large)
 target=101*1024*1024
 padding=target-large.stat().st_size
 assert padding>=8
-with large.open('ab') as out:
-    out.write(struct.pack('>I4s',padding,b'free'))
-    out.seek(padding-9,1);out.write(b'\0')
+with large.open('r+b') as out:
+    out.seek(0,2);out.write(struct.pack('>I4s',padding,b'free'))
+    out.truncate(target)
 assert large.stat().st_size==target
 PY
 adb shell mkdir -p "$fixture"
