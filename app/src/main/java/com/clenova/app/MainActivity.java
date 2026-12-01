@@ -1021,7 +1021,7 @@ public final class MainActivity extends Activity {
                 if(agentBusy()||!agentVisible||agentDecisionsSheet!=sheet)return;
                 AutopilotScheduler.Evidence fresh=AutopilotScheduler.evidence(this,prefs);
                 if(fresh==null||fresh.checked!=evidence.checked||fresh.count<=0||fresh.recommendedTask()<0){sheet.dismiss();folderToast("Findings changed. Check again.");return;}
-                Runnable start=()->{if(!agentBusy()&&agentVisible){sheet.dismiss();openAgentTask(fresh.recommendedTask(),"Check Autopilot findings");}};
+                Runnable start=()->{AutopilotScheduler.Evidence latest=AutopilotScheduler.evidence(this,prefs);if(agentBusy()||!agentVisible||!agentForeground||agentDecisionsSheet!=sheet||latest==null||latest.checked!=evidence.checked||latest.recommendedTask()<0){sheet.dismiss();folderToast("Findings changed. Check again.");return;}int task=latest.recommendedTask();sheet.dismiss();openAgentTask(task,"Check Autopilot findings");startAgentTask(task);};
                 if(currentAgentCandidates()>0||latestAgentProposal()>=0)privacyDialog().setTitle(tr("Start a new task?")).setMessage(tr("The current review will be replaced. Nothing will be removed.")).setNegativeButton(tr("Cancel"),null).setPositiveButton(tr("Continue"),(d,w)->start.run()).show();else start.run();
             });add(body,auto,-1,-2);
         }else if(candidates==0&&!proposal){add(body,centered("No pending decisions",19,INK,700),-1,-2);space(body,8);add(body,centered("Your next review will appear here when available.",13,GRAY,400),-1,-2);}

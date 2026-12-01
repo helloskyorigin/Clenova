@@ -5,6 +5,21 @@ import java.util.Map;
 final class AppStrings {
  private static final Map<String,String[]> TEXT=new HashMap<>();
  static {
+  TEXT.put("Control center",new String[]{"कंट्रोल सेंटर","Centro de control","Centre de contrôle","Kontrollzentrum"});
+  TEXT.put("Current task",new String[]{"मौजूदा काम","Tarea actual","Tâche actuelle","Aktuelle Aufgabe"});
+  TEXT.put("New task",new String[]{"नया काम","Nueva tarea","Nouvelle tâche","Neue Aufgabe"});
+  TEXT.put("Pending decisions",new String[]{"बाकी निर्णय","Decisiones pendientes","Décisions en attente","Offene Entscheidungen"});
+  TEXT.put("Scheduled tasks",new String[]{"निर्धारित काम","Tareas programadas","Tâches planifiées","Geplante Aufgaben"});
+  TEXT.put("Return to task",new String[]{"काम पर लौटें","Volver a la tarea","Revenir à la tâche","Zur Aufgabe"});
+  TEXT.put("Current review",new String[]{"मौजूदा समीक्षा","Revisión actual","Vérification actuelle","Aktuelle Prüfung"});
+  TEXT.put("Suggested action",new String[]{"सुझाया गया काम","Acción sugerida","Action suggérée","Vorgeschlagene Aktion"});
+  TEXT.put("Autopilot findings",new String[]{"ऑटोपायलट के नतीजे","Hallazgos de Autopilot","Résultats d’Autopilot","Autopilot-Ergebnisse"});
+  TEXT.put("Check findings",new String[]{"नतीजे जाँचें","Comprobar hallazgos","Vérifier les résultats","Ergebnisse prüfen"});
+  TEXT.put("No pending decisions",new String[]{"कोई निर्णय बाकी नहीं","Sin decisiones pendientes","Aucune décision en attente","Keine offenen Entscheidungen"});
+  TEXT.put("Waiting for access",new String[]{"एक्सेस का इंतज़ार","Esperando acceso","En attente d’accès","Warten auf Zugriff"});
+  TEXT.put("Action suggested",new String[]{"काम सुझाया गया","Acción sugerida","Action suggérée","Aktion vorgeschlagen"});
+  TEXT.put("Review available",new String[]{"समीक्षा उपलब्ध","Revisión disponible","Vérification disponible","Prüfung verfügbar"});
+  TEXT.put("Working on your phone",new String[]{"फ़ोन पर काम जारी है","Trabajando en tu teléfono","Intervention sur votre téléphone","Arbeitet an deinem Telefon"});
   TEXT.put("Clenova Agent",new String[]{"क्लेनोवा एजेंट","Agente Clenova","Agent Clenova","Clenova Agent"});
   TEXT.put("Your phone, in your control",new String[]{"आपका फ़ोन, आपका नियंत्रण","Tu teléfono, bajo tu control","Votre téléphone, sous votre contrôle","Dein Telefon, deine Kontrolle"});
   TEXT.put("Task in progress",new String[]{"काम जारी है","Tarea en curso","Tâche en cours","Aufgabe läuft"});

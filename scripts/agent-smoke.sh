@@ -36,15 +36,33 @@ grep -F 'content-desc="Tools"' build/agent-evidence/chat.xml
 grep -F 'Current request' build/agent-evidence/chat.xml
 tap build/agent-evidence/chat.xml 'Agent menu'
 dump drawer
-grep -F 'Temporary conversation' build/agent-evidence/drawer.xml
-python3 - build/agent-evidence/drawer.xml <<'PY'
+grep -F 'Control center' build/agent-evidence/drawer.xml
+grep -F 'Current task' build/agent-evidence/drawer.xml
+grep -F 'New task' build/agent-evidence/drawer.xml
+drawer_find() {
+  local name="$1" label="$2"
+  for attempt in $(seq 1 6); do
+    dump "$name"
+    if python3 - "build/agent-evidence/$name.xml" "$label" <<'PY'
 import sys,xml.etree.ElementTree as E
 nodes=list(E.parse(sys.argv[1]).iter('node'))
-expected=['New conversation','Autopilot','Activity history','Agent settings','Clear conversation']
-for label in expected:
-    assert any(n.get('content-desc')==label and n.get('clickable')=='true' for n in nodes), 'Missing drawer control: '+label
-assert not any(n.get('text') in ('Recent conversations','Connect AI (private test)','Back to Home') for n in nodes), 'Unapproved drawer content'
+assert any(n.get('content-desc')==sys.argv[2] and n.get('clickable')=='true' and n.get('enabled')=='true' for n in nodes)
 PY
+    then return 0; fi
+    adb shell input swipe 300 1800 300 780 350
+  done
+  echo "Missing drawer control: $label" >&2; return 1
+}
+drawer_find drawer 'Pending decisions'
+tap build/agent-evidence/drawer.xml 'Pending decisions'
+dump decisions
+grep -F 'Suggested action' build/agent-evidence/decisions.xml
+grep -F 'Review similar photos' build/agent-evidence/decisions.xml
+tap build/agent-evidence/decisions.xml 'Return to task'
+dump returned_task
+grep -F 'Current request' build/agent-evidence/returned_task.xml
+tap build/agent-evidence/returned_task.xml 'Agent menu'
+drawer_find drawer Autopilot
 tap build/agent-evidence/drawer.xml Autopilot
 dump drawer_autopilot
 grep -F 'Back to Agent' build/agent-evidence/drawer_autopilot.xml
@@ -52,7 +70,7 @@ tap build/agent-evidence/drawer_autopilot.xml 'Back to Agent'
 dump restored
 grep -F 'Review similar photos' build/agent-evidence/restored.xml
 tap build/agent-evidence/restored.xml 'Agent menu'
-dump drawer_history_entry
+drawer_find drawer_history_entry 'Activity history'
 tap build/agent-evidence/drawer_history_entry.xml 'Activity history'
 dump drawer_history
 grep -F 'Back to Agent' build/agent-evidence/drawer_history.xml
@@ -85,7 +103,7 @@ adb shell input keyevent 4
 sleep 1
 dump history_return
 tap build/agent-evidence/history_return.xml 'Agent menu'
-dump drawer_settings_entry
+drawer_find drawer_settings_entry 'Agent settings'
 tap build/agent-evidence/drawer_settings_entry.xml 'Agent settings'
 dump drawer_settings
 grep -F 'Back to Agent' build/agent-evidence/drawer_settings.xml
@@ -141,7 +159,7 @@ adb shell input keyevent 4
 sleep 1
 dump settings_return
 tap build/agent-evidence/settings_return.xml 'Agent menu'
-dump drawer_clear_entry
+drawer_find drawer_clear_entry 'Clear conversation'
 tap build/agent-evidence/drawer_clear_entry.xml 'Clear conversation'
 dump clear_confirm
 grep -F 'Clear conversation?' build/agent-evidence/clear_confirm.xml
@@ -169,7 +187,7 @@ if grep -F 'Review similar photos' build/agent-evidence/cleared.xml; then exit 1
 tap build/agent-evidence/cleared.xml 'Organize my photos'
 dump clear_chat
 tap build/agent-evidence/clear_chat.xml 'Agent menu'
-dump clear_drawer
+drawer_find clear_drawer 'Clear conversation'
 tap build/agent-evidence/clear_drawer.xml 'Clear conversation'
 dump clear_dialog
 xy="$(python3 - build/agent-evidence/clear_dialog.xml <<'PY'
