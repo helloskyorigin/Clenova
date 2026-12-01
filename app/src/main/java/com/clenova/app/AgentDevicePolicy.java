@@ -6,9 +6,9 @@ import java.util.Locale;
 final class AgentDevicePolicy {
     static final int NONE=0, STORAGE=1, PHOTOS=2, VIDEOS=3, MEDIA=4, APPS=5, ACCESS=6, AUTOPILOT=7, HISTORY=8;
     static int route(String request){
-        if(request==null||AgentIntelligence.restricted(request)||AgentIntelligence.conflicting(request))return NONE;
+        if(request==null||AgentIntelligence.restricted(request)||AgentIntelligence.conflicting(request)||AgentIntelligence.unrelated(request))return NONE;
         int action=AgentActions.route(request);
-        if(action==AgentActions.PHOTO_COMPRESS||action==AgentActions.VIDEO_COMPRESS)return NONE;
+        if(action>=0)return NONE;
         String q=request.toLowerCase(Locale.ROOT).trim().replaceAll("\\s+"," ");
         if(q.matches("(what (did|has) (my )?autopilot (find|found|discover|discovered)|show (my )?autopilot (results|recommendations)|autopilot ne kya (find|discover|scan) kiya|autopilot ने क्या (ढूँढा|पाया|खोजा))[?!. ]*"))return AUTOPILOT;
         if(q.matches(".*\\b(delete|remove|uninstall|erase|recover|reclaim|free up|clean|compress|protect)\\b.*")&&!q.matches(".*\\b(how many|how much|last|history|already)\\b.*"))return NONE;

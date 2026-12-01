@@ -19,8 +19,10 @@ final class AgentRelay {
             c.setFixedLengthStreamingMode(request.length);try(OutputStream out=c.getOutputStream()){out.write(request);}
             if(Thread.currentThread().isInterrupted()||c.getResponseCode()!=200)throw new IOException("Relay unavailable");
             ByteArrayOutputStream data=new ByteArrayOutputStream();try(InputStream in=c.getInputStream()){byte[] buffer=new byte[2048];int n;while((n=in.read(buffer))!=-1){if(Thread.currentThread().isInterrupted())throw new java.io.InterruptedIOException("Request cancelled");if(data.size()+n>16384)throw new IOException("Reply too large");data.write(buffer,0,n);}}
-            JSONObject response=new JSONObject(new String(data.toByteArray(),StandardCharsets.UTF_8));String text=response.getString("text").trim();int action=response.optInt("action",-1);
-            if(text.isEmpty()||text.length()>1200||action< -1||action>=AgentActions.TITLES.length)throw new IOException("Invalid reply");
+            JSONObject response=new JSONObject(new String(data.toByteArray(),StandardCharsets.UTF_8));String text=response.getString("text").trim();Object raw=response.get("action");if(!(raw instanceof Number)||((Number)raw).doubleValue()!=((Number)raw).intValue())throw new IOException("Invalid action type");int action=((Number)raw).intValue();
+            if(response.getInt("schema")!=1||!(response.get("mode") instanceof String))throw new IOException("Unsupported relay schema");String mode=response.getString("mode");
+            if(!(mode.equals("review")&&action>=0||mode.equals("advice")&&action==-1||mode.equals("clarify")&&action==-1))throw new IOException("Invalid intent mode");
+            if(text.isEmpty()||text.length()>1200||action< -1||action>=AgentActions.RELAY_ACTION_COUNT)throw new IOException("Invalid reply");
             return new Reply(text,action);
         }finally{c.disconnect();}
     }

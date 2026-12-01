@@ -942,8 +942,11 @@ public final class MainActivity extends Activity {
                     if(isDestroyed()||generation!=agentGeneration||!agentCloudBusy||activeChat==null||!chat.equals(activeChat.id))return;
                     relayRequest=null;agentCloudBusy=false;
                     if(response==null){AgentIntelligence.Reply fallback=AgentIntelligence.offline(request,language,previous);appendAgent(false,fallback.text,fallback.action);}
-                    else{int action=AgentIntelligence.maySuggest(request,response.action,previous)?response.action:-1;
-                        appendAgent(false,response.text,action);}
+                    else if(response.action>=0&&AgentIntelligence.maySuggest(request,response.action,previous)){
+                        // Use the local canonical plan, not a model-authored execution claim.
+                        appendAgent(false,AgentReplyLanguage.plan(language,response.action),response.action);
+                    }else if(response.action>=0){AgentIntelligence.Reply fallback=AgentIntelligence.offline(request,language,previous);appendAgent(false,fallback.text,fallback.action);}
+                    else{appendAgent(false,response.text,-1);}
                     if(agentVisible&&agentForeground)showAgent();
                 });
             });}catch(java.util.concurrent.RejectedExecutionException e){agentCloudBusy=false;AgentIntelligence.Reply fallback=AgentIntelligence.offline(request,language,previous);appendAgent(false,fallback.text,fallback.action);showAgent();}return;

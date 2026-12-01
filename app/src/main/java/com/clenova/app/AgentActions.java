@@ -24,6 +24,14 @@ final class AgentActions {
         // Copy-only optimization is local and requires an explicit, single-category request.
         if(q.matches("(?:(?:please |can you |help me )?compress (?:my |a |some |the )?(?:photos?|pictures?|images?)|(?:open |start )(?:the )?photo compressor|(?:my |mere |meri |mera )?(?:photos?|images?) (?:ko )?compress (?:karo|kar do|karde)|(?:फोटो|फ़ोटो) (?:को )?(?:कंप्रेस|छोटा) (?:करो|कर दो))[?!. ]*"))return PHOTO_COMPRESS;
         if(q.matches("(?:(?:please |can you |help me )?compress (?:my |a |some |the )?videos?|(?:open |start )(?:the )?video compressor|(?:my |mere |meri |mera )?videos? (?:ko )?compress (?:karo|kar do|karde)|वीडियो (?:को )?(?:कंप्रेस|छोटा) (?:करो|कर दो))[?!. ]*"))return VIDEO_COMPRESS;
+        // Explicit single-category requests, including natural Hinglish and Hindi.
+        if(q.matches("(?:please )?(?:find|show|check|review|clean|remove|delete) (?:my |the )?(?:exact )?duplicate (?:photos?|pictures?|images?)[?!. ]*"))return 1;
+        if(q.matches("(?:mere |meri |mera )?(?:duplicate|double) (?:photos?|images?) (?:ko )?(?:dhundo|dhoondo|dikhao|dikhado|hatao|hata do|delete karo|delete kar do|clean karo|clean kar do)[?!. ]*|डुप्लिकेट (?:फोटो|फ़ोटो) (?:ढूँढो|ढूंढो|दिखाओ|हटाओ|हटा दो|साफ करो)[?!. ]*"))return 1;
+        if(q.matches("(?:mere |meri )?(?:similar|ek jaise) photos? (?:ko )?(?:dhundo|dikhao|hatao|hata do)[?!. ]*|मिलती[- ]जुलती (?:फोटो|फ़ोटो) (?:ढूँढो|दिखाओ|हटाओ)[?!. ]*"))return 7;
+        if(q.matches("(?:mere |meri )?(?:bade|large|big) videos? (?:ko )?(?:dhundo|dikhao|hatao|hata do)[?!. ]*|बड़े वीडियो (?:ढूँढो|दिखाओ|हटाओ)[?!. ]*"))return 5;
+        if(q.matches("(?:mere |meri )?screenshots? (?:ko )?(?:dhundo|dikhao|hatao|hata do|delete karo|delete kar do)[?!. ]*|स्क्रीनशॉट (?:ढूँढो|दिखाओ|हटाओ|हटा दो)[?!. ]*"))return 6;
+        if(q.matches("(?:mere |meri )?(?:unused|bekar) apps? (?:ko )?(?:dhundo|dikhao|hatao|hata do|uninstall karo|uninstall kar do)[?!. ]*"))return 2;
+        if(q.matches("(?:mera |mere )?(?:phone|mobile|storage|space|memory)(?: ka storage)? (?:bhar gaya(?: hai)?|bhar gya(?: hai)?|full(?: ho gaya)?(?: hai)?|khali kar do|khali karo)[?!. ]*|(?:मेरा )?(?:फोन|फ़ोन|स्टोरेज|मोबाइल)(?: का स्टोरेज)? भर गया(?: है)?[?!. ]*"))return 0;
         if(q.matches("(review|find|show)( my)? (exact )?duplicate (photos|pictures|images)"))return 1;
         if(q.matches("(find|review|show)( my)? (unused apps|apps i rarely use|rarely used apps)"))return 2;
         if(q.matches("(protect|review|manage)( my)? (files|photos|file protection|protection settings)"))return 3;

@@ -26,28 +26,37 @@ final class AgentIntelligence {
     static boolean followup(String q){return norm(q).matches("(yes|okay|ok|sure|go ahead|do it|start|continue|haan|han|ha|theek hai|kar do|karo|chalo|हाँ|हां|ठीक है|करो|कर दो|sí|vale|oui|d'accord|ja|mach weiter)[?!. ]*");}
     static boolean scoped(String q){
         q=norm(q);
-        return !restricted(q)&&has(q,"\\b(phone|mobile|android|clenova|storage|space|memory|cleanup|clean|cache|duplicate[s]?|photos?|pictures?|images?|videos?|screenshots?|downloads?|files?|apps?|uninstall|protect|protection|permission[s]?|autopilot|compress(ion|ed)?|trash|gallery|gb|mb|backup|notification[s]?|privacy|conversation|chat|cloud)\\b|फ़ोन|फोन|स्टोरेज|फोटो|फ़ोटो|फ़ाइल|फाइल|ऐप|मोबाइल|साफ|जगह|सुरक्षा|almacenamiento|teléfono|archivos|fotos|stockage|téléphone|fichiers|speicher|handy|dateien");
+        return !restricted(q)&&!unrelated(q)&&has(q,"\\b(phone|mobile|android|clenova|storage|space|memory|cleanup|clean|cache|duplicate[s]?|photos?|pictures?|images?|videos?|screenshots?|downloads?|files?|apps?|uninstall|protect|protection|permission[s]?|autopilot|compress(ion|ed)?|trash|gallery|gb|mb|backup|notification[s]?|privacy|conversation|chat|cloud)\\b|फ़ोन|फोन|स्टोरेज|फोटो|फ़ोटो|फ़ाइल|फाइल|ऐप|मोबाइल|साफ|जगह|सुरक्षा|almacenamiento|teléfono|archivos|fotos|stockage|téléphone|fichiers|speicher|handy|dateien");
     }
+    /** Proposal authority is local. A relevant noun alone is not a command. */
     static boolean maySuggest(String request,int action,int previous){
-        if(action<0||action>=AgentActions.RELAY_ACTION_COUNT||restricted(request)||conflicting(request))return false;
+        if(action<0||action>=AgentActions.RELAY_ACTION_COUNT||restricted(request)||conflicting(request)||unrelated(request))return false;
         if(followup(request))return previous==action;
         if(!scoped(request))return false;
-        int direct=AgentActions.route(request);if(direct>=0)return direct==action;
+        int direct=AgentActions.route(norm(request));if(direct>=0)return direct==action;
         int target=target(request);
-        // A broad storage request may only offer a general scan. Specific requests stay specific.
-        return target==action;
+        return target==action&&actionRequest(request);
+    }
+    static boolean unrelated(String input){
+        return has(norm(input),"\\b(write|solve|generate|translate|summarize|explain|create|code|build)\\b.{0,50}\\b(homework|essay|poem|story|novel|joke|recipe|website|program|app code|script|math problem|business plan)\\b|\\b(stock market|cryptocurrency|politics|celebrity gossip)\\b");
+    }
+    private static boolean actionRequest(String input){
+        String q=norm(input);
+        if(unrelated(q)||has(q,"^(what is|what are|what does|what if|why|meaning of|difference between|can i|is it|should i|kya hai|क्या है|क्यों)\\b"))return false;
+        return has(q,"\\b(find|show|review|check|scan|clean|delete|remove|free|clear|manage|organize|dikhao|dikhado|dhundo|dhoondo|karo|kar do|karde|hatao|khali|saaf|revisar|buscar|examiner|prüfen|zeigen)\\b|दिखा|ढूँढ|ढूंढ|जाँच|खाली|साफ|हटा|मिटा")
+            ||has(q,"\\b(storage|space|memory|phone|mobile)\\b.{0,24}\\b(full|filled|bhar gaya|bhar gya|bhara|kam hai|almost full)\\b|स्टोरेज.{0,15}भर|फ़ोन.{0,15}भर|फोन.{0,15}भर|जगह कम");
     }
     private static int target(String request){
         String q=norm(request);
         boolean[] found={
             has(q,"\\b(storage|space|memory|phone|mobile)\\b|स्टोरेज|जगह|फोन|फ़ोन|almacenamiento|stockage|speicher"),
-            has(q,"\\b(exact )?duplicate (photo[s]?|picture[s]?|image[s]?)\\b|डुप्लिकेट (फोटो|फ़ोटो)|identical photos"),
+            has(q,"\\b(exact )?(duplicate|double|same) (photo[s]?|picture[s]?|image[s]?)\\b|डुप्लिकेट (फोटो|फ़ोटो)|identical photos"),
             has(q,"\\b(unused apps|rarely used apps|apps i (never|rarely|don't) use|old apps)\\b|कम इस्तेमाल वाले ऐप|bekar apps"),
             has(q,"\\b(protect|protection|keep safe)\\b|सुरक्षित|सुरक्षा"),
             has(q,"\\bdownloads?\\b|डाउनलोड"),
             has(q,"\\b(large|big|heavy) videos?\\b|बड़े वीडियो|bade video"),
             has(q,"\\bscreenshots?\\b|स्क्रीनशॉट"),
-            has(q,"\\b(similar|look.?alike|nearly identical) photos?\\b|मिलती-जुलती|मिलती जुलती|organize (my )?photos"),
+            has(q,"\\b(similar|look.?alike|nearly identical) photos?\\b|मिलती-जुलती|मिलती जुलती|organize (my )?photos|ek jaise photos?"),
             has(q,"\\b(large|big|heavy) files?\\b|बड़ी फ़ाइल|badi files"),
             has(q,"\\b(junk files|temporary files|unnecessary files|old installers)\\b|बेकार फ़ाइल|faltu files")
         };
@@ -59,6 +68,7 @@ final class AgentIntelligence {
     static Reply local(String input,String lang,int previous){
         String q=norm(input);
         if(q.isEmpty())return null;
+        if(unrelated(q))return new Reply(AgentReplyLanguage.fallback(lang),-1);
         if(restricted(q))return msg(lang,"I can help you review files safely, but I won't bypass Android permissions or your approval. Choose a specific cleanup category.",
                 "मैं फ़ाइलों की सुरक्षित समीक्षा कर सकता हूँ, लेकिन Android की अनुमति या आपकी मंज़ूरी को नहीं छोड़ूँगा। एक श्रेणी चुनें।","Puedo revisar archivos de forma segura, sin saltarme permisos ni aprobación.","Je peux examiner les fichiers sans contourner vos autorisations.","Ich kann Dateien sicher prüfen, ohne Berechtigungen zu umgehen.");
         if(q.matches("(hi|hello|hey|hii|hiii|namaste|namaskar|नमस्ते|नमस्कार|hola|bonjour|hallo)[!?. ]*"))return msg(lang,
@@ -109,7 +119,7 @@ final class AgentIntelligence {
                 "Las herramientas de compresión guardan una copia; el original se conserva. Compara tamaño y calidad antes de eliminarlo.",
                 "La compression crée une copie et conserve l’original. Comparez taille et qualité avant toute suppression.",
                 "Komprimierung speichert eine Kopie; das Original bleibt erhalten. Vergleiche Größe und Qualität.");
-        if(target(q)==0&&has(q,"how much|how many (gb|mb)|kitna|कितना|why.{0,25}(storage|space)|storage.{0,15}(full|low)|phone.{0,15}full|memory full"))return new Reply(say(lang,
+        if(target(q)==0&&has(q,"(how much|how many (gb|mb)|kitna|कितना).{0,45}(recover|reclaim|free|khali|खाली)|why.{0,25}(storage|space)|storage.{0,15}(full|low)|phone.{0,15}full|memory full"))return new Reply(say(lang,
                 "I won't guess how much space can be recovered. A Smart Scan can check accessible media and estimate cleanup candidates. You can review the results before approving anything.",
                 "मैं खाली होने वाली जगह का अंदाज़ा नहीं लगाऊँगा। Smart Scan उपलब्ध मीडिया जाँचकर विकल्प दिखाएगा। कुछ हटाने से पहले आप परिणाम देख सकेंगे।",
                 "No voy a inventar cuánto espacio se recuperará. Smart Scan puede revisar los archivos accesibles.",
@@ -118,7 +128,7 @@ final class AgentIntelligence {
         int direct=AgentActions.route(q);
         if(direct>=0)return plan(lang,direct);
         int task=target(q);
-        if(task>=0&&has(q,"\\b(find|show|review|check|scan|clean|delete|remove|free|clear|manage|organize|need|want|please|dikhao|dhundo|karo|kar do|hatao|khali|saaf)\\b|दिखा|ढूँढ|जाँच|खाली|साफ|हटा|revisar|buscar|examiner|prüfen|zeigen"))return plan(lang,task);
+        if(task>=0&&actionRequest(q))return plan(lang,task);
         if(q.matches("(what can you do|who are you|help|help me|kaise kaam karte ho|tum kya kar sakte ho|तुम क्या कर सकते हो)[?!. ]*"))return new Reply(AgentReplyLanguage.fallback(lang),-1);
         return null;
     }

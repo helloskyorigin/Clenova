@@ -44,6 +44,14 @@ public final class AgentIntelligenceTest {
             boolean expected=category>=0&&category<4&&(task==0||task==1&&category==0||task==5&&category==1||task==6&&category==2||task==7&&category==3);
             if(AgentActions.allowsMediaCategory(task,category)!=expected)throw new AssertionError("Action category escaped scope: "+task+"/"+category);
         }
+        action("mera phone bhar gaya hai",-1,0);
+        action("mere duplicate photos ko hata do",-1,1);
+        action("बड़े वीडियो दिखाओ",-1,5);
+        action("screenshots delete kar do",-1,6);
+        action("What are large videos?",-1,-1);
+        action("write a story about phone storage",-1,-1);
+        if(AgentIntelligence.maySuggest("What are large videos?",5,-1)||AgentIntelligence.maySuggest("write a story about phone storage",0,-1)||AgentIntelligence.maySuggest("large videos",5,-1))throw new AssertionError("noun alone is not a command");
+        if(!AgentIntelligence.maySuggest("mere duplicate photos ko hata do",1,-1))throw new AssertionError("Hinglish intent");
         System.out.println("Agent intelligence routing, answers and suggestion safety passed");
     }
 }
