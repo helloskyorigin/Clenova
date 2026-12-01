@@ -183,7 +183,7 @@ final class SmartMediaScan {
         if(Build.VERSION.SDK_INT>=29){cols.add("relative_path");cols.add("volume_name");}
         if(Build.VERSION.SDK_INT>=30)cols.add("is_favorite");
         if(!image)cols.add("duration");cols.addAll(Arrays.asList("width","height","mime_type"));if(Build.VERSION.SDK_INT>=30)cols.addAll(Arrays.asList("generation_modified","generation_added"));
-        try(Cursor c=resolver.query(base,cols.toArray(new String[0]),minBytes>0?"_size >= ?":null,minBytes>0?new String[]{Long.toString(minBytes)}:null,newestFirst?"date_modified DESC, _id DESC":"_id ASC",cancel)){
+        try(Cursor c=resolver.query(base,cols.toArray(new String[0]),minBytes>0?"_size >= ?":null,minBytes>0?new String[]{Long.toString(minBytes)}:null,minBytes>0?"_size DESC, _id ASC":newestFirst?"date_modified DESC, _id DESC":"_id ASC",cancel)){
             if(c==null){r.partial=true;r.failed++;return;}
             int read=0;while(c.moveToNext()){
                 check();if(read++>=ROW_LIMIT){r.partial=true;break;}
