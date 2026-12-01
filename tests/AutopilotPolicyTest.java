@@ -27,6 +27,30 @@ public final class AutopilotPolicyTest {
         check(AutopilotPolicy.recommendedTask(7,20,20,20)==1);
         check(AutopilotPolicy.recommendedTask(2,100,10,200)==7);
         check(AutopilotPolicy.recommendedTask(7,0,0,0)==-1);
+        check(AutopilotPolicy.sameFinding("rev-a","rev-a",42,42,1,1));
+        check(!AutopilotPolicy.sameFinding("rev-a","rev-b",42,42,1,1));
+        check(!AutopilotPolicy.sameFinding("rev-a","rev-a",42,43,1,1));
+        check(!AutopilotPolicy.sameFinding("rev-a","rev-a",42,42,1,7));
+        check(!AutopilotPolicy.sameFinding("","",42,42,1,1));
+        check(!AutopilotPolicy.sameFinding("rev-a","rev-a",42,42,0,0));
+        check(AutopilotPolicy.completeCoverage(7,true,true,true));
+        check(AutopilotPolicy.completeCoverage(1,true,false,false));
+        check(AutopilotPolicy.completeCoverage(4,false,false,true));
+        check(!AutopilotPolicy.completeCoverage(2,true,false,false));
+        check(!AutopilotPolicy.completeCoverage(7,true,true,false));
+        check(!AutopilotPolicy.completeCoverage(0,true,true,true));
+        check(AutopilotPolicy.lowStorage(1000,100));
+        check(AutopilotPolicy.lowStorage(1000,0));
+        check(!AutopilotPolicy.lowStorage(1000,101));
+        check(!AutopilotPolicy.lowStorage(0,0));
+        check(!AutopilotPolicy.lowStorage(1000,-1));
+        check(AutopilotPolicy.notifyFinding(true,3,1,100,0));
+        check(AutopilotPolicy.notifyFinding(true,3,7,100+AutopilotPolicy.DAY,100));
+        check(!AutopilotPolicy.notifyFinding(true,3,7,100+AutopilotPolicy.DAY-1,100));
+        check(!AutopilotPolicy.notifyFinding(true,3,7,99,100));
+        check(!AutopilotPolicy.notifyFinding(false,3,1,100,0));
+        check(!AutopilotPolicy.notifyFinding(true,0,1,100,0));
+        check(!AutopilotPolicy.notifyFinding(true,3,0,100,0));
         System.out.println("Autopilot policy and evidence assertions passed");
     }
 }
