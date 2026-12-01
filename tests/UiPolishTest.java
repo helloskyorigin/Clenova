@@ -37,5 +37,16 @@ public final class UiPolishTest {
         }
         if(UiPolish.waveSteps(true)>=UiPolish.waveSteps(false)||UiPolish.waveParticles(true)>=UiPolish.waveParticles(false))throw new AssertionError("low RAM effect");
         if(UiPolish.contrast(0xffffffff,UiPolish.CTA_BLUE)<4.5)throw new AssertionError("selected quality contrast");
+        check(UiPolish.agentExpandedApproval(639,1f));
+        check(!UiPolish.agentExpandedApproval(640,1f));
+        check(UiPolish.agentExpandedApproval(800,1.3f));
+        check(!UiPolish.agentExpandedApproval(800,1.29f));
+        check(UiPolish.agentComposerLines(479,1f)==2);
+        check(UiPolish.agentComposerLines(480,1f)==3);
+        check(UiPolish.agentComposerLines(800,1.6f)==2);
+        check(UiPolish.agentInstructionSize(1.3f)==18);
+        check(UiPolish.agentInstructionSize(1f)==20);
+        System.out.println("Agent responsive layout policy passed");
+
     }
 }
