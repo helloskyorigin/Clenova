@@ -34,7 +34,9 @@ public final class SwipePhotosActivity extends Activity {
     private ScaleGestureDetector scaleDetector;
     private PrismGlow prismGlow;
     private View backCard,deepCard;
-    private TextView keepButton,undoButton,skipButton,reviewButton;
+    private TextView keepButton,undoButton,reviewButton;
+    private android.animation.ValueAnimator swipeAnimator;
+    private FrameLayout busyShield;
     private final ArrayDeque<SmartMediaScan.Item> undo=new ArrayDeque<>();
     private final List<SmartMediaScan.Item> items=new ArrayList<>();
     private final Map<String,String> versions=new HashMap<>(), monthsByUri=new HashMap<>();
@@ -117,7 +119,7 @@ public final class SwipePhotosActivity extends Activity {
         permissionPending=false;reload=false;open();
     }
     private SmartMediaScan scan(){return new SmartMediaScan(this,prefs,new ProtectedFiles(this),new ProtectedFolders(this));}
-    private void cancelWork(){clearFluid();epoch++;imageEpoch++;if(job!=null){job.cancel();job=null;}if(previewTask!=null){previewTask.cancel(true);previewTask=null;}previews.purge();loading=false;animating=false;previewReady=false;}
+    private void cancelWork(){clearPrismStatus();epoch++;imageEpoch++;if(swipeAnimator!=null){swipeAnimator.removeAllListeners();swipeAnimator.removeAllUpdateListeners();swipeAnimator.cancel();swipeAnimator=null;}if(job!=null){job.cancel();job=null;}if(previewTask!=null){previewTask.cancel(true);previewTask=null;}previews.purge();loading=false;animating=false;previewReady=false;}
     private void clear(){cancelWork();items.clear();byUri.clear();decisions.clear();queued.clear();verifiedRemoved.clear();undo.clear();versions.clear();monthsByUri.clear();shown=null;reviewing=false;month="All photos";reviewPage=0;}
     private void load(){
         clear();loading=true;status("Loading your photos…",null);final int token=epoch,access=ToolAccess.mediaMask(this);final SmartMediaScan current=scan();job=current;
@@ -141,20 +143,20 @@ public final class SwipePhotosActivity extends Activity {
         String[] months=set.toArray(new String[0]);new AlertDialog.Builder(this,dialogTheme()).setTitle("Choose month").setSingleChoiceItems(months,Arrays.asList(months).indexOf(month),(d,w)->{month=months[w];d.dismiss();render();}).setNegativeButton("Cancel",null).show();
     }
     private int dialogTheme(){return dark?android.R.style.Theme_Material_Dialog_Alert:android.R.style.Theme_Material_Light_Dialog_Alert;}
-    private void clearFluid(){notices.removeCallbacksAndMessages(null);if(busyBar!=null&&busyBar.getParent() instanceof android.view.ViewGroup)((android.view.ViewGroup)busyBar.getParent()).removeView(busyBar);busyBar=null;busyMessage=null;busyProgress=null;}
-    private void fluidStatus(String message){
+    private void clearPrismStatus(){notices.removeCallbacksAndMessages(null);if(busyShield!=null&&busyShield.getParent() instanceof android.view.ViewGroup)((android.view.ViewGroup)busyShield.getParent()).removeView(busyShield);busyShield=null;busyBar=null;busyMessage=null;busyProgress=null;}
+    private void prismStatus(String message){
         FrameLayout host=findViewById(android.R.id.content);if(host==null)return;
-        if(busyBar==null||busyBar.getParent()!=host){clearFluid();busyBar=col();busyBar.setGravity(Gravity.CENTER);busyBar.setBackground(rounded(card,18));busyBar.setElevation(dp(8));busyBar.setClickable(true);busyBar.setPadding(dp(16),dp(12),dp(16),dp(12));busyMessage=label(message,14,ink,true);busyMessage.setGravity(Gravity.CENTER);add(busyBar,busyMessage,-1,-2);gap(busyBar,8);busyProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);busyProgress.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(violet));busyProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(blue));busyProgress.setIndeterminate(true);add(busyBar,busyProgress,-1,dp(5));FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM);lp.setMargins(dp(16),0,dp(16),dp(16));host.addView(busyBar,lp);}
+        if(busyShield==null||busyShield.getParent()!=host){clearPrismStatus();busyShield=new FrameLayout(this);busyShield.setClickable(true);busyShield.setFocusable(true);host.addView(busyShield,new FrameLayout.LayoutParams(-1,-1));busyBar=col();busyBar.setGravity(Gravity.CENTER);busyBar.setBackground(rounded(card,18));busyBar.setElevation(dp(8));busyBar.setClickable(true);busyBar.setPadding(dp(16),dp(12),dp(16),dp(12));busyMessage=label(message,14,ink,true);busyMessage.setGravity(Gravity.CENTER);add(busyBar,busyMessage,-1,-2);gap(busyBar,8);busyProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);busyProgress.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(violet));busyProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(blue));busyProgress.setIndeterminate(true);add(busyBar,busyProgress,-1,dp(5));FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM);lp.setMargins(dp(16),0,dp(16),dp(16));busyShield.addView(busyBar,lp);}
         busyMessage.setText(tr(message));busyProgress.setIndeterminate(true);
     }
     private void prismProgress(int checked,int total){if(busyProgress==null||total<=0)return;busyProgress.setIndeterminate(false);busyProgress.setMax(total);busyProgress.setProgress(checked);busyMessage.setText(tr("Verifying Trash")+" "+checked+" / "+total);}
-    private void fluidNotice(String message){clearFluid();toast(message);}
+    private void prismNotice(String message){clearPrismStatus();toast(message);}
     private boolean motion(){android.view.accessibility.AccessibilityManager am=getSystemService(android.view.accessibility.AccessibilityManager.class);return android.animation.ValueAnimator.areAnimatorsEnabled()&&(am==null||!am.isTouchExplorationEnabled());}
     private long queuedBytes(){long bytes=0;for(String id:queued){SmartMediaScan.Item item=byUri.get(id);if(item!=null&&item.bytes>0)bytes+=item.bytes;}return bytes;}
     private void syncControls(){if(removeButton!=null){boolean enabled=shown!=null&&previewReady&&eligible(shown)&&queued.size()<HomePlanPolicy.MAX_BATCH&&!animating&&!loading;removeButton.setEnabled(enabled);removeButton.setAlpha(enabled?1f:.35f);}if(keepButton!=null){keepButton.setEnabled(shown!=null&&!animating&&!loading);keepButton.setAlpha(keepButton.isEnabled()?1f:.45f);}if(undoButton!=null){undoButton.setEnabled(!undo.isEmpty()&&!animating&&!loading);undoButton.setAlpha(undoButton.isEnabled()?1f:.4f);}if(reviewButton!=null){reviewButton.setEnabled(!queued.isEmpty()&&!animating&&!loading);reviewButton.setAlpha(reviewButton.isEnabled()?1f:.45f);}}
     private int countDecision(int action){int count=0;for(Integer value:decisions.values())if(value==action)count++;return count;}
     private void render(){
-        if(destroyed||loading||approvedPending||verifying)return;clearFluid();reviewing=false;imageEpoch++;if(previewTask!=null)previewTask.cancel(true);previewReady=false;animating=false;shown=null;zoom=1f;panX=panY=0;photoCard=null;prismGlow=null;removeButton=keepButton=undoButton=reviewButton=null;
+        if(destroyed||loading||approvedPending||verifying)return;clearPrismStatus();reviewing=false;imageEpoch++;if(previewTask!=null)previewTask.cancel(true);previewReady=false;animating=false;shown=null;zoom=1f;panX=panY=0;photoCard=null;prismGlow=null;removeButton=keepButton=undoButton=reviewButton=null;
         List<SmartMediaScan.Item> group=group();int done=0;for(SmartMediaScan.Item item:group){if(decisions.containsKey(key(item)))done++;else if(shown==null)shown=item;}
         LinearLayout l=root();header(l,"Swipe Photos",month.equals("All photos")?"Camera roll":month,true);Configuration cfg=getResources().getConfiguration();boolean compact=UiPolish.compactHeight(cfg.screenHeightDp,cfg.fontScale);
         LinearLayout progressRow=row();weight(progressRow,label(Math.min(done+1,group.size())+" of "+group.size()+" "+tr("photos"),12,muted,false));int pct=group.isEmpty()?0:(int)(100L*done/group.size());add(progressRow,label(pct+"%",13,blue,true),-2,-2);add(l,progressRow,-1,-2);gap(l,7);
@@ -209,11 +211,11 @@ public final class SwipePhotosActivity extends Activity {
         if(animating||loading||approvedPending||verifying||shown!=current||!previewReady)return false;
         if(scaleDetector!=null)scaleDetector.onTouchEvent(e);
         switch(e.getActionMasked()){
-            case MotionEvent.ACTION_DOWN:downX=e.getRawX();downY=e.getRawY();lastTouchX=e.getX();lastTouchY=e.getY();dragging=false;multiTouch=false;photo.getParent().requestDisallowInterceptTouchEvent(true);return true;
+            case MotionEvent.ACTION_DOWN:downX=e.getRawX();downY=e.getRawY();lastTouchX=e.getRawX();lastTouchY=e.getRawY();dragging=false;multiTouch=false;photo.getParent().requestDisallowInterceptTouchEvent(true);return true;
             case MotionEvent.ACTION_POINTER_DOWN:multiTouch=true;dragging=false;resetCardMotion();return true;
             case MotionEvent.ACTION_MOVE:
                 if(e.getPointerCount()>1)return true;
-                if(zoom>1.01f){panX+=e.getX()-lastTouchX;panY+=e.getY()-lastTouchY;lastTouchX=e.getX();lastTouchY=e.getY();applyZoom();return true;}
+                if(zoom>1.01f){panX+=e.getRawX()-lastTouchX;panY+=e.getRawY()-lastTouchY;lastTouchX=e.getRawX();lastTouchY=e.getRawY();applyZoom();return true;}
                 if(multiTouch)return true;
                 float dx=e.getRawX()-downX,dy=e.getRawY()-downY;if(Math.abs(dx)>dp(12)&&Math.abs(dx)>Math.abs(dy))dragging=true;
                 if(dragging){float strength=Math.min(1f,Math.abs(dx)/dp(110));int tint=dx>=0?blue:eligible(current)?violet:muted;if(motion()){photoCard.setTranslationX(dx*.72f);photoCard.setRotation(Math.max(-13,Math.min(13,dx/dp(18))));photoCard.setAlpha(1-.10f*strength);backCard.setScaleX(1+.018f*strength);backCard.setScaleY(1+.018f*strength);prismGlow.set(tint,strength,dx>0?1:-1);}swipeHint.setText(tr(dx>0?"KEEP":eligible(current)?"REVIEW":"PROTECTED"));swipeHint.setBackground(rounded(tint,12));swipeHint.setVisibility(View.VISIBLE);}return true;
@@ -234,9 +236,9 @@ public final class SwipePhotosActivity extends Activity {
         decisions.put(key(current),action);undo.addLast(current);animating=true;syncControls();dragging=false;float sign=action==KEEP?1:-1;int tint=action==KEEP?blue:violet;
         if(swipeHint!=null){swipeHint.setText(tr(action==KEEP?"KEEP":"REVIEW"));swipeHint.setBackground(rounded(tint,12));swipeHint.setVisibility(View.VISIBLE);}
         photoCard.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);final int token=imageEpoch;entering=true;
-        if(!motion()){render();return;}final FrameLayout outgoing=photoCard;final PrismGlow glow=prismGlow;float start=outgoing.getTranslationX(),rotation=outgoing.getRotation();android.animation.ValueAnimator a=android.animation.ValueAnimator.ofFloat(0,1);a.setDuration(420);a.setInterpolator(new android.view.animation.DecelerateInterpolator(1.4f));
+        if(!motion()){render();return;}final FrameLayout outgoing=photoCard;final PrismGlow glow=prismGlow;float start=outgoing.getTranslationX(),rotation=outgoing.getRotation();android.animation.ValueAnimator a=android.animation.ValueAnimator.ofFloat(0,1);swipeAnimator=a;a.setDuration(420);a.setInterpolator(new android.view.animation.DecelerateInterpolator(1.4f));
         a.addUpdateListener(v->{if(destroyed||token!=imageEpoch)return;float t=(float)v.getAnimatedValue();outgoing.setTranslationX(start+(sign*Math.max(dp(360),outgoing.getWidth()*1.2f)-start)*t);outgoing.setRotation(rotation+(sign*17-rotation)*t);outgoing.setScaleX(1-.12f*t);outgoing.setScaleY(1-.12f*t);outgoing.setAlpha(1-t);if(glow!=null)glow.set(tint,(float)Math.sin(Math.PI*t),sign);});
-        a.addListener(new android.animation.AnimatorListenerAdapter(){@Override public void onAnimationEnd(android.animation.Animator v){if(!destroyed&&token==imageEpoch)render();}});a.start();
+        a.addListener(new android.animation.AnimatorListenerAdapter(){@Override public void onAnimationEnd(android.animation.Animator v){if(swipeAnimator==v)swipeAnimator=null;if(!destroyed&&token==imageEpoch)render();}});a.start();
     }
     private void undoLast(){if(animating||loading||approvedPending||verifying||undo.isEmpty())return;SmartMediaScan.Item last=undo.removeLast();if(verifiedRemoved.contains(key(last)))return;decisions.remove(key(last));queued.remove(key(last));if(!month.equals("All photos")&&!month.equals(monthOf(last)))month=monthOf(last);undoEntering=true;render();}
     private static final class PrismGlow extends View{
@@ -254,11 +256,11 @@ public final class SwipePhotosActivity extends Activity {
         previews.submit(()->{Bitmap b=null;try{b=decode(i,1800);}catch(Exception|OutOfMemoryError ignored){}final Bitmap bitmap=b;runOnUiThread(()->{if(!dialog.isShowing()||destroyed){if(bitmap!=null)bitmap.recycle();return;}if(bitmap!=null)image.setImageBitmap(bitmap);else message.setText("Photo unavailable");});});
     }
     private void showReview(){
-        if(loading||animating||approvedPending||verifying||destroyed)return;clearFluid();reviewing=true;imageEpoch++;if(previewTask!=null)previewTask.cancel(true);
+        if(loading||animating||approvedPending||verifying||destroyed)return;clearPrismStatus();reviewing=true;imageEpoch++;if(previewTask!=null)previewTask.cancel(true);
         LinearLayout l=root();header(l,"Review photos",queued.size()+" "+tr("selected"),false);add(l,label(size(queuedBytes()),30,ink,true),-1,-2);gap(l,4);add(l,label("Only these photos will be moved to Android Trash after your approval.",13,muted,false),-1,-2);gap(l,10);
         ScrollView scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);LinearLayout list=col();List<String> ids=new ArrayList<>(queued);int pages=Math.max(1,(ids.size()+11)/12);reviewPage=Math.max(0,Math.min(reviewPage,pages-1));int token=imageEpoch;
         if(ids.isEmpty())add(list,label("No photos selected",16,muted,true),-1,-2);
-        for(int n=reviewPage*12;n<Math.min(ids.size(),(reviewPage+1)*12);n++){String id=ids.get(n);SmartMediaScan.Item item=byUri.get(id);if(item==null)continue;LinearLayout line=row();line.setPadding(0,dp(6),0,dp(6));ImageView thumb=new ImageView(this);thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);thumb.setBackground(rounded(pale,10));thumb.setClipToOutline(true);thumb.setContentDescription(item.name);add(line,thumb,dp(64),dp(64));gap(line,10);LinearLayout copy=col();TextView name=label(item.name,13,ink,true);name.setMaxLines(2);add(copy,name,-1,-2);gap(copy,3);add(copy,label(size(item.bytes),12,muted,false),-1,-2);weight(line,copy);TextView keep=button("Keep",blue,card,()->{queued.remove(id);decisions.put(id,KEEP);showReview();});add(line,keep,-2,dp(44));add(list,line,-1,-2);
+        for(int n=reviewPage*12;n<Math.min(ids.size(),(reviewPage+1)*12);n++){String id=ids.get(n);SmartMediaScan.Item item=byUri.get(id);if(item==null)continue;LinearLayout line=row();line.setPadding(0,dp(6),0,dp(6));ImageView thumb=new ImageView(this);thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);thumb.setBackground(rounded(pale,10));thumb.setClipToOutline(true);thumb.setContentDescription(item.name);add(line,thumb,dp(64),dp(64));gap(line,10);LinearLayout copy=col();TextView name=label(item.name,13,ink,true);name.setMaxLines(2);add(copy,name,-1,-2);gap(copy,3);add(copy,label(size(item.bytes),12,muted,false),-1,-2);weight(line,copy);TextView keep=button("Keep",blue,card,()->{if(loading||approvedPending||verifying)return;queued.remove(id);decisions.put(id,KEEP);showReview();});add(line,keep,-2,dp(44));add(list,line,-1,-2);
             try{previews.submit(()->{Bitmap b=null;try{b=decode(item,192);}catch(Exception|OutOfMemoryError ignored){}Bitmap result=b;runOnUiThread(()->{if(destroyed||token!=imageEpoch||!reviewing){if(result!=null)result.recycle();return;}if(result!=null)thumb.setImageBitmap(result);});});}catch(RejectedExecutionException ignored){}
         }
         scroll.addView(list,new ScrollView.LayoutParams(-1,-2));l.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));if(pages>1){LinearLayout pager=row();TextView prev=button("Previous",blue,card,()->{reviewPage--;showReview();}),next=button("Next",blue,card,()->{reviewPage++;showReview();});prev.setEnabled(reviewPage>0);next.setEnabled(reviewPage+1<pages);weight(pager,prev);TextView p=label((reviewPage+1)+" / "+pages,12,muted,false);p.setGravity(Gravity.CENTER);weight(pager,p);weight(pager,next);add(l,pager,-1,dp(44));}
@@ -267,13 +269,13 @@ public final class SwipePhotosActivity extends Activity {
     private void approveQueued(){
         if(!reviewing||!resumed||Build.VERSION.SDK_INT<30||loading||approvedPending||verifying||!SmartMediaScan.hasPhotoAccess(this)||!HomePlanPolicy.validCount(queued.size()))return;
         final Set<String> snapshot=new LinkedHashSet<>(queued);final Map<String,SmartMediaScan.Item> originals=new HashMap<>();for(String id:snapshot){SmartMediaScan.Item item=byUri.get(id);if(item==null||!eligible(item)){toast("Photo or protection changed. Refresh gallery.");return;}originals.put(id,item);}
-        final Map<String,String> storeVersions=new HashMap<>(versions);final int access=ToolAccess.mediaMask(this);loading=true;fluidStatus("Checking photo protection");final int token=++epoch;final SmartMediaScan current=scan();job=current;
+        final Map<String,String> storeVersions=new HashMap<>(versions);final int access=ToolAccess.mediaMask(this);loading=true;prismStatus("Checking photo protection");final int token=++epoch;final SmartMediaScan current=scan();job=current;
         worker.execute(()->{try{
             SmartMediaScan.Gallery fresh=current.gallery();Map<String,SmartMediaScan.Item> found=new HashMap<>();for(SmartMediaScan.Item item:fresh.items)if(snapshot.contains(key(item)))found.put(key(item),item);
             List<Uri> uris=new ArrayList<>();List<SmartMediaScan.Item> approved=new ArrayList<>();for(String id:snapshot){SmartMediaScan.Item before=originals.get(id),after=found.get(id);String version=storeVersions.getOrDefault(before.volume,"");if(version.isEmpty()||!version.equals(MediaStore.getVersion(this,before.volume))||!SmartMediaScan.sameGalleryItem(before,after))throw new IllegalStateException("Selection changed");uris.add(after.uri);approved.add(after);}
             if(!HomePlanPolicy.completeBatch(snapshot.size(),uris.size(),new HashSet<>(uris).size()))throw new IllegalStateException("Incomplete batch");
-            runOnUiThread(()->{if(destroyed||token!=epoch)return;job=null;loading=false;if(!resumed||!snapshot.equals(queued)||!AccessDecision.sameScope(access,ToolAccess.mediaMask(this),ToolAccess.PHOTOS)||!SmartMediaScan.hasPhotoAccess(this)){clearFluid();toast("Photo access or selection changed. Review again.");if(!SmartMediaScan.hasPhotoAccess(this)){clear();accessScreen();}else showReview();return;}
-                try{PendingIntent intent=MediaStore.createTrashRequest(getContentResolver(),uris,true);cleanupReceipt=CleanupReceipt.capture(this,"Swipe photos",uris,approved);approvedPending=true;fluidStatus("Waiting for Android");startIntentSenderForResult(intent.getIntentSender(),TRASH,null,0,0,0);}
+            runOnUiThread(()->{if(destroyed||token!=epoch)return;job=null;loading=false;if(!resumed||!snapshot.equals(queued)||!AccessDecision.sameScope(access,ToolAccess.mediaMask(this),ToolAccess.PHOTOS)||!SmartMediaScan.hasPhotoAccess(this)){clearPrismStatus();toast("Photo access or selection changed. Review again.");if(!SmartMediaScan.hasPhotoAccess(this)){clear();accessScreen();}else showReview();return;}
+                try{PendingIntent intent=MediaStore.createTrashRequest(getContentResolver(),uris,true);cleanupReceipt=CleanupReceipt.capture(this,"Swipe photos",uris,approved);approvedPending=true;prismStatus("Waiting for Android");startIntentSenderForResult(intent.getIntentSender(),TRASH,null,0,0,0);}
                 catch(Exception e){approvedPending=false;cleanupReceipt=null;showReview();toast("Android could not open Trash approval");}
             });
         }catch(Exception|OutOfMemoryError e){runOnUiThread(()->{if(destroyed||token!=epoch)return;job=null;loading=false;showReview();toast("Photo or protection changed. Refresh gallery.");});}});
@@ -282,10 +284,10 @@ public final class SwipePhotosActivity extends Activity {
         super.onActivityResult(request,result,data);if(request==PHOTO_ACCESS){permissionPending=false;reload=false;open();return;}if(request!=TRASH)return;reload=false;approvedPending=false;verifyTrash(result==RESULT_OK);
     }
     private void verifyTrash(boolean approved){
-        verificationApproved=approved;verifying=true;loading=true;fluidStatus("Verifying Trash");
+        verificationApproved=approved;verifying=true;loading=true;prismStatus("Verifying Trash");
         CleanupReceipt.verifyAsync(this,cleanupReceipt,approved,this::prismProgress,verified->{
             if(destroyed)return;String notice=!approved?"Trash cancelled":verified.count()==0?"Cleanup not verified":verified.count()+" / "+verified.requested+" "+tr("photos confirmed in Trash");if(!verified.logged)notice+=" · History unavailable";
-            cleanupReceipt=null;verificationApproved=false;clearFluid();verifying=false;loading=false;
+            cleanupReceipt=null;verificationApproved=false;clearPrismStatus();verifying=false;loading=false;
             for(String uri:verified.confirmed){verifiedRemoved.add(uri);queued.remove(uri);decisions.remove(uri);byUri.remove(uri);}undo.removeIf(item->verifiedRemoved.contains(key(item)));items.removeIf(item->verifiedRemoved.contains(key(item)));
             if(items.isEmpty()||!SmartMediaScan.hasPhotoAccess(this)){open();toast(notice);return;}if(!queued.isEmpty())showReview();else render();toast(notice);
         });
