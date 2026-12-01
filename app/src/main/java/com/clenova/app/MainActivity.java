@@ -1077,7 +1077,7 @@ public final class MainActivity extends Activity {
             ()->launchToolsActivity(SwipePhotosActivity.class),
             ()->launchToolsActivity(PhotoCompressorActivity.class),
             ()->launchToolsActivity(VideoCompressorActivity.class),
-            ()->openExistingCleanTool(6)};
+            ()->launchToolsActivity(ManageFilesActivity.class)};
         for(int i=0;i<optimize.length;i++){
             if(i>0)space(body,8);LinearLayout tile=row();tile.setPadding(dp(12),dp(12),dp(12),dp(12));tile.setMinimumHeight(dp(74));
             add(tile,toolsBadge(optimize[i][0],optimizeTones[i],44),dp(44),dp(44));gap(tile,12);
