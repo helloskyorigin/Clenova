@@ -71,7 +71,8 @@ public final class MainActivity extends Activity {
     private String agentPermissionChat="";
     private final java.util.concurrent.ThreadPoolExecutor relayWorker=new java.util.concurrent.ThreadPoolExecutor(1,1,15,java.util.concurrent.TimeUnit.SECONDS,new java.util.concurrent.ArrayBlockingQueue<>(1));
     private java.util.concurrent.Future<?> relayRequest;
-    private void cancelRelayRequest(){if(relayRequest!=null){relayRequest.cancel(true);relayRequest=null;}relayWorker.purge();}
+    private Runnable agentRelayDeadline;
+    private void cancelRelayRequest(){if(agentRelayDeadline!=null){agentSessionHandler.removeCallbacks(agentRelayDeadline);agentRelayDeadline=null;}if(relayRequest!=null){relayRequest.cancel(true);relayRequest=null;}relayWorker.purge();}
     private int agentGeneration,agentScanTask,agentResultTask=-1,agentResultAccess=-1;
     private long agentResultChecked,agentResultBytes;
     private int agentResultCount;
@@ -1076,21 +1077,23 @@ public final class MainActivity extends Activity {
             if(AgentIntelligence.startsMediaScan(request,local.action,previous)||AgentIntelligence.startsNativeTool(request,local.action,previous))startAgentTask(local.action);
             return;
         }
-        if(!relayEndpoint.isEmpty()&&!relayToken.isEmpty()&&AgentIntelligence.scoped(request)){
+        if(AgentRelay.validEndpoint(relayEndpoint)&&AgentRelay.validToken(relayToken)&&AgentIntelligence.relayTextAllowed(request)){
             agentCloudBusy=true;final int generation=++agentGeneration;final String endpoint=relayEndpoint,token=relayToken;
             final String chat=activeChat.id;final org.json.JSONArray context=new org.json.JSONArray();java.util.List<String> prior=new java.util.ArrayList<>();
             for(int i=activeChat.messages.size()-2;i>=0&&prior.size()<3;i--){
                 AgentChatStore.Message msg=activeChat.messages.get(i);
-                if(msg.user&&msg.text.length()<=600&&AgentIntelligence.scoped(msg.text))prior.add(0,msg.text);
+                if(msg.user&&AgentIntelligence.relayTextAllowed(msg.text))prior.add(0,msg.text);
             }
             for(String item:prior)context.put(item);showAgent();
+            agentRelayDeadline=()->{if(agentCloudBusy&&generation==agentGeneration&&activeChat!=null&&chat.equals(activeChat.id)){agentCloudBusy=false;agentGeneration++;cancelRelayRequest();AgentIntelligence.Reply fallback=AgentIntelligence.offline(request,language,previous);appendAgent(false,fallback.text,fallback.action);if(agentVisible&&agentForeground)showAgent();}};
+            agentSessionHandler.postDelayed(agentRelayDeadline,35000L);
             relayWorker.allowCoreThreadTimeOut(true);
             try{relayRequest=relayWorker.submit(()->{
                 AgentRelay.Reply reply=null;try{reply=AgentRelay.ask(endpoint,token,request,context,language);}catch(Exception ignored){}
                 final AgentRelay.Reply response=reply;
                 runOnUiThread(()->{
-                    if(isDestroyed()||generation!=agentGeneration||!agentCloudBusy||activeChat==null||!chat.equals(activeChat.id))return;
-                    relayRequest=null;agentCloudBusy=false;
+                    if(!AgentSessionPolicy.validCallback(chat,activeChat==null?"":activeChat.id,generation==agentGeneration&&agentCloudBusy,agentForeground,isDestroyed()||isFinishing()))return;
+                    relayRequest=null;cancelRelayRequest();agentCloudBusy=false;
                     if(response==null){AgentIntelligence.Reply fallback=AgentIntelligence.offline(request,language,previous);appendAgent(false,fallback.text,fallback.action);}
                     else if(response.action>=0&&AgentIntelligence.maySuggest(request,response.action,previous)){
                         // Use the local canonical plan, not a model-authored execution claim.
@@ -1100,7 +1103,7 @@ public final class MainActivity extends Activity {
                     else{AgentIntelligence.Reply fallback=AgentIntelligence.offline(request,language,previous);appendAgent(false,fallback.text,fallback.action);}
                     if(agentVisible&&agentForeground)showAgent();
                 });
-            });}catch(java.util.concurrent.RejectedExecutionException e){agentCloudBusy=false;AgentIntelligence.Reply fallback=AgentIntelligence.offline(request,language,previous);appendAgent(false,fallback.text,fallback.action);showAgent();}return;
+            });}catch(java.util.concurrent.RejectedExecutionException e){agentCloudBusy=false;cancelRelayRequest();AgentIntelligence.Reply fallback=AgentIntelligence.offline(request,language,previous);appendAgent(false,fallback.text,fallback.action);showAgent();}return;
         }
         AgentIntelligence.Reply fallback=AgentIntelligence.offline(request,language,previous);appendAgent(false,fallback.text,fallback.action);showAgent();
     }
@@ -1122,11 +1125,11 @@ public final class MainActivity extends Activity {
         }
         if(task==0||task==1||task==5||task==6||task==7){
             agentScanTask=task;if(agentHasAccess(task)){beginAgentScan(task);return;}
-            final int scope=agentScope(task);final String requestedChat=activeChat.id;
+            final int scope=agentScope(task);final String requestedChat=activeChat.id;final AgentChatStore.Message requestedProposal=activeChat.messages.get(activeChat.messages.size()-1);
             privacyDialog().setTitle(tr("Media access needed")).setMessage(tr("Clenova only scans media you allow. Nothing is removed."))
                 .setNegativeButton(tr("Cancel"),null).setPositiveButton(tr(ToolAccess.action(this,scope)),(d,w)->{
                     if(expireAgentSession()){showAgent();return;}
-                    if(agentBusy()||activeChat==null||settingsVisible||isFinishing()||isDestroyed()||!AgentIntelligence.resumesMediaScan(requestedChat,activeChat.id,task,latestAgentProposal(),agentVisible,agentForeground))return;
+                    if(agentBusy()||activeChat==null||activeChat.messages.isEmpty()||activeChat.messages.get(activeChat.messages.size()-1)!=requestedProposal||settingsVisible||isFinishing()||isDestroyed()||!AgentIntelligence.resumesMediaScan(requestedChat,activeChat.id,task,latestAgentProposal(),agentVisible,agentForeground))return;
                     if(agentHasAccess(task)){beginAgentScan(task);return;}
                     rememberAgentRecovery(AgentSessionPolicy.RECOVERY_SCAN,task);agentPermissionPending=true;agentPermissionReady=false;agentPermissionChat=requestedChat;agentScanTask=task;showAgent();
                     if(!ToolAccess.launch(this,scope,REQUEST_AGENT_MEDIA)){clearAgentPermission();appendAgent(false,"Could not open access settings. Retry when ready.",-1);showAgent();}
@@ -1245,7 +1248,7 @@ public final class MainActivity extends Activity {
         LinearLayout body=column();pad(body,18,12);add(body,txt("Private developer test only. Your typed request and up to 3 previous typed messages in this conversation will be sent to your HTTPS relay and Groq. No photos, file lists or scan results are sent automatically. Do not enter sensitive information. Connection is cleared when the app restarts.",13,GRAY,400),-1,-2);space(body,10);
         android.widget.EditText endpoint=new android.widget.EditText(this);endpoint.setSingleLine();endpoint.setHint("https://your-relay.example/agent");endpoint.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);add(body,endpoint,-1,-2);
         android.widget.EditText token=new android.widget.EditText(this);token.setSingleLine();token.setHint("Private relay token (not Groq API key)");token.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);add(body,token,-1,-2);
-        privacyDialog().setTitle("Connect AI").setView(body).setNegativeButton(tr("Cancel"),null).setPositiveButton("Connect & consent",(d,w)->{String url=endpoint.getText().toString().trim(),secret=token.getText().toString().trim();if(!AgentRelay.validEndpoint(url)||secret.length()<32){folderToast("Valid HTTPS endpoint and private token required");return;}relayEndpoint=url;relayToken=secret;folderToast("AI relay configured. Connection checked on next request.");}).show();
+        privacyDialog().setTitle("Connect AI").setView(body).setNegativeButton(tr("Cancel"),null).setPositiveButton("Connect & consent",(d,w)->{String url=endpoint.getText().toString().trim(),secret=token.getText().toString().trim();if(!AgentRelay.validEndpoint(url)||!AgentRelay.validToken(secret)){folderToast("Valid HTTPS endpoint and private token required");return;}relayEndpoint=url;relayToken=secret;folderToast("AI relay configured. Connection checked on next request.");}).show();
     }
     private void leaveAgentTool(){if(manualUnused){if(unusedUninstallPending||verifyingCleanup)return;if(manualUninstallActive)stopManualUninstall();else showTools();return;}if(manualLargeFiles){if(downloadsBusy){if(downloadsSignal!=null)downloadsSignal.cancel();return;}showTools();return;}if(agentTaskOrigin)showAgent();else showClean();}
 
@@ -1912,13 +1915,13 @@ public final class MainActivity extends Activity {
                     if(runningScan!=job||isDestroyed()||isFinishing())return;runningScan=null;
                     if(agentTaskOrigin&&(!overviewForeground||!liveNativeAgentSession())){showAgent();return;}
                     if(!ToolAccess.has(this,ToolAccess.PHOTOS)||!AccessDecision.sameScope(accessAtStart,ToolAccess.mediaMask(this),ToolAccess.PHOTOS)){scanResult=null;realDupSelected.clear();openRealDuplicates(false);folderToast("Media access changed. Review again.");return;}
-                if(approved.isEmpty()){java.util.Arrays.fill(scanSelected,false);dupCache.evictAll();scanResult=fresh;realDupSelected.clear();showRealDuplicates();folderToast("Files or protection changed. Review again.");return;}
+                if(!HomePlanPolicy.completeBatch(selected.size(),approved.size(),new java.util.HashSet<>(approved).size())||!selected.equals(realDupSelected)){java.util.Arrays.fill(scanSelected,false);dupCache.evictAll();scanResult=fresh;realDupSelected.clear();showRealDuplicates();folderToast("Files or protection changed. Review again.");return;}
                     try{
                         android.app.PendingIntent pending=android.provider.MediaStore.createTrashRequest(getContentResolver(),approved,true);
                         cleanupReceipt=CleanupReceipt.capture(this,"Duplicate photos",approved,fresh.groups.get(0));dupTrashPending=true;startIntentSenderForResult(pending.getIntentSender(),REQUEST_DUP_TRASH,null,0,0,0);
                     }catch(Exception e){dupTrashPending=false;cleanupReceipt=null;showRealDuplicates();folderToast("Could not open Android trash approval");}
                 });
-            }catch(Exception e){runOnUiThread(()->{if(runningScan!=job||isDestroyed())return;runningScan=null;showRealDuplicates();folderToast("Safety recheck failed");});}
+            }catch(Exception|OutOfMemoryError e){runOnUiThread(()->{if(runningScan!=job||isDestroyed())return;runningScan=null;showRealDuplicates();folderToast("Safety recheck failed");});}
         },"Clenova-duplicate-recheck").start();
     }
 
@@ -4004,7 +4007,7 @@ public final class MainActivity extends Activity {
             .setNegativeButton(tr("Cancel"),null).setPositiveButton(tr("Reset"),(d,w)->resetClenovaData()).show();
     }
     private void resetClenovaData(){
-        cancelOverview();deviceOverview=null;agentSessionHandler.removeCallbacks(agentExpiry);cancelAgentDeviceJob();cancelRelayRequest();agentCloudBusy=false;boolean ok=LocalAppData.reset(this);agentChats=new AgentChatStore(this);activeChat=null;agentLiveResult=null;agentResultChat="";relayEndpoint="";relayToken="";agentGeneration++;
+        cancelOverview();deviceOverview=null;agentSessionHandler.removeCallbacks(agentExpiry);cancelAgentDeviceJob();cancelAgentScanJob();clearAgentRecovery();clearAgentPermission();agentDraft="";cancelRelayRequest();agentCloudBusy=false;boolean ok=LocalAppData.reset(this);agentChats=new AgentChatStore(this);activeChat=null;agentLiveResult=null;agentResultChat="";relayEndpoint="";relayToken="";agentGeneration++;
         completionVisible=false;historyDetailId=null;historyScroll=null;historyScrollY=0;historyFilter=0;
         prefs=new AppPreferences(this);protectedFolders=new ProtectedFolders(this);protectedFiles=new ProtectedFiles(this);history=new ActivityHistory(this);
         applyPalette();openPrivacyData();folderToast(ok?"Clenova data reset":"Some app data could not be reset");
