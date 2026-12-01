@@ -337,7 +337,7 @@ public final class SwipePhotosActivity extends Activity {
     }
     @Override protected void onStop(){super.onStop();if(!permissionPending&&!approvedPending&&!verifying&&!isFinishing()){backgrounded=true;if(loading){rememberChoices();cancelWork();reload=true;}}}
     @Override protected void onPause(){resumed=false;resetDrag();closeDetail();super.onPause();}
-    @Override protected void onResume(){super.onResume();resumed=true;if(!approvedPending&&!permissionPending&&!verifying&&(reload||(backgrounded&&(partial||!AccessDecision.sameScope(scanAccess,ToolAccess.mediaMask(this),ToolAccess.PHOTOS))))){rememberChoices();reload=false;open();}backgrounded=false;}
+    @Override protected void onResume(){super.onResume();resumed=true;if(!approvedPending&&!permissionPending&&!verifying&&(reload||backgrounded)){if(!AccessDecision.sameScope(scanAccess,ToolAccess.mediaMask(this),ToolAccess.PHOTOS)||(ToolAccess.mediaMask(this)&4)!=0)discardRestored();else rememberChoices();reload=false;open();}backgrounded=false;}
     private int adaptivePreviewEdge(int requested){Runtime heap=Runtime.getRuntime();return PreviewWork.adaptiveEdge(requested,heap.maxMemory(),PreviewWork.remainingHeap(heap.maxMemory(),heap.totalMemory(),heap.freeMemory()));}
     @Override protected void onDestroy(){destroyed=true;cancelWork();worker.shutdownNow();previews.shutdownNow();super.onDestroy();}
 }
