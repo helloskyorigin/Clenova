@@ -224,7 +224,7 @@ public final class MainActivity extends Activity {
     };
     private final android.os.Handler splashHandler=new android.os.Handler(android.os.Looper.getMainLooper());
     private long splashDeadline;
-    private final Runnable finishSplash=()->{if(launchSplash==null||isFinishing()||isDestroyed())return;launchSplash=null;if(prefs.onboardingComplete())showHome();else showOnboardingIntro();};
+    private final Runnable finishSplash=()->{if(launchSplash==null||isFinishing()||isDestroyed())return;launchSplash=null;if(prefs.onboardingComplete())showHome();else showOnboardingAccess(null);};
 
     private void showOnboardingIntro(){
         applyPalette();
@@ -257,7 +257,8 @@ public final class MainActivity extends Activity {
         applyPalette();
         onboardingAccess=new PermissionSetup(this,state,dark,()->{
             if(onboardingAccess==null||isFinishing()||isDestroyed())return;
-            onboardingAccess=null;showAgentSetup(false,false);
+            if(!prefs.finishOnboarding()){folderToast("Could not save setup. Please try again.");return;}
+            onboardingAccess=null;cancelOverview();deviceOverview=null;applyPalette();showHome();
         });
         setContentView(onboardingAccess.view());
     }
@@ -294,7 +295,7 @@ public final class MainActivity extends Activity {
                         overviewHandler.postDelayed(finishPreparation,ValueAnimator.areAnimatorsEnabled()?PreparationPolicy.COMPLETE_DWELL_MS:0);
                     }else if(dashboardView!=null&&dashboardView.isAttachedToWindow()){renderOverviewDashboard();if(overviewDirty){overviewDirty=false;queueOverviewRefresh();}}
                 });
-            }catch(Exception e){runOnUiThread(()->{if(overviewJob!=job||isDestroyed())return;overviewJob=null;
+            }catch(Exception|OutOfMemoryError e){runOnUiThread(()->{if(overviewJob!=job||isDestroyed())return;overviewJob=null;
                 if(initial&&preparingPhone!=null)preparingPhone.error("Please try again. No files were changed.");
                 else if(dashboardView!=null&&dashboardView.isAttachedToWindow()){deviceOverview=new DeviceOverview.Snapshot();deviceOverview.finished=true;renderOverviewDashboard();if(overviewDirty){overviewDirty=false;queueOverviewRefresh();}}
             });}
@@ -353,12 +354,9 @@ public final class MainActivity extends Activity {
         if(dupTrashPending&&homeReviewOrigin){showHomeWaitingForConsent();return;}
         if(dupTrashPending||unusedUninstallPending){LinearLayout root=scanShell("Waiting for Android",()->{}),body=scanBody(root);add(body,centered("Waiting for your approval",20,INK,600),-1,-2);setContentView(root);return;}
         if(state!=null&&state.getBundle("home_cleanup_summary")!=null){HomeCleanupSummary summary=HomeCleanupSummary.restore(state.getBundle("home_cleanup_summary"));if(summary!=null){showHomeCleanupCompletion(summary);return;}}
-        if(state!=null&&state.getBoolean("preparing_phone_visible")){showPreparingPhone();return;}
-        if(state!=null&&state.getBoolean("onboarding_agent_visible")){showAgentSetup(state.getBoolean("agent_setup_from_tab"),state.getBoolean("agent_setup_confirmed"));return;}
-        if(state!=null&&state.getBoolean("onboarding_access_visible")){showOnboardingAccess(state);return;}
-        if(state!=null&&state.getBoolean("onboarding_autopilot_visible")){showOnboardingAutopilot();onboardingAutopilot.restoreStoryPosition(state.getFloat("onboarding_story_position",0f));return;}
-        if(state!=null&&state.getBoolean("onboarding_unified_visible")){showOnboardingUnified();onboardingUnified.restoreStoryPosition(state.getFloat("onboarding_story_position",0f));return;}
-        if(state!=null&&state.getBoolean("onboarding_intro_visible")){showOnboardingIntro();onboardingIntro.restoreStoryPosition(state.getFloat("onboarding_story_position",0f));return;}
+        // Old unfinished setups migrate directly to the permissions-only entry.
+        if(!prefs.onboardingComplete()){showOnboardingAccess(state!=null&&state.getBoolean("onboarding_access_visible")?state:null);return;}
+        if(state!=null&&state.getBoolean("onboarding_agent_visible")&&state.getBoolean("agent_setup_from_tab")){showAgentSetup(true,state.getBoolean("agent_setup_confirmed"));return;}
         if(state!=null&&state.getBoolean("tool_agent_pending")&&activeChat!=null){agentPermissionPending=true;agentScanTask=state.getInt("tool_agent_task");showAgent();return;}
         if(state!=null&&state.getBoolean("tool_scan_pending")){homePlanExpanded=state.getBoolean("home_plan_expanded");
             int pendingCategory=HomePlanPolicy.restoredCategory(state.getInt("home_photo_category"));if(pendingCategory!=0){showHomePlan();homePhotoCategory=pendingCategory;homePlanVisible=false;}else if(manualMedia()){boolean similar=manualSimilar,videos=manualVideos,shots=manualShots;showTools();manualSimilar=similar;manualVideos=videos;manualShots=shots;manualDuplicates=!similar&&!videos&&!shots;}else showClean();requestingScan=true;agentTaskOrigin=state.getBoolean("tool_agent_origin");
@@ -567,6 +565,11 @@ public final class MainActivity extends Activity {
         private String previewKey="";
         private int previewMask=-1;
         private long previewOverviewChecked=-1;
+        private SmartMediaScan.Result liveCandidates;
+        private boolean liveAttempted,liveFailed;
+        private int liveMask=-1;
+        private long liveChecked=-1;
+        private String liveRevision="";
         private final android.content.SharedPreferences.OnSharedPreferenceChangeListener autoListener=(store,key)->post(()->{if(isAttachedToWindow())refresh();});
         HomeDashboard(){
             super(MainActivity.this);setOrientation(VERTICAL);setBackgroundColor(WHITE);
@@ -626,33 +629,34 @@ public final class MainActivity extends Activity {
         private void clearPreviews(boolean invalidateThumbnails){
             if(previewDeadline!=null){previewHandler.removeCallbacks(previewDeadline);previewDeadline=null;}
             if(previewJob!=null){previewJob.cancel();previewJob=null;}
-            previewKey="";previewMask=-1;previewOverviewChecked=-1;
+            previewKey="";previewMask=-1;previewOverviewChecked=-1;liveCandidates=null;liveAttempted=false;liveFailed=false;liveMask=-1;liveChecked=-1;liveRevision="";
             for(android.widget.ImageView image:images)if(image!=null)image.setImageDrawable(null);
             if(invalidateThumbnails)nextThumbGeneration();
         }
-        private void refreshPreviews(AutopilotScheduler.Evidence evidence,DeviceOverview.Snapshot data){
-            if(homePlanSheet!=null||!isAttachedToWindow()||!overviewForeground||evidence==null||evidence.count<=0||!data.finished){if(!previewKey.isEmpty()||previewJob!=null)clearPreviews(homePlanSheet==null);return;}
+        /** Foreground-only read-only inventory, independent of the optional Autopilot schedule. */
+        private void refreshLiveCandidates(DeviceOverview.Snapshot data){
+            if(homePlanSheet!=null||!isAttachedToWindow()||!overviewForeground||!data.finished)return;
             final int mask=ToolAccess.mediaMask(MainActivity.this);
-            final String key=AutopilotScheduler.revision(MainActivity.this)+":"+evidence.checked+":"+mask;
-            if(key.equals(previewKey)&&previewOverviewChecked==data.checked)return;
-            // Do not persist media identities or invent thumbnails for an aggregate. A fresh,
-            // cancellable read-only scan supplies at most one actual candidate per category.
-            clearPreviews();previewKey=key;previewMask=mask;previewOverviewChecked=data.checked;
+            final String revision=AutopilotScheduler.revision(MainActivity.this);
+            final boolean photos=SmartMediaScan.hasPhotoAccess(MainActivity.this),videos=SmartMediaScan.hasVideoAccess(MainActivity.this);
+            if(!photos&&!videos){if(liveAttempted||previewJob!=null)clearPreviews();return;}
+            if(liveAttempted&&liveMask==mask&&liveChecked==data.checked&&liveRevision.equals(revision))return;
+            clearPreviews();liveAttempted=true;liveMask=mask;liveChecked=data.checked;liveRevision=revision;
             final SmartMediaScan job=new SmartMediaScan(MainActivity.this,prefs,protectedFiles,protectedFolders);previewJob=job;
-            final int generation=dupThumbGeneration,eligible=evidence.eligible;
-            previewDeadline=()->{if(previewJob==job){job.cancel();previewJob=null;}previewDeadline=null;};
-            previewHandler.postDelayed(previewDeadline,15000);
-            new Thread(()->{SmartMediaScan.Result found=null;try{found=job.runScheduled((a,b,c)->{},(eligible&3)!=0,(eligible&4)!=0,(eligible&1)!=0,(eligible&2)!=0);}catch(Exception|OutOfMemoryError ignored){}
+            final long checked=data.checked;
+            previewDeadline=()->{if(previewJob==job){job.cancel();previewJob=null;liveFailed=true;refresh();}previewDeadline=null;};
+            previewHandler.postDelayed(previewDeadline,60000);
+            new Thread(()->{SmartMediaScan.Result found=null;try{
+                found=photos&&videos?job.run((a,b,c)->{}):photos?job.runPhotos((a,b,c)->{}):job.runVideos((a,b,c)->{});
+            }catch(Exception|OutOfMemoryError ignored){}
                 final SmartMediaScan.Result result=found;
                 post(()->{if(previewJob!=job)return;previewJob=null;if(previewDeadline!=null){previewHandler.removeCallbacks(previewDeadline);previewDeadline=null;}
-                    if(result==null||!isAttachedToWindow()||!overviewForeground||previewMask!=ToolAccess.mediaMask(MainActivity.this)||!key.equals(previewKey))return;
-                    AutopilotScheduler.Evidence current=AutopilotScheduler.evidence(MainActivity.this,prefs);
-                    if(current==null||current.checked!=evidence.checked||!key.equals(AutopilotScheduler.revision(MainActivity.this)+":"+current.checked+":"+mask))return;
-                    int[] expected={current.duplicates,current.similar,current.videos};long[] expectedBytes={current.duplicateBytes,current.similarBytes,current.videoBytes};
-                    for(int i=0;i<3;i++){java.util.List<SmartMediaScan.Item> items=result.groups.get(categories[i]);
-                        if(expected[i]>0&&items.size()==expected[i]&&result.bytes(categories[i])==expectedBytes[i]&&!items.get(0).protectedItem)loadDupThumb(images[i],items.get(0),128,generation);}
+                    if(!isAttachedToWindow()||!overviewForeground||homePlanSheet!=null||liveMask!=ToolAccess.mediaMask(MainActivity.this)||checked!=overview().checked||!revision.equals(AutopilotScheduler.revision(MainActivity.this))){clearPreviews();return;}
+                    liveCandidates=result;liveFailed=result==null;
+                    if(result!=null){int generation=dupThumbGeneration;for(int i=0;i<3;i++){java.util.List<SmartMediaScan.Item> items=result.groups.get(categories[i]);if(!items.isEmpty()&&!items.get(0).protectedItem)loadDupThumb(images[i],items.get(0),128,generation);}}
+                    refresh();
                 });
-            },"Clenova-home-candidate-preview").start();
+            },"Clenova-home-live-inventory").start();
         }
         void refresh(){
             boolean enabled=prefs.autopilot(),scheduled=enabled&&AutopilotScheduler.scheduled(MainActivity.this)&&AutopilotScheduler.eligible(MainActivity.this,prefs)!=0;
@@ -663,21 +667,24 @@ public final class MainActivity extends Activity {
             free.setText(known?DeviceOverview.format(data.free)+" "+tr("available"):"");
             lastChecked.setText(tr(HomePresentation.status(known,data.finished,data.partial())));
             ring.update(data);bar.update(data);
-            AutopilotScheduler.Evidence evidence=AutopilotScheduler.evidence(MainActivity.this,prefs);
-            if(evidence==null){
-                android.content.SharedPreferences cleanup=homeCleanupState();int confirmed=cleanup.getInt("confirmed",0),requested=cleanup.getInt("requested",0);
-                amount.setText(tr(requested>0?"Last cleanup":"Ready to check"));
-                detail.setText(requested>0?confirmed+" / "+requested+" "+tr("files confirmed in Android Trash"):tr("Start a fresh review to find cleanup candidates."));
+            refreshLiveCandidates(data);
+            boolean current=liveCandidates!=null&&liveMask==ToolAccess.mediaMask(MainActivity.this)&&liveChecked==data.checked&&liveRevision.equals(AutopilotScheduler.revision(MainActivity.this));
+            SmartMediaScan.Result candidates=current?liveCandidates:null;
+            if(candidates!=null){
+                amount.setText(scanBytes(HomePresentation.sumCandidateBytes(candidates.bytes(0),candidates.bytes(3),candidates.bytes(1))));
+                detail.setText(tr(candidates.partial||candidates.limited?"Observed candidates · Partial check":"Potential cleanup · Review required"));
             }else{
-                amount.setText(scanBytes(HomePresentation.sumCandidateBytes(evidence.duplicateBytes,evidence.similarBytes,evidence.videoBytes)));
-                detail.setText(tr(evidence.partial?"Observed candidates · Partial check":"Potential cleanup · Review required"));
+                boolean access=SmartMediaScan.hasPhotoAccess(MainActivity.this)||SmartMediaScan.hasVideoAccess(MainActivity.this);
+                amount.setText(tr(!access?"Media access needed":liveFailed?"Review available":"Checking…"));
+                detail.setText(tr(!access?"Allow media access to find cleanup candidates.":liveFailed?"Automatic check incomplete. Start a fresh review.":"Checking accessible media on your device."));
             }
-            int[] countsNow=evidence==null?new int[]{0,0,0}:new int[]{evidence.duplicates,evidence.similar,evidence.videos};
-            long[] bytesNow=evidence==null?new long[]{0,0,0}:new long[]{evidence.duplicateBytes,evidence.similarBytes,evidence.videoBytes};
-            for(int i=0;i<3;i++){boolean checked=evidence!=null&&(evidence.eligible&(1<<i))!=0;
-                counts[i].setText(checked?countsNow[i]+" "+tr(i==2?"videos":"photos"):tr("Not checked"));
-                sizes[i].setText(checked?scanBytes(bytesNow[i]):"—");}
-            refreshPreviews(evidence,data);
+            for(int i=0;i<3;i++){
+                boolean checked=candidates!=null&&(i==2?candidates.videosScanned:i==1?candidates.similarScanned:candidates.imagesScanned);
+                boolean access=i==2?SmartMediaScan.hasVideoAccess(MainActivity.this):SmartMediaScan.hasPhotoAccess(MainActivity.this);
+                counts[i].setText(checked?candidates.groups.get(categories[i]).size()+" "+tr(i==2?"videos":"photos"):tr(!access?"Access unavailable":liveFailed?"Not checked":"Checking…"));
+                sizes[i].setText(checked?scanBytes(candidates.bytes(categories[i])):"—");
+            }
+
         }
     }
     /** Draw only real capacity segments. Unknown storage never receives a fabricated percentage. */
@@ -4878,7 +4885,7 @@ public final class MainActivity extends Activity {
         if(launchSplash!=null){splashHandler.removeCallbacks(finishSplash);launchSplash=null;finish();return;}
         if(preparingPhone!=null){overviewHandler.removeCallbacks(finishPreparation);cancelOverview();preparingPhone=null;preparationReady=false;deviceOverview=null;showAgentSetup(false,prefs.autopilot());return;}
         if(onboardingAgent!=null){onboardingAgent.setActive(false);onboardingAgent=null;if(agentSetupFromTab){agentSetupFromTab=false;applyPalette();showAgent();}else showOnboardingAccess(null);return;}
-        if(onboardingAccess!=null){if(onboardingAccess.busy())return;onboardingAccess=null;showOnboardingAutopilot();return;}
+        if(onboardingAccess!=null){if(onboardingAccess.busy())return;super.onBackPressed();return;}
         if(onboardingAutopilot!=null){onboardingAutopilot.setActive(false);onboardingAutopilot=null;showOnboardingUnified();return;}
         if(onboardingUnified!=null){onboardingUnified.setActive(false);onboardingUnified=null;showOnboardingIntro();return;}
         if(onboardingIntro!=null){onboardingIntro.setActive(false);onboardingIntro=null;finish();return;}
