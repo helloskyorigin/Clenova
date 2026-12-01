@@ -22,26 +22,29 @@ public final class AutopilotJobService extends JobService {
         final int eligible=AutopilotScheduler.eligible(this,prefs);
         if(!prefs.autopilot()||!prefs.onboardingComplete()||eligible==0||revision.isEmpty()||!revision.equals(AutopilotScheduler.revision(this)))return false;
         if(running!=null)return false;
-        running=params;
-        final SmartMediaScan work=new SmartMediaScan(this,prefs,new ProtectedFiles(this),new ProtectedFolders(this));scan=work;
-        deadline=()->{if(running==params){cancelScan();recordFailure(revision,mask,eligible);jobFinished(params,false);}};
+        final SmartMediaScan work;
+        try{work=new SmartMediaScan(this,prefs,new ProtectedFiles(this),new ProtectedFolders(this));}
+        catch(RuntimeException|OutOfMemoryError e){safeFailure(revision,mask,eligible);return false;}
+        running=params;scan=work;
+        deadline=()->{if(running==params){cancelScan();try{safeFailure(revision,mask,eligible);}finally{jobFinished(params,false);}}};
         main.postDelayed(deadline,120000);
-        new Thread(()->{
+        try{new Thread(()->{
             try{android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);}catch(RuntimeException ignored){}
             try{
                 SmartMediaScan.Result result=work.runScheduled((stage,done,total)->{},(eligible&3)!=0,(eligible&4)!=0,(eligible&1)!=0,(eligible&2)!=0);
                 main.post(()->complete(params,work,revision,mask,eligible,result));
             }catch(Exception|OutOfMemoryError e){main.post(()->complete(params,work,revision,mask,eligible,null));}
-        },"Clenova-autopilot").start();
+        },"Clenova-autopilot").start();}catch(RuntimeException|OutOfMemoryError e){cancelScan();safeFailure(revision,mask,eligible);return false;}
         return true;
     }
     private void complete(JobParameters params,SmartMediaScan work,String revision,int mask,int eligible,SmartMediaScan.Result result){
         if(running!=params||scan!=work)return;
         cancelScan();
+        try{
         AppPreferences prefs=new AppPreferences(this);
         if(result!=null&&prefs.autopilot()&&prefs.onboardingComplete()&&mask==ToolAccess.mediaMask(this)
             &&eligible==AutopilotScheduler.eligible(this,prefs)&&revision.equals(AutopilotScheduler.revision(this))){
-            if(!AutopilotPolicy.completeCoverage(eligible,result.imagesScanned,result.similarScanned,result.videosScanned)){recordFailure(revision,mask,eligible);jobFinished(params,false);return;}
+            if(!AutopilotPolicy.completeCoverage(eligible,result.imagesScanned,result.similarScanned,result.videosScanned)){safeFailure(revision,mask,eligible);return;}
             int duplicates=(eligible&1)!=0?result.groups.get(SmartMediaScan.DUPLICATES).size():0;
             int similar=(eligible&2)!=0?result.groups.get(SmartMediaScan.SIMILAR).size():0;
             int videos=(eligible&4)!=0?result.groups.get(SmartMediaScan.VIDEOS).size():0;
@@ -50,13 +53,18 @@ public final class AutopilotJobService extends JobService {
             long similarBytes=(eligible&2)!=0?result.bytes(SmartMediaScan.SIMILAR):0;
             long videoBytes=(eligible&4)!=0?result.bytes(SmartMediaScan.VIDEOS):0;
             if(!AutopilotPolicy.validEvidence(eligible,count,duplicates,similar,videos,duplicateBytes,similarBytes,videoBytes)){
-                recordFailure(revision,mask,eligible);jobFinished(params,false);return;
+                safeFailure(revision,mask,eligible);return;
             }
             boolean partial=result.partial||result.limited||eligible!=AutopilotScheduler.requested(prefs)||((eligible&3)!=0&&!result.imagesScanned)||((eligible&4)!=0&&!result.videosScanned);
             boolean saved=AutopilotScheduler.state(this).edit().remove("failed").putLong("checked",System.currentTimeMillis()).putInt("eligible",eligible).putInt("count",count).putInt("duplicates",duplicates).putInt("similar",similar).putInt("videos",videos).putLong("duplicate_bytes",duplicateBytes).putLong("similar_bytes",similarBytes).putLong("video_bytes",videoBytes).putInt("evidence_version",AutopilotPolicy.EVIDENCE_VERSION).putBoolean("partial",partial).commit();
-            if(saved){new ActivityHistory(this).add(null,"autopilot","Autopilot check", (partial?"Partial check · ":"")+count+" category candidates found. No files removed.",0,result.examined,false);if(count>0&&prefs.canNotify(0)){AutopilotScheduler.Evidence evidence=AutopilotScheduler.evidence(this,prefs);if(evidence!=null)notifyReview(evidence);}else{NotificationManager nm=getSystemService(NotificationManager.class);if(nm!=null)nm.cancel("agent_updates",0);}}
-        }else if(result==null)recordFailure(revision,mask,eligible);
-        jobFinished(params,false);
+            if(!saved){safeFailure(revision,mask,eligible);return;}
+            try{new ActivityHistory(this).add(null,"autopilot","Autopilot check", (partial?"Partial check · ":"")+count+" category candidates found. No files removed.",0,result.examined,false);if(count>0&&prefs.canNotify(0)){AutopilotScheduler.Evidence evidence=AutopilotScheduler.evidence(this,prefs);if(evidence!=null)notifyReview(evidence);}else{NotificationManager nm=getSystemService(NotificationManager.class);if(nm!=null)nm.cancel("agent_updates",0);}}catch(RuntimeException|OutOfMemoryError ignored){/* Evidence was saved; optional history or notification must not strand the job. */}
+        }else if(result==null)safeFailure(revision,mask,eligible);
+        }catch(RuntimeException|OutOfMemoryError e){safeFailure(revision,mask,eligible);}
+        finally{jobFinished(params,false);}
+    }
+    private void safeFailure(String revision,int mask,int eligible){
+        try{recordFailure(revision,mask,eligible);}catch(RuntimeException|OutOfMemoryError ignored){}
     }
     private void recordFailure(String revision,int mask,int eligible){
         AppPreferences p=new AppPreferences(this);
