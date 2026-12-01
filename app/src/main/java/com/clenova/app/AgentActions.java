@@ -21,6 +21,10 @@ final class AgentActions {
         String q=request.toLowerCase(Locale.ROOT).trim().replaceAll("\\s+"," ");
         // Reject ambiguous multi-action requests and arbitrary instructions. Always show plan before routing.
         if(q.contains(" and ")||q.contains(";")||q.contains(" except ")||q.contains(" without ")||q.contains("don't ")||q.contains("do not ")||q.contains(" not "))return -1;
+        // Exact natural-language aliases for low storage and requested recovery amounts.
+        // These start a scan, never promise an amount or silently delete data.
+        if(q.matches("(?:my )?(?:phone|mobile|storage)(?: storage)? (?:is )?(?:almost full|running out of space|low on space)[?!. ]*|(?:mera |mere )?(?:phone|mobile) (?:me|mein) (?:space|storage|jagah) kam (?:hai|ho gayi hai)[?!. ]*|(?:मेरे )?(?:फोन|फ़ोन|मोबाइल) में जगह कम है[?!. ]*"))return 0;
+        if(q.matches("(?:please )?(?:i need |i want to free |free up )?[0-9]+(?:\\.[0-9]+)? ?(?:gb|mb) (?:of )?(?:free space|space|storage)[?!. ]*|[0-9]+(?:\\.[0-9]+)? ?(?:gb|mb) (?:space |storage )?(?:khali|free) (?:karo|kar do)[?!. ]*|[0-9]+(?:\\.[0-9]+)? ?(?:जीबी|एमबी|gb|mb) (?:जगह )?खाली (?:करो|कर दो)[?!. ]*"))return 0;
         // Copy-only optimization is local and requires an explicit, single-category request.
         if(q.matches("(?:(?:please |can you |help me )?compress (?:my |a |some |the )?(?:photos?|pictures?|images?)|(?:open |start )(?:the )?photo compressor|(?:my |mere |meri |mera )?(?:photos?|images?) (?:ko )?compress (?:karo|kar do|karde)|(?:फोटो|फ़ोटो) (?:को )?(?:कंप्रेस|छोटा) (?:करो|कर दो))[?!. ]*"))return PHOTO_COMPRESS;
         if(q.matches("(?:(?:please |can you |help me )?compress (?:my |a |some |the )?videos?|(?:open |start )(?:the )?video compressor|(?:my |mere |meri |mera )?videos? (?:ko )?compress (?:karo|kar do|karde)|वीडियो (?:को )?(?:कंप्रेस|छोटा) (?:करो|कर दो))[?!. ]*"))return VIDEO_COMPRESS;
