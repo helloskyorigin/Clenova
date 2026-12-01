@@ -32,6 +32,12 @@ final class AgentActions {
         if(q.matches("(?:mere |meri )?screenshots? (?:ko )?(?:dhundo|dikhao|hatao|hata do|delete karo|delete kar do)[?!. ]*|स्क्रीनशॉट (?:ढूँढो|दिखाओ|हटाओ|हटा दो)[?!. ]*"))return 6;
         if(q.matches("(?:mere |meri )?(?:unused|bekar) apps? (?:ko )?(?:dhundo|dikhao|hatao|hata do|uninstall karo|uninstall kar do)[?!. ]*"))return 2;
         if(q.matches("(?:mera |mere )?(?:phone|mobile|storage|space|memory)(?: ka storage)? (?:bhar gaya(?: hai)?|bhar gya(?: hai)?|full(?: ho gaya)?(?: hai)?|khali kar do|khali karo)[?!. ]*|(?:मेरा )?(?:फोन|फ़ोन|स्टोरेज|मोबाइल)(?: का स्टोरेज)? भर गया(?: है)?[?!. ]*"))return 0;
+        // Native handoff only: permission/selection and destructive approval still belong to the tool.
+        if(q.matches("(?:please )?(?:find|show|review|check|remove|uninstall) (?:my |the )?(?:unused|rarely used) apps[?!. ]*|कम इस्तेमाल वाले ऐप (?:दिखाओ|ढूँढो|ढूंढो|हटाओ)[?!. ]*"))return 2;
+        if(q.matches("(?:please )?(?:open|show|manage|review) (?:my |the )?(?:file |cleanup )?protection(?: settings)?[?!. ]*|(?:file )?protection (?:dikhao|kholo|open karo)[?!. ]*|सुरक्षा सेटिंग (?:खोलो|दिखाओ)[?!. ]*"))return 3;
+        if(q.matches("(?:please )?(?:open|find|show|review|clean|organize) (?:my |the )?(?:downloads|downloaded files)[?!. ]*|(?:mere )?downloads? (?:dikhao|kholo|check karo|clean karo)[?!. ]*|डाउनलोड (?:दिखाओ|खोलो|जाँचो)[?!. ]*"))return 4;
+        if(q.matches("(?:please )?(?:find|show|review|check|clean|remove|delete) (?:my |the )?large files[?!. ]*|(?:mere )?(?:badi|bade|large) files? (?:ko )?(?:dikhao|dhundo|dhoondo|hatao|hata do|delete karo)[?!. ]*|बड़ी (?:फ़ाइलें|फाइलें) (?:दिखाओ|ढूँढो|ढूंढो|हटाओ)[?!. ]*"))return 8;
+        if(q.matches("(?:please )?(?:find|show|review|check|clean|remove|delete) (?:my |the )?(?:unnecessary|temporary|junk) files[?!. ]*|(?:mere )?(?:bekar|faltu|junk) files? (?:ko )?(?:dikhao|dhundo|hatao|hata do|clean karo)[?!. ]*|बेकार (?:फ़ाइलें|फाइलें) (?:दिखाओ|ढूँढो|ढूंढो|हटाओ)[?!. ]*"))return 9;
         if(q.matches("(review|find|show)( my)? (exact )?duplicate (photos|pictures|images)"))return 1;
         if(q.matches("(find|review|show)( my)? (unused apps|apps i rarely use|rarely used apps)"))return 2;
         if(q.matches("(protect|review|manage)( my)? (files|photos|file protection|protection settings)"))return 3;
