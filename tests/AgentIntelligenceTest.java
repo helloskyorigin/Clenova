@@ -94,6 +94,16 @@ public final class AgentIntelligenceTest {
             ||AgentIntelligence.sameNativeSession("chat-a","chat-b")
             ||AgentIntelligence.sameNativeSession("","")
             ||AgentIntelligence.sameNativeSession(null,"chat-a"))throw new AssertionError("Receipt session mismatch");
+        // Compact approval must fail closed until an explicit, current selection exists.
+        if(!AgentIntelligence.approvalBatch(1,1,true,true)
+            ||!AgentIntelligence.approvalBatch(100,100,true,true)
+            ||AgentIntelligence.approvalBatch(0,10,true,true)
+            ||AgentIntelligence.approvalBatch(101,101,true,true)
+            ||AgentIntelligence.approvalBatch(4,3,true,true)
+            ||AgentIntelligence.approvalBatch(1,101,true,true)
+            ||AgentIntelligence.approvalBatch(1,3,false,true)
+            ||AgentIntelligence.approvalBatch(1,3,true,false))
+            throw new AssertionError("Compact approval batch authority");
         System.out.println("Agent intelligence routing, answers and suggestion safety passed");
     }
 }
