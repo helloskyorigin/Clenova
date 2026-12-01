@@ -54,6 +54,27 @@ public final class AgentIntelligenceTest {
         if(!AgentIntelligence.maySuggest("mere duplicate photos ko hata do",1,-1))throw new AssertionError("Hinglish intent");
         if(AgentIntelligence.cloudAdviceAllowed("I have cleaned your phone")||AgentIntelligence.cloudAdviceAllowed("Your phone has 15 GB free")||AgentIntelligence.cloudAdviceAllowed("मैंने फ़ोटो हटा दिया")||AgentIntelligence.cloudAdviceAllowed("Your phone has 12 apps"))throw new AssertionError("Unverified cloud evidence");
         if(!AgentIntelligence.cloudAdviceAllowed("Android may ask for access. Choose what to review."))throw new AssertionError("General cloud guidance");
+        // Direct execution is read-only and requires a fresh locally authorized media instruction.
+        if(!AgentIntelligence.startsMediaScan("mera phone bhar gaya hai",0,-1)
+            ||!AgentIntelligence.startsMediaScan("screenshots delete kar do",6,-1)
+            ||!AgentIntelligence.startsMediaScan("Please find my large videos",5,-1)
+            ||!AgentIntelligence.startsMediaScan("yes",1,1))throw new AssertionError("Explicit media instruction did not start a scan");
+        if(AgentIntelligence.startsMediaScan("What are large videos?",5,-1)
+            ||AgentIntelligence.startsMediaScan("how much space can I recover?",0,-1)
+            ||AgentIntelligence.startsMediaScan("find screenshots and delete duplicate photos",6,-1)
+            ||AgentIntelligence.startsMediaScan("don't delete photos",1,-1)
+            ||AgentIntelligence.startsMediaScan("yes",1,6)
+            ||AgentIntelligence.startsMediaScan("find unused apps",2,-1)
+            ||AgentIntelligence.startsMediaScan("compress photos",10,-1)
+            ||AgentIntelligence.startsMediaScan("find screenshots",1,-1))throw new AssertionError("Unsafe automatic scan");
+        if(!AgentIntelligence.resumesMediaScan("chat-a","chat-a",6,6,true,true)
+            ||AgentIntelligence.resumesMediaScan("chat-a","chat-b",6,6,true,true)
+            ||AgentIntelligence.resumesMediaScan("chat-a","chat-a",6,1,true,true)
+            ||AgentIntelligence.resumesMediaScan("chat-a","chat-a",6,6,false,true)
+            ||AgentIntelligence.resumesMediaScan("chat-a","chat-a",6,6,true,false)
+            ||AgentIntelligence.resumesMediaScan("","",6,6,true,true)
+            ||AgentIntelligence.resumesMediaScan("chat-a","chat-a",2,2,true,true))
+            throw new AssertionError("Permission continuation escaped live request scope");
         System.out.println("Agent intelligence routing, answers and suggestion safety passed");
     }
 }
