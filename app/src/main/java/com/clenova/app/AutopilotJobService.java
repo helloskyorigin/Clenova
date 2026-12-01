@@ -30,7 +30,7 @@ public final class AutopilotJobService extends JobService {
             try{
                 SmartMediaScan.Result result=work.runScheduled((stage,done,total)->{},(eligible&3)!=0,(eligible&4)!=0,(eligible&1)!=0,(eligible&2)!=0);
                 main.post(()->complete(params,work,revision,mask,eligible,result));
-            }catch(Exception e){main.post(()->complete(params,work,revision,mask,eligible,null));}
+            }catch(Exception|OutOfMemoryError e){main.post(()->complete(params,work,revision,mask,eligible,null));}
         },"Clenova-autopilot").start();
         return true;
     }
@@ -40,6 +40,7 @@ public final class AutopilotJobService extends JobService {
         AppPreferences prefs=new AppPreferences(this);
         if(result!=null&&prefs.autopilot()&&prefs.onboardingComplete()&&mask==ToolAccess.mediaMask(this)
             &&eligible==AutopilotScheduler.eligible(this,prefs)&&revision.equals(AutopilotScheduler.revision(this))){
+            if(!AutopilotPolicy.completeCoverage(eligible,result.imagesScanned,result.similarScanned,result.videosScanned)){recordFailure(revision,mask,eligible);jobFinished(params,false);return;}
             int duplicates=(eligible&1)!=0?result.groups.get(SmartMediaScan.DUPLICATES).size():0;
             int similar=(eligible&2)!=0?result.groups.get(SmartMediaScan.SIMILAR).size():0;
             int videos=(eligible&4)!=0?result.groups.get(SmartMediaScan.VIDEOS).size():0;
@@ -52,7 +53,7 @@ public final class AutopilotJobService extends JobService {
             }
             boolean partial=result.partial||result.limited||eligible!=AutopilotScheduler.requested(prefs)||((eligible&3)!=0&&!result.imagesScanned)||((eligible&4)!=0&&!result.videosScanned);
             boolean saved=AutopilotScheduler.state(this).edit().remove("failed").putLong("checked",System.currentTimeMillis()).putInt("eligible",eligible).putInt("count",count).putInt("duplicates",duplicates).putInt("similar",similar).putInt("videos",videos).putLong("duplicate_bytes",duplicateBytes).putLong("similar_bytes",similarBytes).putLong("video_bytes",videoBytes).putInt("evidence_version",AutopilotPolicy.EVIDENCE_VERSION).putBoolean("partial",partial).commit();
-            if(saved){new ActivityHistory(this).add(null,"autopilot","Autopilot check", (partial?"Partial check · ":"")+count+" category candidates found. No files removed.",0,result.examined,false);if(count>0&&prefs.canNotify(0))notifyReview();else{NotificationManager nm=getSystemService(NotificationManager.class);if(nm!=null)nm.cancel("agent_updates",0);}}
+            if(saved){new ActivityHistory(this).add(null,"autopilot","Autopilot check", (partial?"Partial check · ":"")+count+" category candidates found. No files removed.",0,result.examined,false);if(count>0&&prefs.canNotify(0)){AutopilotScheduler.Evidence evidence=AutopilotScheduler.evidence(this,prefs);if(evidence!=null)notifyReview(evidence);}else{NotificationManager nm=getSystemService(NotificationManager.class);if(nm!=null)nm.cancel("agent_updates",0);}}
         }else if(result==null)recordFailure(revision,mask,eligible);
         jobFinished(params,false);
     }
@@ -64,15 +65,17 @@ public final class AutopilotJobService extends JobService {
             NotificationManager nm=getSystemService(NotificationManager.class);if(nm!=null)nm.cancel("agent_updates",0);
         }
     }
-    private void notifyReview(){
+    private void notifyReview(AutopilotScheduler.Evidence evidence){
         try{
             NotificationManager nm=getSystemService(NotificationManager.class);if(nm==null)return;
-            Intent open=new Intent(this,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            if(!AutopilotPolicy.notifyFinding(new AppPreferences(this).canNotify(0),evidence.count,evidence.recommendedTask(),evidence.checked,AutopilotScheduler.state(this).getLong("last_notified",0))){nm.cancel("agent_updates",0);return;}
+            Intent open=new Intent(this,MainActivity.class).setAction(AutopilotScheduler.ACTION_REVIEW).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(AutopilotScheduler.EXTRA_REVISION,evidence.revision).putExtra(AutopilotScheduler.EXTRA_CHECKED,evidence.checked).putExtra(AutopilotScheduler.EXTRA_TASK,evidence.recommendedTask());
             PendingIntent target=PendingIntent.getActivity(this,AutopilotScheduler.JOB_ID,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
             Notification notification=new Notification.Builder(this,"agent_updates").setSmallIcon(android.R.drawable.ic_menu_search)
                 .setContentTitle("Clenova Agent").setContentText("Cleanup candidates ready for a fresh review.")
                 .setVisibility(Notification.VISIBILITY_PRIVATE).setContentIntent(target).setAutoCancel(true).build();
-            nm.notify("agent_updates",0,notification);
+            nm.notify("agent_updates",0,notification);AutopilotScheduler.state(this).edit().putLong("last_notified",evidence.checked).apply();
         }catch(RuntimeException ignored){}
     }
     private void cancelScan(){
