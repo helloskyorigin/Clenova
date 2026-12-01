@@ -27,6 +27,7 @@ public final class AutopilotJobService extends JobService {
         deadline=()->{if(running==params){cancelScan();recordFailure(revision,mask,eligible);jobFinished(params,false);}};
         main.postDelayed(deadline,120000);
         new Thread(()->{
+            try{android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);}catch(RuntimeException ignored){}
             try{
                 SmartMediaScan.Result result=work.runScheduled((stage,done,total)->{},(eligible&3)!=0,(eligible&4)!=0,(eligible&1)!=0,(eligible&2)!=0);
                 main.post(()->complete(params,work,revision,mask,eligible,result));
