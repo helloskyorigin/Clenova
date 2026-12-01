@@ -202,6 +202,7 @@ public final class MainActivity extends Activity {
     private boolean agentSetupFromTab;
     private PreparingPhoneView preparingPhone;
     private DeviceOverview overviewJob;
+    private Runnable overviewDeadline;
     private DeviceOverview.Snapshot deviceOverview;
     private View dashboardView;
     private boolean dashboardStorage,renderingOverview,preparationReady;
@@ -209,6 +210,7 @@ public final class MainActivity extends Activity {
     private boolean overviewForeground,overviewObserverRegistered,overviewDirty;
     private final Runnable refreshVisibleOverview=()->{
         if(!overviewForeground||preparingPhone!=null||dashboardView==null||!dashboardView.isAttachedToWindow())return;
+        deviceOverview=null;if(dashboardView instanceof HomeDashboard)((HomeDashboard)dashboardView).clearPreviews();renderOverviewDashboard();
         if(overviewJob!=null){overviewDirty=true;return;}
         overviewDirty=false;beginOverview(false);
     };
@@ -297,22 +299,24 @@ public final class MainActivity extends Activity {
         applyPalette();
         preparingPhone=new PreparingPhoneView(this,dark,this::showPreparingPhone);setContentView(preparingPhone);beginOverview(true);
     }
-    private void cancelOverview(){if(overviewJob!=null){overviewJob.cancel();overviewJob=null;}}
+    private void cancelOverview(){if(overviewDeadline!=null){overviewHandler.removeCallbacks(overviewDeadline);overviewDeadline=null;}if(overviewJob!=null){overviewJob.cancel();overviewJob=null;}}
     private void beginOverview(boolean initial){
         if(overviewJob!=null||isFinishing()||isDestroyed()||!overviewForeground)return;
         final DeviceOverview job=new DeviceOverview(this,prefs);overviewJob=job;
+        overviewDeadline=()->{if(overviewJob!=job)return;cancelOverview();deviceOverview=new DeviceOverview.Snapshot();deviceOverview.finished=true;if(initial&&preparingPhone!=null)preparingPhone.error("Device check timed out. Please try again.");else if(dashboardView!=null&&dashboardView.isAttachedToWindow()){renderOverviewDashboard();if(overviewDirty){overviewDirty=false;queueOverviewRefresh();}}};
+        overviewHandler.postDelayed(overviewDeadline,30000L);
         new Thread(()->{
             try{
                 DeviceOverview.Snapshot result=job.run((stage,snapshot)->{if(initial&&stage<DeviceOverview.STAGES)runOnUiThread(()->{if(overviewJob==job&&preparingPhone!=null)preparingPhone.update(stage,snapshot);});});
                 runOnUiThread(()->{
-                    if(overviewJob!=job||isFinishing()||isDestroyed())return;overviewJob=null;deviceOverview=result;
+                    if(overviewJob!=job||isFinishing()||isDestroyed()||!overviewForeground)return;cancelOverview();if(!initial&&overviewDirty){overviewDirty=false;deviceOverview=null;queueOverviewRefresh();return;}deviceOverview=result;
                     if(initial&&preparingPhone!=null){
                         preparationReady=true;preparingPhone.update(DeviceOverview.STAGES,result);
                         // Only the completed visual confirmation has a short presentation delay.
                         overviewHandler.postDelayed(finishPreparation,ValueAnimator.areAnimatorsEnabled()?PreparationPolicy.COMPLETE_DWELL_MS:0);
                     }else if(dashboardView!=null&&dashboardView.isAttachedToWindow()){renderOverviewDashboard();if(overviewDirty){overviewDirty=false;queueOverviewRefresh();}}
                 });
-            }catch(Exception|OutOfMemoryError e){runOnUiThread(()->{if(overviewJob!=job||isDestroyed())return;overviewJob=null;
+            }catch(Exception|OutOfMemoryError e){runOnUiThread(()->{if(overviewJob!=job||isDestroyed())return;cancelOverview();
                 if(initial&&preparingPhone!=null)preparingPhone.error("Please try again. No files were changed.");
                 else if(dashboardView!=null&&dashboardView.isAttachedToWindow()){deviceOverview=new DeviceOverview.Snapshot();deviceOverview.finished=true;renderOverviewDashboard();if(overviewDirty){overviewDirty=false;queueOverviewRefresh();}}
             });}
@@ -4023,6 +4027,10 @@ public final class MainActivity extends Activity {
             .setNegativeButton(tr("Cancel"),null).setPositiveButton(tr("Reset"),(d,w)->resetClenovaData()).show();
     }
     private void resetClenovaData(){
+        if(dupTrashPending||verifyingCleanup||unusedUninstallPending||downloadsBusy||downloadsPicking||requestingScan||agentPermissionPending){folderToast("Finish the current operation before resetting.");return;}
+        dismissAgentApproval();dismissDuplicateSheet();dismissHomePlanSheet();clearFluid();clearHomePhotoPlan();scanResult=null;agentVerifiedSuccess=false;pendingAutopilotReview=null;
+        if(runningScan!=null){runningScan.cancel();runningScan=null;}if(downloadsSignal!=null){downloadsSignal.cancel();downloadsSignal=null;}downloadsGeneration++;if(unusedSignal!=null){unusedSignal.cancel();unusedSignal=null;}unusedGeneration++;
+        downloadItems.clear();downloadSelected.clear();downloadKeep.clear();unusedSelected.clear();unusedKeep.clear();unusedResult=null;realDupSelected.clear();realSimilarSelected.clear();realVideoSelected.clear();shotSelected.clear();duplicateSessionKeep.clear();nextThumbGeneration();dupCache.evictAll();
         cancelOverview();deviceOverview=null;agentSessionHandler.removeCallbacks(agentExpiry);cancelAgentDeviceJob();cancelAgentScanJob();clearAgentRecovery();clearAgentPermission();agentDraft="";cancelRelayRequest();agentCloudBusy=false;boolean ok=LocalAppData.reset(this);agentChats=new AgentChatStore(this);activeChat=null;agentLiveResult=null;agentResultChat="";relayEndpoint="";relayToken="";agentGeneration++;
         completionVisible=false;historyDetailId=null;historyScroll=null;historyScrollY=0;historyFilter=0;
         prefs=new AppPreferences(this);protectedFolders=new ProtectedFolders(this);protectedFiles=new ProtectedFiles(this);history=new ActivityHistory(this);
@@ -4675,7 +4683,7 @@ public final class MainActivity extends Activity {
             values[2].setText(breakdown?DeviceOverview.format(data.other()):tr(data.finished?"Not available":"Checking…"));
             notes[0].setText(data.photos.available?(data.photos.partial?tr("Accessible items only"):""):tr(data.finished?"Access unavailable":""));
             notes[1].setText(data.videos.available?(data.videos.partial?tr("Accessible items only"):""):tr(data.finished?"Access unavailable":""));
-            notes[2].setText(tr("Includes apps, system and unmeasured storage"));
+            notes[2].setText(tr(breakdown?"Includes apps, system and unmeasured storage":"Complete media coverage needed for this estimate"));
             long[] amounts={data.photos.available?data.photos.bytes:-1,data.videos.available?data.videos.bytes:-1,breakdown?data.other():-1};
             for(int i=0;i<3;i++){
                 int value=HomePresentation.share(data.total,amounts[i]);tracks[i].setVisibility(value<0?View.GONE:View.VISIBLE);if(value>=0)tracks[i].setProgress(value);
