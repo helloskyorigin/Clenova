@@ -1009,7 +1009,7 @@ public final class MainActivity extends Activity {
         android.widget.EditText token=new android.widget.EditText(this);token.setSingleLine();token.setHint("Private relay token (not Groq API key)");token.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);add(body,token,-1,-2);
         privacyDialog().setTitle("Connect AI").setView(body).setNegativeButton(tr("Cancel"),null).setPositiveButton("Connect & consent",(d,w)->{String url=endpoint.getText().toString().trim(),secret=token.getText().toString().trim();if(!AgentRelay.validEndpoint(url)||secret.length()<32){folderToast("Valid HTTPS endpoint and private token required");return;}relayEndpoint=url;relayToken=secret;folderToast("AI relay configured. Connection checked on next request.");}).show();
     }
-    private void leaveAgentTool(){if(manualUnused){if(manualUninstallActive)stopManualUninstall();else showTools();return;}if(manualLargeFiles){if(downloadsBusy){if(downloadsSignal!=null)downloadsSignal.cancel();return;}showTools();return;}if(agentTaskOrigin)showAgent();else showClean();}
+    private void leaveAgentTool(){if(manualUnused){if(unusedUninstallPending||verifyingCleanup)return;if(manualUninstallActive)stopManualUninstall();else showTools();return;}if(manualLargeFiles){if(downloadsBusy){if(downloadsSignal!=null)downloadsSignal.cancel();return;}showTools();return;}if(agentTaskOrigin)showAgent();else showClean();}
 
     private void showClean(){
         toolsVisible=false;toolsScroll=null;toolsScrollY=0;
@@ -1028,7 +1028,7 @@ public final class MainActivity extends Activity {
     }
     // Phase 38: landing interface only. No utility actions or permissions are requested.
     private void showTools(){
-        if(agentBusy()||unusedUninstallPending||verifyingCleanup||dupTrashPending)return;
+        if(agentBusy()||unusedUninstallPending||verifyingCleanup||dupTrashPending||downloadsBusy)return;
         dismissDuplicateSheet();duplicateSessionKeep.clear();homeCleanupSummary=null;
         clearFluid();
         manualUnused=false;manualUninstallActive=false;manualUninstallQueue.clear();unusedVisible=false;unusedReview=false;unusedExternal=false;unusedGeneration++;if(unusedSignal!=null){unusedSignal.cancel();unusedSignal=null;}unusedResult=null;unusedSelected.clear();unusedKeep.clear();if(unusedSheet!=null)unusedSheet.dismiss();
@@ -1342,7 +1342,7 @@ public final class MainActivity extends Activity {
         long size=0;if(scanResult!=null)for(SmartMediaScan.Item i:scanResult.groups.get(0))if(realDupSelected.contains(i.uri.toString()))size+=i.bytes;return size;
     }
     private void showRealDuplicates(){
-        clearFluid();
+        dismissSimilarPreviewSheet();clearFluid();
         if(scanResult==null){if(manualDuplicates)showTools();else showClean();return;}
         realDupVisible=true;realDupReview=false;scanVisible=false;scanReviewVisible=false;
         final int generation=nextThumbGeneration();
@@ -1411,13 +1411,13 @@ public final class MainActivity extends Activity {
         if(duplicateSheet==null){
             if(!toolsVisible||toolsScroll==null||!toolsScroll.isAttachedToWindow()){toolsVisible=true;cleanVisible=false;agentVisible=false;setContentView(toolsScreen());final ScrollView scroll=toolsScroll;scroll.post(()->scroll.scrollTo(0,toolsScrollY));}
             AgentSmartSheet sheet=new AgentSmartSheet(this,7,tr(title),dark,navigationMotion(),full,tr("Expand sheet"),tr("Collapse sheet"),tr("Close sheet"));
-            duplicateSheet=sheet;if(manualDuplicates)sheet.hideExpandControl();sheet.show();if(sheet.getWindow()!=null)UiKit.systemBars(sheet.getWindow(),WHITE,dark);
+            duplicateSheet=sheet;sheet.show();if(sheet.getWindow()!=null)UiKit.systemBars(sheet.getWindow(),WHITE,dark);
         }
         if(oldHeader&&root.getChildCount()>0)root.removeViewAt(0);
         root.setBackgroundColor(WHITE);root.setPadding(0,0,0,0);duplicateSheet.setWorkspace(tr(title),root,back,full);
     }
     private void closeDuplicateTool(){if(dupTrashPending||verifyingCleanup)return;if(duplicateRechecking){cancelDuplicateSafety();return;}if(runningScan!=null){runningScan.cancel();runningScan=null;}clearScanRequest();showTools();}
-    private void refreshDuplicates(){if(runningScan!=null||dupTrashPending||verifyingCleanup)return;scanResult=null;realDupVisible=false;duplicateSessionKeep.clear();openRealDuplicates(false);}
+    private void refreshDuplicates(){if(runningScan!=null||dupTrashPending||verifyingCleanup)return;scanResult=null;realDupVisible=false;openRealDuplicates(false);}
     private boolean duplicateSelectable(SmartMediaScan.Item item){return !item.protectedItem&&!duplicateSessionKeep.contains(item.uri.toString());}
     private void toggleDuplicate(SmartMediaScan.Item item){
         if(!duplicateSelectable(item)||dupTrashPending||verifyingCleanup||runningScan!=null)return;String id=item.uri.toString();
@@ -1474,7 +1474,7 @@ public final class MainActivity extends Activity {
     private String duplicateResolution(SmartMediaScan.Item item){return item.width>0&&item.height>0?item.width+" × "+item.height:tr("Unknown");}
     private void showManualDuplicatePreview(SmartMediaScan.DuplicateGroup group,int number,int index,boolean fromGroup){
         if(scanResult==null||index<0||index>=group.items.size())return;SmartMediaScan.Item item=group.items.get(index);int gen=nextThumbGeneration();LinearLayout root=column(),body=scanBody(root);
-        Runnable back=()->{if(fromGroup)showManualDuplicateGroup(group,number,index/12);else showRealDuplicates();};
+        Runnable back=()->{dismissSimilarPreviewSheet();if(fromGroup)showManualDuplicateGroup(group,number,index/12);else showRealDuplicates();};
         FrameLayout frame=new FrameLayout(this);frame.setBackground(round(BG,14));frame.setClipToOutline(true);android.widget.ImageView image=new android.widget.ImageView(this);image.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);image.setContentDescription(item.name);frame.addView(image,new FrameLayout.LayoutParams(-1,-1));loadDupThumb(image,item,1024,gen);add(body,frame,-1,dp(240));
         android.view.ScaleGestureDetector detector=new android.view.ScaleGestureDetector(this,new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener(){@Override public boolean onScale(android.view.ScaleGestureDetector d){float scale=Math.max(1f,Math.min(3f,image.getScaleX()*d.getScaleFactor()));image.setScaleX(scale);image.setScaleY(scale);return true;}});
         final float[] startX={0},startY={0};final boolean[] multi={false};image.setOnTouchListener((v,e)->{detector.onTouchEvent(e);if(e.getActionMasked()==android.view.MotionEvent.ACTION_DOWN){startX[0]=e.getX();startY[0]=e.getY();multi[0]=false;v.getParent().requestDisallowInterceptTouchEvent(true);}if(e.getPointerCount()>1)multi[0]=true;if(e.getActionMasked()==android.view.MotionEvent.ACTION_UP){v.getParent().requestDisallowInterceptTouchEvent(false);float dx=e.getX()-startX[0],dy=e.getY()-startY[0];if(!multi[0]&&image.getScaleX()<=1.01f&&Math.abs(dx)>dp(65)&&Math.abs(dx)>Math.abs(dy)*1.5f){int target=index+(dx<0?1:-1);if(target>=0&&target<group.items.size())showManualDuplicatePreview(group,number,target,fromGroup);}else if(!multi[0]&&Math.abs(dx)<dp(8)&&Math.abs(dy)<dp(8))v.performClick();}if(e.getActionMasked()==android.view.MotionEvent.ACTION_CANCEL)v.getParent().requestDisallowInterceptTouchEvent(false);return true;});
@@ -1483,7 +1483,7 @@ public final class MainActivity extends Activity {
         for(int n=0;n<data.length;n++){if(n>0)thinRule(details);LinearLayout line=row();line.setMinimumHeight(dp(42));weight(line,txt(data[n][0],12,GRAY,500));TextView value=txt(data[n][1],12,INK,600);value.setMaxWidth(dp(170));add(line,value,-2,-2);add(details,line,-1,-2);}add(body,details,-1,-2);space(body,9);
         if(item.protectedItem)add(body,txt("Retained or protected copy — cannot be selected.",12,GREEN,500),-1,-2);
         else{String id=item.uri.toString();LinearLayout actions=row();TextView keep=centered(duplicateSessionKeep.contains(id)?"Remove keep mark":"Keep photo",13,BLUE,600);tap(keep,PALE,12,()->{if(!duplicateSessionKeep.remove(id)){duplicateSessionKeep.add(id);realDupSelected.remove(id);}showManualDuplicatePreview(group,number,index,fromGroup);});weight(actions,keep);gap(actions,8);TextView choose=centered(realDupSelected.contains(id)?"Deselect":"Select",13,Color.WHITE,600);tap(choose,BLUE,12,()->{toggleDuplicate(item);showManualDuplicatePreview(group,number,index,fromGroup);});choose.setEnabled(duplicateSelectable(item));choose.setAlpha(duplicateSelectable(item)?1:.45f);weight(actions,choose);add(body,actions,-1,dp(48));}
-        homeAction(root,"Done",true,back);presentDuplicateWorkspace(root,"Photo preview",true,false,back);
+        homeAction(root,"Done",true,back);presentManualPhotoPreview(root,back);
     }
 
     private FrameLayout manualDuplicateTile(SmartMediaScan.Item item,int generation,boolean original,Runnable changed){
@@ -1576,6 +1576,8 @@ public final class MainActivity extends Activity {
     }
     private boolean manualMedia(){return manualDuplicates||manualSimilar||manualVideos||manualShots;}
     private void clearFluid(){fluidHandler.removeCallbacksAndMessages(null);fluidAnimating=false;if(fluidOverlay!=null){fluidOverlay.dispose();fluidOverlay=null;}}
+    private void lockCleanWorkspace(){if(duplicateSheet!=null)duplicateSheet.setWorkspaceLocked(true);}
+    private void unlockCleanWorkspace(){if(duplicateSheet!=null)duplicateSheet.setWorkspaceLocked(false);}
     private FrameLayout fluidHost(){return duplicateSheet!=null&&(manualMedia()||manualLargeWorkspace()||manualUnused)?duplicateSheet.effectHost():findViewById(android.R.id.content);}
     private void fluidStatus(String message){
         FrameLayout content=fluidHost();
@@ -1615,13 +1617,14 @@ public final class MainActivity extends Activity {
         if(duplicateSheet==null||scanResult==null||runningScan!=null||dupTrashPending||verifyingCleanup||android.os.Build.VERSION.SDK_INT<30||!HomePlanPolicy.validCount(realDupSelected.size())||!ToolAccess.has(this,ToolAccess.PHOTOS))return;
         final int mask=ToolAccess.mediaMask(this);final SmartMediaScan.Result before=scanResult;final java.util.Set<String> selected=new java.util.HashSet<>(realDupSelected);
         if(!java.util.Collections.disjoint(selected,duplicateSessionKeep))return;
-        final SmartMediaScan job=new SmartMediaScan(this,prefs,protectedFiles,protectedFolders);runningScan=job;realDupReview=true;duplicateRechecking=true;fluidStatus("Checking safety");
+        final SmartMediaScan job=new SmartMediaScan(this,prefs,protectedFiles,protectedFolders);runningScan=job;realDupReview=true;duplicateRechecking=true;lockCleanWorkspace();fluidStatus("Checking safety");
         new Thread(()->{try{
             SmartMediaScan.Result fresh=job.runExactAndScreenshots((stage,done,total)->{if(done!=total&&done%64!=0)return;runOnUiThread(()->{if(runningScan==job&&duplicateRechecking&&!isDestroyed()&&fluidOverlay!=null)fluidOverlay.status(tr("Checking safety"));});});
             runOnUiThread(()->{if(runningScan==job&&duplicateRechecking&&!isDestroyed()&&fluidOverlay!=null)fluidOverlay.status(tr("Verifying selection"));});
             java.util.List<android.net.Uri> approved=DuplicateApproval.verified(before,fresh,selected);
             runOnUiThread(()->{if(runningScan!=job||isFinishing()||isDestroyed())return;runningScan=null;duplicateRechecking=false;
-                if(!overviewForeground||!ToolAccess.has(this,ToolAccess.PHOTOS)||!AccessDecision.sameScope(mask,ToolAccess.mediaMask(this),ToolAccess.PHOTOS)||!HomePlanPolicy.completeBatch(selected.size(),approved.size(),new java.util.HashSet<>(approved).size())){clearFluid();realDupSelected.clear();scanResult=null;openRealDuplicates(false);folderToast("Files or access changed. Review again.");return;}
+                if(!overviewForeground){unlockCleanWorkspace();showTools();return;}
+                if(!ToolAccess.has(this,ToolAccess.PHOTOS)||!AccessDecision.sameScope(mask,ToolAccess.mediaMask(this),ToolAccess.PHOTOS)||!HomePlanPolicy.completeBatch(selected.size(),approved.size(),new java.util.HashSet<>(approved).size())||!selected.equals(realDupSelected)||!java.util.Collections.disjoint(selected,duplicateSessionKeep)){unlockCleanWorkspace();clearFluid();realDupSelected.clear();scanResult=null;openRealDuplicates(false);folderToast("Files or access changed. Review again.");return;}
                 try{java.util.Map<String,Integer> categories=new java.util.HashMap<>();for(android.net.Uri uri:approved)categories.put(uri.toString(),0);
                     cleanupReceipt=CleanupReceipt.capture(this,"Duplicate photos",approved,fresh.groups.get(0),categories);
                     android.app.PendingIntent pending=android.provider.MediaStore.createTrashRequest(getContentResolver(),approved,true);dupTrashPending=true;showDuplicateWaiting();startIntentSenderForResult(pending.getIntentSender(),REQUEST_DUP_TRASH,null,0,0,0);
@@ -1658,7 +1661,7 @@ public final class MainActivity extends Activity {
     }
 
     private void openRealSimilar(boolean fromResults){
-        similarFromResults=fromResults;realSimilarPage=0;similarAll=manualSimilar;realSimilarSelected.clear();realSimilarKeep.clear();
+        similarFromResults=fromResults;realSimilarPage=0;similarAll=manualSimilar;realSimilarSelected.clear();if(!manualSimilar)realSimilarKeep.clear();
         if(scanResult!=null&&scanResult.similarScanned){showRealSimilar();return;}
         similarAfterScan=true;dupAfterScan=false;videoAfterScan=false;shotAfterScan=false;requestSmartScan();
     }
@@ -1731,7 +1734,7 @@ public final class MainActivity extends Activity {
         add(controls,UiKit.headerIcon(this,"refresh",tr("Refresh similar photos"),BLUE,dark,this::refreshSimilarPhotos),dp(48),dp(48));gap(controls,4);
         TextView select=txt("",13,BLUE,600);select.setGravity(Gravity.CENTER);tap(select,WHITE,12,()->{if(!realSimilarSelected.isEmpty())realSimilarSelected.clear();else for(SmartMediaScan.Item item:scanResult.groups.get(3)){if(realSimilarSelected.size()>=DuplicateApproval.MAX_BATCH)break;if(similarSelectable(item))realSimilarSelected.add(item.uri.toString());}showRealSimilar();});add(controls,select,-2,dp(48));add(body,controls,-1,-2);
         TextView count=txt("",12,GRAY,500),amount=txt("",24,INK,700),clean=centered("Clean",16,Color.WHITE,600);
-        Runnable update=()->{count.setText(realSimilarSelected.size()+" "+tr("selected"));amount.setText(scanBytes(similarBytes()));select.setText(tr(realSimilarSelected.isEmpty()?"Select all":"Deselect all"));boolean enabled=HomePlanPolicy.validCount(realSimilarSelected.size())&&android.os.Build.VERSION.SDK_INT>=30;clean.setEnabled(enabled);clean.setAlpha(enabled?1f:.45f);};
+        Runnable update=()->{count.setText(realSimilarSelected.size()+" "+tr("selected"));amount.setText(scanBytes(similarBytes()));int eligible=0;for(SmartMediaScan.Item item:scanResult.groups.get(3))if(similarSelectable(item))eligible++;select.setText(tr(realSimilarSelected.isEmpty()?(eligible>DuplicateApproval.MAX_BATCH?"Select 100":"Select all"):"Deselect all"));select.setEnabled(eligible>0||!realSimilarSelected.isEmpty());boolean enabled=HomePlanPolicy.validCount(realSimilarSelected.size())&&android.os.Build.VERSION.SDK_INT>=30;clean.setEnabled(enabled);clean.setAlpha(enabled?1f:.45f);};
         java.util.List<SimilarPhotoScan.Group> groups=scanResult.similarGroups;int perPage=6,pages=Math.max(1,(groups.size()+perPage-1)/perPage);realSimilarPage=Math.max(0,Math.min(realSimilarPage,pages-1));
         if(groups.isEmpty()){space(body,12);add(body,centered(scanResult.similarScanned&&!scanResult.partial?"No similar photos found":"Scan incomplete · Refresh to check",17,INK,600),-1,-2);space(body,7);add(body,centered("Only visually close photos are grouped.",12,GRAY,400),-1,-2);}
         for(int g=realSimilarPage*perPage;g<Math.min(groups.size(),(realSimilarPage+1)*perPage);g++){
@@ -1767,7 +1770,7 @@ public final class MainActivity extends Activity {
         if(pages>1)duplicatePager(body,p,pages,()->showManualSimilarGroup(group,number,p-1),()->showManualSimilarGroup(group,number,p+1));
         tap(done,BLUE,UiPolish.BUTTON_RADIUS,this::showRealSimilar);update.run();add(root,done,-1,dp(52));presentDuplicateWorkspace(root,tr("Group")+" "+number,true,false,this::showRealSimilar);
     }
-    private void presentSimilarPreview(LinearLayout content,Runnable back){
+    private void presentManualPhotoPreview(LinearLayout content,Runnable back){
         if(isDestroyed()||isFinishing()||duplicateSheet==null||!duplicateSheet.isShowing())return;
         if(similarPreviewSheet==null){
             AgentSmartSheet sheet=new AgentSmartSheet(this,7,tr("Photo preview"),dark,navigationMotion(),false,tr("Expand sheet"),tr("Collapse sheet"),tr("Close sheet"));
@@ -1788,7 +1791,7 @@ public final class MainActivity extends Activity {
         for(int n=0;n<data.length;n++){if(n>0)thinRule(details);LinearLayout line=row();line.setMinimumHeight(dp(42));weight(line,txt(data[n][0],12,GRAY,500));TextView value=txt(data[n][1],12,INK,600);value.setMaxWidth(dp(170));add(line,value,-2,-2);add(details,line,-1,-2);}add(body,details,-1,-2);space(body,9);
         if(item==group.best||item.protectedItem)add(body,txt(item==group.best?"Recommended photo — kept for safety.":"Protected photo — cannot be selected.",12,GREEN,500),-1,-2);
         else{String id=item.uri.toString();LinearLayout actions=row();TextView keep=centered(realSimilarKeep.contains(id)?"Remove keep mark":"Keep photo",13,BLUE,600);tap(keep,PALE,12,()->{if(!realSimilarKeep.remove(id)){realSimilarKeep.add(id);realSimilarSelected.remove(id);}showManualSimilarPreview(group,number,index,fromGroup);});weight(actions,keep);gap(actions,8);TextView choose=centered(realSimilarSelected.contains(id)?"Deselect":"Select",13,Color.WHITE,600);tap(choose,BLUE,12,()->{toggleSimilar(group,item);showManualSimilarPreview(group,number,index,fromGroup);});choose.setEnabled(similarSelectable(group,item));choose.setAlpha(similarSelectable(group,item)?1:.45f);weight(actions,choose);add(body,actions,-1,dp(48));}
-        homeAction(root,"Done",true,back);presentSimilarPreview(root,back);
+        homeAction(root,"Done",true,back);presentManualPhotoPreview(root,back);
     }
 
     private LinearLayout similarImage(SimilarPhotoScan.Group group,SmartMediaScan.Item item,int generation,int height,boolean best,Runnable changed){
@@ -1827,21 +1830,22 @@ public final class MainActivity extends Activity {
         if(android.os.Build.VERSION.SDK_INT<30||runningScan!=null||dupTrashPending||verifyingCleanup||scanResult==null||!HomePlanPolicy.validCount(realSimilarSelected.size())||!ToolAccess.has(this,ToolAccess.PHOTOS))return;
         final int accessAtStart=ToolAccess.mediaMask(this);final SmartMediaScan.Result before=scanResult;final java.util.Set<String> selected=new java.util.HashSet<>(realSimilarSelected),keep=new java.util.HashSet<>(realSimilarKeep);
         final SmartMediaScan job=new SmartMediaScan(this,prefs,protectedFiles,protectedFolders);runningScan=job;
-        realSimilarReview=true;Runnable cancel=()->{job.cancel();runningScan=null;showRealSimilar();};if(manualSimilar)fluidStatus("Checking selected photos");else{LinearLayout root=scanShell("Review cleanup",cancel),body=scanBody(root);
+        realSimilarReview=true;Runnable cancel=()->{job.cancel();runningScan=null;showRealSimilar();};if(manualSimilar){lockCleanWorkspace();fluidStatus("Checking selected photos");}else{LinearLayout root=scanShell("Review cleanup",cancel),body=scanBody(root);
         add(body,centered("Rechecking similar photos",20,INK,600),-1,-2);space(body,12);add(body,new android.widget.ProgressBar(this),dp(42),dp(42));scanButton(root,"Cancel",false,cancel);setContentView(root);}
         new Thread(()->{try{
             SmartMediaScan.Result fresh=job.runPhotos((stage,done,total)->{});java.util.List<android.net.Uri> approved=SimilarPhotoScan.verify(before,fresh,selected,keep);
             runOnUiThread(()->{if(runningScan!=job||isDestroyed()||isFinishing())return;runningScan=null;
-                if(!ToolAccess.has(this,ToolAccess.PHOTOS)||!AccessDecision.sameScope(accessAtStart,ToolAccess.mediaMask(this),ToolAccess.PHOTOS)){scanResult=null;realSimilarSelected.clear();openRealSimilar(false);folderToast("Media access changed. Review again.");return;}
-                if(approved.isEmpty()){java.util.Arrays.fill(scanSelected,false);dupCache.evictAll();scanResult=fresh;realSimilarSelected.clear();showRealSimilar();folderToast("Files or protection changed. Review again.");return;}
+                if(manualSimilar&&!overviewForeground){unlockCleanWorkspace();showTools();return;}
+                if(!ToolAccess.has(this,ToolAccess.PHOTOS)||!AccessDecision.sameScope(accessAtStart,ToolAccess.mediaMask(this),ToolAccess.PHOTOS)){unlockCleanWorkspace();clearFluid();scanResult=null;realSimilarSelected.clear();openRealSimilar(false);folderToast("Media access changed. Review again.");return;}
+                if(!HomePlanPolicy.completeBatch(selected.size(),approved.size(),new java.util.HashSet<>(approved).size())||!selected.equals(realSimilarSelected)||!java.util.Collections.disjoint(selected,realSimilarKeep)){java.util.Arrays.fill(scanSelected,false);dupCache.evictAll();scanResult=fresh;realSimilarSelected.clear();showRealSimilar();folderToast("Files or protection changed. Review again.");return;}
                 try{android.app.PendingIntent pending=android.provider.MediaStore.createTrashRequest(getContentResolver(),approved,true);cleanupReceipt=CleanupReceipt.capture(this,"Similar photos",approved,fresh.groups.get(3));dupTrashPending=true;if(manualSimilar&&duplicateSheet!=null)duplicateSheet.setWorkspaceLocked(true);if(manualSimilar)fluidStatus("Waiting for Android");startIntentSenderForResult(pending.getIntentSender(),REQUEST_SIMILAR_TRASH,null,0,0,0);}
                 catch(Exception e){dupTrashPending=false;cleanupReceipt=null;showRealSimilar();folderToast("Could not open Android trash approval");}
             });
-        }catch(Exception e){runOnUiThread(()->{if(runningScan!=job||isDestroyed())return;runningScan=null;showRealSimilar();folderToast("Safety recheck failed");});}},"Clenova-similar-recheck").start();
+        }catch(Exception|OutOfMemoryError e){runOnUiThread(()->{if(runningScan!=job||isDestroyed())return;runningScan=null;showRealSimilar();folderToast("Safety recheck failed");});}},"Clenova-similar-recheck").start();
     }
 
     private void openRealVideos(boolean fromResults){
-        videoFromResults=fromResults;realVideoSort=0;realVideoPage=0;realVideoSelected.clear();realVideoKeep.clear();
+        videoFromResults=fromResults;realVideoSort=0;realVideoPage=0;realVideoSelected.clear();if(!manualVideos)realVideoKeep.clear();
         if(scanResult!=null&&scanResult.videosScanned){showRealVideos();return;}
         videoAfterScan=true;dupAfterScan=false;similarAfterScan=false;shotAfterScan=false;requestSmartScan();
     }
@@ -2007,20 +2011,21 @@ public final class MainActivity extends Activity {
         if(android.os.Build.VERSION.SDK_INT<30||runningScan!=null||dupTrashPending||verifyingCleanup||scanResult==null||!HomePlanPolicy.validCount(realVideoSelected.size())||!ToolAccess.has(this,ToolAccess.VIDEOS))return;
         final int accessAtStart=ToolAccess.mediaMask(this);final SmartMediaScan.Result before=scanResult;final java.util.Set<String> selected=new java.util.HashSet<>(realVideoSelected),keep=new java.util.HashSet<>(realVideoKeep);
         final SmartMediaScan job=new SmartMediaScan(this,prefs,protectedFiles,protectedFolders);runningScan=job;
-        realVideoReview=true;Runnable cancel=()->{job.cancel();runningScan=null;showRealVideos();};if(manualVideos)fluidStatus("Checking selected videos");else{LinearLayout root=scanShell("Review cleanup",cancel),body=scanBody(root);add(body,centered("Rechecking video safety",20,INK,600),-1,-2);space(body,12);add(body,new android.widget.ProgressBar(this),dp(42),dp(42));scanButton(root,"Cancel",false,cancel);setContentView(root);}
+        realVideoReview=true;Runnable cancel=()->{job.cancel();runningScan=null;showRealVideos();};if(manualVideos){lockCleanWorkspace();fluidStatus("Checking selected videos");}else{LinearLayout root=scanShell("Review cleanup",cancel),body=scanBody(root);add(body,centered("Rechecking video safety",20,INK,600),-1,-2);space(body,12);add(body,new android.widget.ProgressBar(this),dp(42),dp(42));scanButton(root,"Cancel",false,cancel);setContentView(root);}
         new Thread(()->{try{
             SmartMediaScan.Result fresh=job.runVideos((stage,done,total)->{});java.util.List<android.net.Uri> approved=VideoApproval.verify(before,fresh,selected,keep);
             runOnUiThread(()->{if(runningScan!=job||isDestroyed()||isFinishing())return;runningScan=null;
-                if(!ToolAccess.has(this,ToolAccess.VIDEOS)||!AccessDecision.sameScope(accessAtStart,ToolAccess.mediaMask(this),ToolAccess.VIDEOS)){scanResult=null;realVideoSelected.clear();openRealVideos(false);folderToast("Media access changed. Review again.");return;}
-                if(approved.isEmpty()){java.util.Arrays.fill(scanSelected,false);dupCache.evictAll();scanResult=fresh;realVideoSelected.clear();showRealVideos();folderToast("Files or protection changed. Review again.");return;}
+                if(manualVideos&&!overviewForeground){unlockCleanWorkspace();showTools();return;}
+                if(!ToolAccess.has(this,ToolAccess.VIDEOS)||!AccessDecision.sameScope(accessAtStart,ToolAccess.mediaMask(this),ToolAccess.VIDEOS)){unlockCleanWorkspace();clearFluid();scanResult=null;realVideoSelected.clear();openRealVideos(false);folderToast("Media access changed. Review again.");return;}
+                if(!HomePlanPolicy.completeBatch(selected.size(),approved.size(),new java.util.HashSet<>(approved).size())||!selected.equals(realVideoSelected)||!java.util.Collections.disjoint(selected,realVideoKeep)){java.util.Arrays.fill(scanSelected,false);dupCache.evictAll();scanResult=fresh;realVideoSelected.clear();showRealVideos();folderToast("Files or protection changed. Review again.");return;}
                 try{android.app.PendingIntent pending=android.provider.MediaStore.createTrashRequest(getContentResolver(),approved,true);cleanupReceipt=CleanupReceipt.capture(this,"Large videos",approved,fresh.groups.get(1));dupTrashPending=true;if(manualVideos&&duplicateSheet!=null)duplicateSheet.setWorkspaceLocked(true);if(manualVideos)fluidStatus("Waiting for Android");startIntentSenderForResult(pending.getIntentSender(),REQUEST_VIDEO_TRASH,null,0,0,0);}
                 catch(Exception e){dupTrashPending=false;cleanupReceipt=null;showRealVideos();folderToast("Could not open Android trash approval");}
             });
-        }catch(Exception e){runOnUiThread(()->{if(runningScan!=job||isDestroyed())return;runningScan=null;showRealVideos();folderToast("Safety recheck failed");});}},"Clenova-video-recheck").start();
+        }catch(Exception|OutOfMemoryError e){runOnUiThread(()->{if(runningScan!=job||isDestroyed())return;runningScan=null;showRealVideos();folderToast("Safety recheck failed");});}},"Clenova-video-recheck").start();
     }
 
     private void openRealScreenshots(boolean fromResults){
-        shotFromResults=fromResults;shotPage=0;shotFilter=0;shotSort=0;shotSelected.clear();shotKeep.clear();
+        shotFromResults=fromResults;shotPage=0;shotFilter=0;shotSort=0;shotSelected.clear();if(!manualShots)shotKeep.clear();
         if(scanResult!=null&&scanResult.imagesScanned){showRealScreenshots();return;}
         shotAfterScan=true;dupAfterScan=false;similarAfterScan=false;videoAfterScan=false;requestSmartScan();
     }
@@ -2198,16 +2203,17 @@ public final class MainActivity extends Activity {
         if(android.os.Build.VERSION.SDK_INT<30||runningScan!=null||dupTrashPending||verifyingCleanup||scanResult==null||!HomePlanPolicy.validCount(shotSelected.size())||!ToolAccess.has(this,ToolAccess.PHOTOS))return;
         final int accessAtStart=ToolAccess.mediaMask(this);final SmartMediaScan.Result before=scanResult;final java.util.Set<String> selected=new java.util.HashSet<>(shotSelected),keep=new java.util.HashSet<>(shotKeep);
         final SmartMediaScan job=new SmartMediaScan(this,prefs,protectedFiles,protectedFolders);runningScan=job;
-        realShotReview=true;Runnable cancel=()->{job.cancel();runningScan=null;showRealScreenshots();};if(manualShots)fluidStatus("Checking selected screenshots");else{LinearLayout root=scanShell("Review cleanup",cancel),body=scanBody(root);add(body,centered("Rechecking screenshot safety",20,INK,600),-1,-2);space(body,12);add(body,new android.widget.ProgressBar(this),dp(42),dp(42));scanButton(root,"Cancel",false,cancel);setContentView(root);}
+        realShotReview=true;Runnable cancel=()->{job.cancel();runningScan=null;showRealScreenshots();};if(manualShots){lockCleanWorkspace();fluidStatus("Checking selected screenshots");}else{LinearLayout root=scanShell("Review cleanup",cancel),body=scanBody(root);add(body,centered("Rechecking screenshot safety",20,INK,600),-1,-2);space(body,12);add(body,new android.widget.ProgressBar(this),dp(42),dp(42));scanButton(root,"Cancel",false,cancel);setContentView(root);}
         new Thread(()->{try{
             SmartMediaScan.Result fresh=job.runExactAndScreenshots((stage,done,total)->{});java.util.List<android.net.Uri> approved=ScreenshotApproval.verify(before,fresh,selected,keep);
             runOnUiThread(()->{if(runningScan!=job||isDestroyed()||isFinishing())return;runningScan=null;
-                if(!ToolAccess.has(this,ToolAccess.PHOTOS)||!AccessDecision.sameScope(accessAtStart,ToolAccess.mediaMask(this),ToolAccess.PHOTOS)){scanResult=null;shotSelected.clear();openRealScreenshots(false);folderToast("Media access changed. Review again.");return;}
-                if(approved.isEmpty()){java.util.Arrays.fill(scanSelected,false);dupCache.evictAll();scanResult=fresh;shotSelected.clear();showRealScreenshots();folderToast("Files or protection changed. Review again.");return;}
+                if(manualShots&&!overviewForeground){unlockCleanWorkspace();showTools();return;}
+                if(!ToolAccess.has(this,ToolAccess.PHOTOS)||!AccessDecision.sameScope(accessAtStart,ToolAccess.mediaMask(this),ToolAccess.PHOTOS)){unlockCleanWorkspace();clearFluid();scanResult=null;shotSelected.clear();openRealScreenshots(false);folderToast("Media access changed. Review again.");return;}
+                if(!HomePlanPolicy.completeBatch(selected.size(),approved.size(),new java.util.HashSet<>(approved).size())||!selected.equals(shotSelected)||!java.util.Collections.disjoint(selected,shotKeep)){java.util.Arrays.fill(scanSelected,false);dupCache.evictAll();scanResult=fresh;shotSelected.clear();showRealScreenshots();folderToast("Files or protection changed. Review again.");return;}
                 try{android.app.PendingIntent pending=android.provider.MediaStore.createTrashRequest(getContentResolver(),approved,true);cleanupReceipt=CleanupReceipt.capture(this,"Screenshots",approved,fresh.groups.get(2));dupTrashPending=true;if(manualShots&&duplicateSheet!=null)duplicateSheet.setWorkspaceLocked(true);if(manualShots)fluidStatus("Waiting for Android");startIntentSenderForResult(pending.getIntentSender(),REQUEST_SCREENSHOT_TRASH,null,0,0,0);}
                 catch(Exception e){dupTrashPending=false;cleanupReceipt=null;showRealScreenshots();folderToast("Could not open Android trash approval");}
             });
-        }catch(Exception e){runOnUiThread(()->{if(runningScan!=job||isDestroyed())return;runningScan=null;showRealScreenshots();folderToast("Safety recheck failed");});}},"Clenova-screenshot-recheck").start();
+        }catch(Exception|OutOfMemoryError e){runOnUiThread(()->{if(runningScan!=job||isDestroyed())return;runningScan=null;showRealScreenshots();folderToast("Safety recheck failed");});}},"Clenova-screenshot-recheck").start();
     }
 
     private DownloadFiles downloadEngine(){return new DownloadFiles(this,prefs,protectedFiles,protectedFolders,largeFilesMode,clutterMode,manualManageFiles);}
@@ -2372,7 +2378,7 @@ public final class MainActivity extends Activity {
         space(host,6);TextView folder=centered("Scan folder",12,BLUE,600);tap(folder,WHITE,12,this::pickLargeFolder);add(host,folder,-1,dp(48));space(host,5);add(host,txt("Folder results are read-only. Choose files to enable removal where supported.",11,GRAY,400),-1,-2);update.run();
     }
     private int largeCategory(DownloadFiles.Item item){
-        if(item.type==DownloadFiles.APK)return 0;if(item.type==DownloadFiles.ARCHIVE)return 1;if("PDF".equalsIgnoreCase(downloadType(item))||"application/pdf".equalsIgnoreCase(item.mime))return 2;
+        if(item.type==DownloadFiles.APK)return 0;if("ZIP".equalsIgnoreCase(downloadType(item))||"application/zip".equalsIgnoreCase(item.mime))return 1;if("PDF".equalsIgnoreCase(downloadType(item))||"application/pdf".equalsIgnoreCase(item.mime))return 2;
         String ext=downloadType(item).toLowerCase(java.util.Locale.ROOT);if(item.mime.startsWith("audio/")||java.util.Arrays.asList("mp3","wav","flac","m4a","ogg","aac","opus","wma").contains(ext))return 3;return 4;
     }
     private void confirmManualLargeClean(){
@@ -2486,7 +2492,7 @@ public final class MainActivity extends Activity {
         if(selected.size()!=downloadSelected.size()||selected.size()>DownloadFiles.DELETE_LIMIT){downloadSelected.clear();refreshDownloads();return;}
         final DownloadFiles engine=downloadEngine();final android.os.CancellationSignal removalSignal=new android.os.CancellationSignal();downloadsSignal=removalSignal;
         downloadsBusy=true;if(manualLargeWorkspace()&&duplicateSheet!=null)duplicateSheet.setWorkspaceLocked(true);if(manualLargeFiles)fluidStatus("Removing selected files");else{LinearLayout root=scanShell("Removing files",removalSignal::cancel),body=scanBody(root);add(body,centered("Checking and removing approved files",18,INK,600),-1,-2);space(body,12);add(body,new android.widget.ProgressBar(this),dp(40),dp(40));space(body,12);scanButton(body,"Cancel remaining",false,removalSignal::cancel);setContentView(root);}
-        new Thread(()->{java.util.Set<String> removedIds=new java.util.HashSet<>();int[] result;try{result=engine.remove(selected,removalSignal,removedIds);}catch(Exception e){result=new int[]{0,selected.size()};}final int removed=result[0],failed=result[1];
+        new Thread(()->{java.util.Set<String> removedIds=new java.util.HashSet<>();int[] result;try{result=engine.remove(selected,removalSignal,removedIds,(examined,total)->runOnUiThread(()->{if(!isDestroyed()&&!isFinishing()&&downloadsBusy&&downloadsSignal==removalSignal&&manualLargeFiles&&fluidOverlay!=null)fluidOverlay.progress(tr("Cleaning"),examined,total);}));}catch(Exception|OutOfMemoryError e){result=new int[]{removedIds.size(),selected.size()-removedIds.size()};}final int removed=result[0],failed=result[1];
             final String detail=removed+" removals reported by the document provider; "+failed+" not removed. Recovered storage has not been measured.";
             final boolean logged=removed==0||history.add(null,"document_cleanup","Document removal reported",detail,0,removed,false);
             runOnUiThread(()->{if(isDestroyed())return;downloadsBusy=false;downloadsSignal=null;deviceOverview=null;if(agentTaskOrigin&&activeChat!=null)appendAgent(false,detail,-1);if(manualLargeFiles){downloadsBusy=true;String notice=removed+" "+tr("removals reported by provider")+(failed>0?" · "+failed+" "+tr("not removed"):"")+(!logged?" · "+tr("History unavailable"):"");fluidSuccess(removedIds,notice,()->{downloadsBusy=false;downloadItems.removeIf(item->removedIds.contains(item.uri.toString()));downloadSelected.clear();showDownloads();fluidNotice(notice);});}else{downloadSelected.clear();downloadItems.clear();showCleanupOutcome(removed==0?"No removals reported":failed==0?"File cleanup complete":"File cleanup partial",detail,removed,0,removed>0&&failed==0,logged);}});
@@ -2610,10 +2616,10 @@ public final class MainActivity extends Activity {
         showManualUninstallCompletion();
     }
     private void showManualUninstallCompletion(){
-        manualUninstallActive=false;manualUninstallQueue.clear();unusedReview=false;unusedSelected.clear();deviceOverview=null;completionVisible=false;
+        manualUninstallActive=false;manualUninstallQueue.clear();unusedReview=false;unusedSelected.clear();deviceOverview=null;completionVisible=false;unlockCleanWorkspace();
         String notice=manualUninstallConfirmed+" / "+manualUninstallRequested+" "+tr("apps confirmed uninstalled")+(!manualUninstallLogged?" · "+tr("History unavailable"):"");
         if(unusedResult==null){unusedResult=new UnusedAppScan.Result();unusedResult.partial=true;unusedResult.allowed=UnusedAppScan.allowed(this);}
-        unusedVisible=true;showUnusedApps();fluidNotice(notice);
+        unusedVisible=true;if(!overviewForeground){showTools();folderToast(notice);return;}showUnusedApps();fluidNotice(notice);
     }
     private void showManualUnusedDetails(UnusedAppScan.Item item){
         if(duplicateSheet==null||!duplicateSheet.isShowing()||isDestroyed()||isFinishing()||manualUninstallActive||unusedUninstallPending||verifyingCleanup)return;
@@ -2655,11 +2661,12 @@ public final class MainActivity extends Activity {
     private void verifyUnusedUninstall(UnusedAppScan.Item item){
         if(unusedSignal!=null||unusedUninstallPending||!unusedSelected.contains(item.pkg)||unusedKeep.contains(item.pkg))return;
         final android.os.CancellationSignal signal=new android.os.CancellationSignal();unusedSignal=signal;final int generation=++unusedGeneration,days=unusedDays;
-        if(manualUnused){unusedReview=true;if(duplicateSheet!=null)duplicateSheet.setWorkspaceLocked(true);fluidStatus("Checking app eligibility");}else{
+        if(manualUnused){unusedReview=true;lockCleanWorkspace();fluidStatus("Checking app eligibility");if(fluidOverlay!=null&&manualUninstallConfirmed>0)fluidOverlay.progress(tr("Checking apps"),manualUninstallConfirmed,manualUninstallRequested);}else{
         LinearLayout root=scanShell("Review uninstall",()->{signal.cancel();unusedSignal=null;unusedGeneration++;if(manualUnused)stopManualUninstall();else showUnusedReview();}),body=scanBody(root);add(body,centered("Rechecking app eligibility",18,INK,600),-1,-2);space(body,12);add(body,new android.widget.ProgressBar(this),dp(42),dp(42));setContentView(root);}
         new Thread(()->{boolean valid=new UnusedAppScan(this).stillEligible(item,days);
             runOnUiThread(()->{if(signal.isCanceled()||generation!=unusedGeneration||!unusedVisible||isDestroyed()||isFinishing())return;unusedSignal=null;
-                if(!valid||!unusedSelected.contains(item.pkg)||unusedKeep.contains(item.pkg)){folderToast("App or usage changed. Review again.");if(manualUnused)stopManualUninstall();else refreshUnusedApps();return;}
+                if(manualUnused&&!overviewForeground){stopManualUninstall();return;}
+                if(!valid||!UnusedAppScan.allowed(this)||!unusedSelected.contains(item.pkg)||unusedKeep.contains(item.pkg)){folderToast("App or usage changed. Review again.");if(manualUnused)stopManualUninstall();else refreshUnusedApps();return;}
                 android.content.Intent intent=new android.content.Intent(android.content.Intent.ACTION_DELETE,android.net.Uri.fromParts("package",item.pkg,null));intent.putExtra(android.content.Intent.EXTRA_RETURN_RESULT,true);
                 try{unusedUninstallPending=true;pendingUninstallPackage=item.pkg;pendingUninstallName=item.name;pendingUninstallId=java.util.UUID.randomUUID().toString();if(manualUnused)fluidStatus("Waiting for Android");startActivityForResult(intent,REQUEST_APP_UNINSTALL);}catch(RuntimeException e){unusedUninstallPending=false;pendingUninstallPackage="";pendingUninstallName="";pendingUninstallId="";folderToast("Android uninstall unavailable");if(manualUnused)stopManualUninstall();else showUnusedReview();}
             });},"Clenova-app-recheck").start();
@@ -4289,7 +4296,7 @@ public final class MainActivity extends Activity {
             boolean absent=false;if(approved&&!pkg.isEmpty())for(int i=0;i<5;i++){if(new AppManagerEngine(this).confirmedAbsent(pkg)){absent=true;break;}try{Thread.sleep(250);}catch(InterruptedException e){break;}}
             final boolean confirmed=absent;final String detail=confirmed?name+" · Android approved and app no longer visible. Storage recovery not measured.":approved?"Android reported success but removal could not be verified.":"Uninstall not confirmed.";
             final boolean logged=!confirmed||journal.add(id,"app_manager","App uninstalled",detail,0,1,false);
-            runOnUiThread(()->{if(isDestroyed()||isFinishing())return;verifyingCleanup=false;deviceOverview=null;if(manualUnused){if(confirmed)manualUninstallConfirmed++;manualUninstallLogged&=logged;verifyingCleanup=true;fluidSuccess(confirmed?java.util.Collections.singleton(pkg):java.util.Collections.emptySet(),confirmed?tr("App uninstalled"):tr("Uninstall not verified"),confirmed&&manualUninstallConfirmed==manualUninstallRequested,()->{verifyingCleanup=false;if(confirmed&&unusedResult!=null)unusedResult.items.removeIf(i->i.pkg.equals(pkg));clearFluid();if(confirmed&&manualUninstallActive&&!manualUninstallQueue.isEmpty()){showUnusedApps();nextManualUninstall();}else showManualUninstallCompletion();});return;}if(agentTaskOrigin&&activeChat!=null){agentVerifiedSuccess=confirmed;appendAgent(false,detail,-1);}showCleanupOutcome(confirmed?"Uninstall complete":"Uninstall not verified",detail,confirmed?1:0,0,confirmed,logged);});
+            runOnUiThread(()->{if(isDestroyed()||isFinishing())return;verifyingCleanup=false;deviceOverview=null;if(manualUnused){if(confirmed)manualUninstallConfirmed++;manualUninstallLogged&=logged;verifyingCleanup=true;fluidSuccess(confirmed?java.util.Collections.singleton(pkg):java.util.Collections.emptySet(),confirmed?tr("App uninstalled"):tr("Uninstall not verified"),confirmed&&manualUninstallConfirmed==manualUninstallRequested,()->{verifyingCleanup=false;if(confirmed&&unusedResult!=null)unusedResult.items.removeIf(i->i.pkg.equals(pkg));clearFluid();if(confirmed&&manualUninstallActive&&!manualUninstallQueue.isEmpty()&&overviewForeground&&UnusedAppScan.allowed(this)){showUnusedApps();nextManualUninstall();}else showManualUninstallCompletion();});return;}if(agentTaskOrigin&&activeChat!=null){agentVerifiedSuccess=confirmed;appendAgent(false,detail,-1);}showCleanupOutcome(confirmed?"Uninstall complete":"Uninstall not verified",detail,confirmed?1:0,0,confirmed,logged);});
         },"Clenova-uninstall-receipt").start();
     }
     private void finishMediaCleanup(boolean approved){
@@ -4298,7 +4305,7 @@ public final class MainActivity extends Activity {
         final boolean combined=approved&&(receipt!=null&&"Agent cleanup plan".equals(receipt.label)||receipt==null&&homeReviewOrigin&&!fluid);
         final HomeCleaningSurface cleaning;
         if(combined){homePlanVisible=false;cleaning=showHomeCleaningProgress(receipt);}
-        else if(fluid){cleaning=null;restoreFluidMediaSurface();fluidStatus("Verifying cleanup");}
+        else if(fluid){cleaning=null;restoreFluidMediaSurface();lockCleanWorkspace();fluidStatus("Verifying cleanup");}
         else{cleaning=null;LinearLayout root=scanShell("Cleanup result",()->{}),body=scanBody(root);add(body,centered("Checking cleanup result",22,INK,600),-1,-2);space(body,14);add(body,new android.widget.ProgressBar(this),dp(44),dp(44));setContentView(root);}
         CleanupReceipt.verifyAsync(this,receipt,approved,(examined,total)->{if(cleaning!=null&&homeCleaningSurface==cleaning&&verifyingCleanup)cleaning.update(examined,total);else if(fluid&&fluidOverlay!=null&&verifyingCleanup)fluidOverlay.progress(tr("Cleaning"),examined,total);},result->{
             if(!fluid){mediaVerificationPending=false;cleanupReceipt=null;}verifyingCleanup=false;deviceOverview=null;
