@@ -34,9 +34,13 @@ final class AgentIntelligence {
         String q=norm(input);
         if(restricted(q)||unrelated(q)||conflicting(q))return CONTEXT_NONE;
         if(q.matches("(?:how many(?: did you find| were found| items| files)?|kitne(?: mile| mili| files)?|kitni files(?: mili)?|कितने(?: मिले| आइटम)?|कितनी फ़ाइलें(?: मिलीं)?)[?!. ]*"))return CONTEXT_COUNT;
-        if(q.matches("(?:how much(?: space)?(?: did you find| can i recover| can be freed)?|how much space|kitna(?: mila| space| khali hoga| free hoga)?|कितना(?: मिला| खाली होगा| स्टोरेज)?)[?!. ]*"))return CONTEXT_SIZE;
+        if(q.matches("(?:how much(?: space)?(?: did you find)?|how much space|kitna(?: mila| space| khali hoga| free hoga)?|कितना(?: मिला| खाली होगा| स्टोरेज)?)[?!. ]*"))return CONTEXT_SIZE;
         if(q.matches("(?:why these|why these files|how did you choose|why these items|ye kyu|ye kyun|ye kaise|ये क्यों|इन्हें क्यों)[?!. ]*"))return CONTEXT_EXPLAIN;
         return CONTEXT_NONE;
+    }
+    static boolean contextReview(String input){
+        String q=norm(input);
+        return !restricted(q)&&!conflicting(q)&&!unrelated(q)&&q.matches("(?:show them|show those files|review them|review those files|show results|unhe dikhao|inko dikhao|ye files dikhao|उन्हें दिखाओ|इनको दिखाओ|ये फ़ाइलें दिखाओ)[?!. ]*");
     }
     static boolean freshContext(long checked,long now){
         return checked>0&&now>=checked&&now-checked<=120000L;
@@ -46,7 +50,7 @@ final class AgentIntelligence {
     }
     /** Proposal authority is local. A relevant noun alone is not a command. */
     static boolean maySuggest(String request,int action,int previous){
-        if(action<0||action>=AgentActions.RELAY_ACTION_COUNT||restricted(request)||conflicting(request)||unrelated(request)||cancelRequest(request)||contextQuestion(request)!=CONTEXT_NONE)return false;
+        if(action<0||action>=AgentActions.RELAY_ACTION_COUNT||restricted(request)||conflicting(request)||unrelated(request)||cancelRequest(request)||contextReview(request)||contextQuestion(request)!=CONTEXT_NONE)return false;
         if(followup(request))return previous==action;
         int direct=AgentActions.route(norm(request));if(direct>=0)return direct==action;
         if(!scoped(request))return false;
@@ -127,7 +131,7 @@ final class AgentIntelligence {
         String q=norm(input);
         if(q.isEmpty())return null;
         if(cancelRequest(q))return new Reply(AgentReplyLanguage.cancelled(lang),-1);
-        if(contextQuestion(q)!=CONTEXT_NONE)return new Reply(AgentReplyLanguage.contextUnavailable(lang),-1);
+        if(contextQuestion(q)!=CONTEXT_NONE||contextReview(q))return new Reply(AgentReplyLanguage.contextUnavailable(lang),-1);
         if(unrelated(q))return new Reply(AgentReplyLanguage.fallback(lang),-1);
         if(restricted(q))return msg(lang,"I can help you review files safely, but I won't bypass Android permissions or your approval. Choose a specific cleanup category.",
                 "मैं फ़ाइलों की सुरक्षित समीक्षा कर सकता हूँ, लेकिन Android की अनुमति या आपकी मंज़ूरी को नहीं छोड़ूँगा। एक श्रेणी चुनें।","Puedo revisar archivos de forma segura, sin saltarme permisos ni aprobación.","Je peux examiner les fichiers sans contourner vos autorisations.","Ich kann Dateien sicher prüfen, ohne Berechtigungen zu umgehen.");
