@@ -63,7 +63,8 @@ public final class MainActivity extends Activity {
     private Runnable agentDeviceDeadline;
     private SmartMediaScan.Result agentLiveResult;
     private String agentResultChat="",agentStage="",relayEndpoint="",relayToken="";
-    private boolean agentCloudBusy,agentPermissionPending,agentForeground=true,agentTransition;
+    private boolean agentCloudBusy,agentPermissionPending,agentPermissionReady,agentForeground,agentTransition;
+    private String agentPermissionChat="";
     private final java.util.concurrent.ThreadPoolExecutor relayWorker=new java.util.concurrent.ThreadPoolExecutor(1,1,15,java.util.concurrent.TimeUnit.SECONDS,new java.util.concurrent.ArrayBlockingQueue<>(1));
     private java.util.concurrent.Future<?> relayRequest;
     private void cancelRelayRequest(){if(relayRequest!=null){relayRequest.cancel(true);relayRequest=null;}relayWorker.purge();}
@@ -362,7 +363,12 @@ public final class MainActivity extends Activity {
         // Old unfinished setups migrate directly to the permissions-only entry.
         if(!prefs.onboardingComplete()){showOnboardingAccess(state!=null&&state.getBoolean("onboarding_access_visible")?state:null);return;}
         if(state!=null&&state.getBoolean("onboarding_agent_visible")&&state.getBoolean("agent_setup_from_tab")){showAgentSetup(true,state.getBoolean("agent_setup_confirmed"));return;}
-        if(state!=null&&state.getBoolean("tool_agent_pending")&&activeChat!=null){agentPermissionPending=true;agentScanTask=state.getInt("tool_agent_task");showAgent();return;}
+        if(state!=null&&state.getBoolean("tool_agent_pending")&&activeChat!=null){
+            int task=state.getInt("tool_agent_task",-1);String chat=state.getString("tool_agent_chat","");
+            if(AgentIntelligence.resumesMediaScan(chat,activeChat.id,task,latestAgentProposal(),agentVisible,true)){
+                agentPermissionPending=true;agentPermissionReady=state.getBoolean("tool_agent_permission_ready");agentPermissionChat=chat;agentScanTask=task;showAgent();return;
+            }
+        }
         if(state!=null&&state.getBoolean("tool_scan_pending")){homePlanExpanded=state.getBoolean("home_plan_expanded");
             int pendingCategory=HomePlanPolicy.restoredCategory(state.getInt("home_photo_category"));if(pendingCategory!=0){showHomePlan();homePhotoCategory=pendingCategory;homePlanVisible=false;}else if(manualMedia()){boolean similar=manualSimilar,videos=manualVideos,shots=manualShots;showTools();manualSimilar=similar;manualVideos=videos;manualShots=shots;manualDuplicates=!similar&&!videos&&!shots;}else showClean();requestingScan=true;agentTaskOrigin=state.getBoolean("tool_agent_origin");
             int route=state.getInt("tool_scan_route");dupAfterScan=route==1;videoAfterScan=route==2;similarAfterScan=route==3;shotAfterScan=route==4;return;
@@ -423,7 +429,7 @@ public final class MainActivity extends Activity {
         state.putString("uninstall_pkg",pendingUninstallPackage);state.putString("uninstall_name",pendingUninstallName);state.putString("uninstall_id",pendingUninstallId);state.putBoolean("cleanup_agent_origin",agentTaskOrigin);
         state.putInt("home_photo_category",homePhotoCategory);state.putBoolean("home_plan_visible",homePlanVisible||homePlanRechecking||homePlanSheet!=null);state.putBoolean("home_plan_expanded",homePlanSheet!=null&&homePlanSheet.expanded());state.putBoolean("home_review_origin",homeReviewOrigin);state.putBoolean("tool_scan_pending",requestingScan);state.putBoolean("tool_agent_pending",agentPermissionPending);
         state.putInt("tool_scan_route",videoAfterScan?2:dupAfterScan?1:similarAfterScan?3:shotAfterScan?4:0);
-        state.putInt("tool_agent_task",agentScanTask);state.putBoolean("tool_agent_origin",agentTaskOrigin);
+        state.putInt("tool_agent_task",agentScanTask);state.putString("tool_agent_chat",agentPermissionChat);state.putBoolean("tool_agent_permission_ready",agentPermissionReady);state.putBoolean("tool_agent_origin",agentTaskOrigin);
         state.putInt("clean_scroll_y",cleanScroll==null?cleanScrollY:cleanScroll.getScrollY());
         state.putBoolean("settings_visible",settingsVisible);state.putBoolean("agent_settings_visible",agentSettingsVisible&&settingsVisible&&agentVisible);state.putInt("agent_sheet_kind",agentSmartSheet!=null?agentSheetKind:-1);state.putBoolean("agent_sheet_expanded",agentSmartSheet!=null&&agentSmartSheet.expanded());state.putBoolean("agent_sheet_picker",sheetPickerPending);
         state.putBoolean("rating_open",ratingDialog!=null&&ratingDialog.isShowing());
@@ -761,7 +767,7 @@ public final class MainActivity extends Activity {
     }
     private void clearAgentSession(){
         agentSessionHandler.removeCallbacks(agentExpiry);cancelAgentDeviceJob();
-        if(agentScan!=null){agentScan.cancel();agentScan=null;}agentCloudBusy=false;agentGeneration++;cancelRelayRequest();agentPermissionPending=false;
+        if(agentScan!=null){agentScan.cancel();agentScan=null;}agentCloudBusy=false;agentGeneration++;cancelRelayRequest();clearAgentPermission();
         agentLiveResult=null;agentResultChat="";agentCompressionChat="";agentVerifiedSuccess=false;agentContextExpanded=false;if(agentVisible&&!agentTaskOrigin)scanResult=null;agentTaskVisible=false;
         if(agentChats!=null&&!agentChats.clear())folderToast("Could not clear saved conversation");
         activeChat=null;
@@ -925,7 +931,11 @@ public final class MainActivity extends Activity {
         AgentIntelligence.Reply local=deviceKind==AgentDevicePolicy.NONE?AgentIntelligence.local(request,language,previous):null;
         boolean fresh=activeChat==null;appendAgent(true,request,-1);agentTransition=fresh;agentLiveResult=null;agentResultChat="";scanResult=null;
         if(deviceKind!=AgentDevicePolicy.NONE){beginAgentDeviceCheck(deviceKind,language);return;}
-        if(local!=null){appendAgent(false,local.text,local.action);showAgent();return;}
+        if(local!=null){
+            appendAgent(false,local.text,local.action);showAgent();
+            if(AgentIntelligence.startsMediaScan(request,local.action,previous))startAgentTask(local.action);
+            return;
+        }
         if(!relayEndpoint.isEmpty()&&!relayToken.isEmpty()&&AgentIntelligence.scoped(request)){
             agentCloudBusy=true;final int generation=++agentGeneration;final String endpoint=relayEndpoint,token=relayToken;
             final String chat=activeChat.id;final org.json.JSONArray context=new org.json.JSONArray();java.util.List<String> prior=new java.util.ArrayList<>();
@@ -960,7 +970,7 @@ public final class MainActivity extends Activity {
     private int agentScope(int task){return task==5?ToolAccess.VIDEOS:task==1||task==6||task==7?ToolAccess.PHOTOS:ToolAccess.MEDIA;}
     private boolean agentHasAccess(int task){return ToolAccess.has(this,agentScope(task));}
     private void startAgentTask(int task){
-        if(expireAgentSession()){showAgent();return;}if(agentBusy()||activeChat==null||!agentVisible||settingsVisible||task!=latestAgentProposal()||task<0||task>=AgentActions.TITLES.length)return;
+        if(expireAgentSession()){showAgent();return;}if(agentBusy()||activeChat==null||!agentVisible||!agentForeground||isFinishing()||isDestroyed()||settingsVisible||task!=latestAgentProposal()||task<0||task>=AgentActions.TITLES.length)return;
         if(task==AgentActions.PHOTO_COMPRESS||task==AgentActions.VIDEO_COMPRESS){
             // Open the existing copy-only tool; neither a chat reply nor a relay can save or delete a file.
             try{
@@ -971,18 +981,21 @@ public final class MainActivity extends Activity {
         }
         if(task==0||task==1||task==5||task==6||task==7){
             agentScanTask=task;if(agentHasAccess(task)){beginAgentScan(task);return;}
-            final int scope=agentScope(task);
+            final int scope=agentScope(task);final String requestedChat=activeChat.id;
             privacyDialog().setTitle(tr("Media access needed")).setMessage(tr("Clenova only scans media you allow. Nothing is removed."))
                 .setNegativeButton(tr("Cancel"),null).setPositiveButton(tr(ToolAccess.action(this,scope)),(d,w)->{
-                    if(agentBusy()||activeChat==null||task!=latestAgentProposal())return;agentPermissionPending=true;showAgent();
-                    if(!ToolAccess.launch(this,scope,REQUEST_AGENT_MEDIA)){agentPermissionPending=false;showAgent();folderToast("Could not open access settings");}
+                    if(expireAgentSession()){showAgent();return;}
+                    if(agentBusy()||activeChat==null||settingsVisible||isFinishing()||isDestroyed()||!AgentIntelligence.resumesMediaScan(requestedChat,activeChat.id,task,latestAgentProposal(),agentVisible,agentForeground))return;
+                    if(agentHasAccess(task)){beginAgentScan(task);return;}
+                    agentPermissionPending=true;agentPermissionReady=false;agentPermissionChat=requestedChat;agentScanTask=task;showAgent();
+                    if(!ToolAccess.launch(this,scope,REQUEST_AGENT_MEDIA)){clearAgentPermission();showAgent();folderToast("Could not open access settings");}
                 }).show();return;
         }
         if(task==3){agentTaskVisible=false;agentShortcut=true;agentLiveResult=null;scanResult=null;restoreAgentWindow();openProtection();return;}
         leaveAgentForTool();if(task==2)openUnusedApps();else if(task==4)openDownloads();else if(task==8)openLargeFiles();else if(task==9)openClutter();
     }
     private void beginAgentScan(int task){
-        if(agentScan!=null||activeChat==null||task!=latestAgentProposal()||!agentHasAccess(task))return;agentLiveResult=null;agentResultChat="";agentStage=tr("Reading media library");agentWorkState=AgentOrbState.SCANNING;
+        if(agentBusy()||!agentForeground||!agentVisible||settingsVisible||isFinishing()||isDestroyed()||activeChat==null||task!=latestAgentProposal()||!agentHasAccess(task))return;agentLiveResult=null;agentResultChat="";agentStage=tr("Reading media library");agentWorkState=AgentOrbState.SCANNING;
         final int accessAtStart=ToolAccess.mediaMask(this);
         final SmartMediaScan job=new SmartMediaScan(this,prefs,protectedFiles,protectedFolders);agentScan=job;final String chat=activeChat.id;showAgent();
         new Thread(()->{try{SmartMediaScan.Progress callback=(stage,done,total)->{if(done!=total&&done%16!=0)return;runOnUiThread(()->{if(agentScan!=job||isDestroyed()||!agentForeground)return;agentWorkState=AgentOrbState.scanStage(stage);if(agentWorkOrb!=null)agentWorkOrb.setState(agentWorkState);agentStage=tr(new String[]{"Reading media library","Checking exact duplicates","Classifying media","Comparing similar photos"}[stage]);if(agentProgressText!=null)agentProgressText.setText(agentStage+(total>0?" · "+done+" / "+total:""));if(agentProgressBar!=null){agentProgressBar.setIndeterminate(total<=0);if(total>0){agentProgressBar.setMax(total);agentProgressBar.setProgress(done);}}});};
@@ -1280,10 +1293,17 @@ public final class MainActivity extends Activity {
             .setPositiveButton(tr(ToolAccess.action(this,scope)),(d,w)->{if(requestingScan||runningScan!=null)return;requestingScan=true;
                 if(!ToolAccess.launch(this,scope,REQUEST_SCAN_MEDIA)){clearScanRequest();folderToast("Could not open access settings");if(homePhotoCategory!=0)leaveHomePhotos(false);else if(homeReviewOrigin)returnFromHomeReview();else if(manualDuplicates||manualSimilar||manualVideos||manualShots)showTools();}}).show();
     }
+    private void clearAgentPermission(){agentPermissionPending=false;agentPermissionReady=false;agentPermissionChat="";}
+    private void finishAgentPermission(){
+        if(!agentPermissionPending||!agentPermissionReady||!agentForeground||isFinishing()||isDestroyed())return;
+        if(expireAgentSession()){showAgent();return;}
+        final int task=agentScanTask;final String chat=agentPermissionChat;clearAgentPermission();
+        if(activeChat==null||settingsVisible||!AgentIntelligence.resumesMediaScan(chat,activeChat.id,task,latestAgentProposal(),agentVisible,agentForeground)){if(agentVisible&&!settingsVisible)showAgent();return;}
+        if(agentHasAccess(task))beginAgentScan(task);else{appendAgent(false,"Media access was not granted. No files were scanned.",-1);showAgent();}
+    }
     private boolean handleToolPermission(int code){
         if(code==REQUEST_AGENT_MEDIA){
-            if(!agentPermissionPending)return true;agentPermissionPending=false;
-            if(agentVisible&&activeChat!=null&&agentScanTask==latestAgentProposal()){if(agentHasAccess(agentScanTask))beginAgentScan(agentScanTask);else{appendAgent(false,"Media access was not granted. No files were scanned.",-1);showAgent();}}return true;
+            if(agentPermissionPending){agentPermissionReady=true;finishAgentPermission();}return true;
         }
         if(code==REQUEST_SCAN_MEDIA){
             if(!requestingScan)return true;requestingScan=false;
@@ -3240,7 +3260,7 @@ public final class MainActivity extends Activity {
             if(splashDeadline==0){splashDeadline=android.os.SystemClock.elapsedRealtime()+(android.animation.ValueAnimator.areAnimatorsEnabled()?OnboardingPolicy.SPLASH_MS:0);launchSplash.reveal();}
             splashHandler.removeCallbacks(finishSplash);splashHandler.postDelayed(finishSplash,Math.max(0,splashDeadline-android.os.SystemClock.elapsedRealtime()));
         }
-        agentForeground=true;boolean expired=expireAgentSession();scheduleAgentExpiry();if(agentVisible&&!settingsVisible&&!agentPermissionPending&&!agentTaskOrigin&&!verifyingCleanup&&!completionVisible&&(expired||activeChat!=null)&&!agentCloudBusy&&agentScan==null)showAgent();
+        agentForeground=true;boolean expired=expireAgentSession();scheduleAgentExpiry();finishAgentPermission();if(agentVisible&&!settingsVisible&&!agentPermissionPending&&!agentTaskOrigin&&!verifyingCleanup&&!completionVisible&&(expired||activeChat!=null)&&!agentCloudBusy&&agentScan==null)showAgent();
         if(unusedExternal){unusedExternal=false;if(unusedVisible&&!unusedUninstallPending)refreshUnusedApps();}else if(unusedVisible&&!unusedUninstallPending&&!verifyingCleanup&&!manualUninstallActive&&!UnusedAppScan.allowed(this)){if(unusedSignal!=null){unusedSignal.cancel();unusedSignal=null;unusedGeneration++;}showUnusedApps();}
         if(downloadsOpening){downloadsOpening=false;if(downloadsVisible)refreshDownloads();}
         if(permissionsVisible&&devicePermissions!=null)openAppPermissions();
