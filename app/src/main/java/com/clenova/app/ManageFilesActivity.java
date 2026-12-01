@@ -1,0 +1,180 @@
+package com.clenova.app;
+
+import android.app.*;
+import android.content.*;
+import android.database.Cursor;
+import android.graphics.*;
+import android.net.Uri;
+import android.os.*;
+import android.provider.DocumentsContract;
+import android.view.*;
+import android.widget.*;
+import java.util.*;
+import java.util.concurrent.*;
+
+/** Session-scoped SAF explorer; no broad storage access, no implicit removal. */
+public final class ManageFilesActivity extends Activity {
+    private static final int PICK=701,TREE=702,MOVE=703,PAGE=32;
+    private static final String EXT=DownloadFiles.EXTERNAL;
+    private final ExecutorService io=Executors.newSingleThreadExecutor();
+    private final LinkedHashMap<String,Entry> entries=new LinkedHashMap<>();
+    private final LinkedHashSet<String> chosen=new LinkedHashSet<>();
+    private final LinkedHashMap<String,Uri> roots=new LinkedHashMap<>();
+    private final List<Uri> picked=new ArrayList<>();
+    private final Map<String,View> visibleRows=new HashMap<>();
+    private AppPreferences prefs;private DownloadFiles engine;
+    private boolean dark,busy,destroyed,foreground,selectMode,grid,limited;
+    private int bg,card,ink,muted,blue,pale,red,category,sort,page,epoch;
+    private String query="",folderId="";
+    private Uri tree;
+    private Entry moveEntry;
+    private AgentSmartSheet sheet;
+    private CancellationSignal signal;
+    private Future<?> task;
+    private LinearLayout list,footer;
+    private TextView selectionLabel,deleteButton,statusLabel,browseButton;
+    private PrismCompressOverlay prism;
+    private static final String[] FILTERS={"All files","Images","Videos","Audio","Documents","Archives"};
+    private static final String[] SORTS={"Newest first","Largest first","Name"};
+    private static final class Entry{
+        final String key,name,mime,id;final Uri uri;final long bytes,modified,flags;final boolean folder;final DownloadFiles.Item item;
+        Entry(Uri u,String id,String name,String mime,long b,long m,long f,boolean dir,DownloadFiles.Item item){
+            uri=u;this.id=id;key=u.getAuthority()+":"+id;this.name=name;this.mime=mime;bytes=b;modified=m;flags=f;folder=dir;this.item=item;
+        }
+    }
+    @Override public void onCreate(Bundle state){
+        super.onCreate(state);prefs=new AppPreferences(this);dark=UiKit.dark(this,prefs.appearance());UiPolish.Palette p=UiPolish.palette(dark);bg=p.background;card=p.card;ink=p.ink;muted=p.muted;blue=p.accent;pale=p.tint;red=p.danger;
+        engine=new DownloadFiles(this,prefs,new ProtectedFiles(this),new ProtectedFolders(this),true,false,true);
+        UiKit.systemBars(getWindow(),bg,dark);render();if(state!=null)toast("File access session reset. Choose files or folders again.");
+    }
+    private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
+    private String tr(String s){return AppStrings.translate(prefs.language(),s);}
+    private LinearLayout col(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
+    private LinearLayout row(){LinearLayout l=new LinearLayout(this);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
+    private void add(LinearLayout l,View v,int w,int h){l.addView(v,new LinearLayout.LayoutParams(w,h));}
+    private void weight(LinearLayout l,View v){l.addView(v,new LinearLayout.LayoutParams(0,-2,1));}
+    private void gap(LinearLayout l,int n){add(l,new View(this),dp(n),dp(n));}
+    private TextView text(String s,int n,int color,boolean bold){TextView t=new TextView(this);t.setText(tr(s));UiKit.typography(t,n,color,bold?600:400);return t;}
+    private TextView button(String s,int color,int fill,Runnable action){TextView t=text(s,14,color,true);t.setGravity(Gravity.CENTER);UiKit.buttonSurface(t,fill,color,dark);t.setPadding(dp(9),dp(6),dp(9),dp(6));t.setFocusable(true);t.setOnClickListener(v->{if(!busy&&!destroyed)action.run();});return t;}
+    private AlertDialog.Builder dialog(){return new AlertDialog.Builder(this,dark?android.R.style.Theme_Material_Dialog_Alert:android.R.style.Theme_Material_Light_Dialog_Alert);}
+    private void toast(String s){if(!destroyed)Toast.makeText(this,tr(s),Toast.LENGTH_SHORT).show();}
+    private String size(long n){if(n<0)return tr("Unknown");if(n>=1073741824L)return String.format(Locale.getDefault(),"%.1f GB",n/1073741824d);if(n>=1048576)return String.format(Locale.getDefault(),"%.1f MB",n/1048576d);if(n>=1024)return String.format(Locale.getDefault(),"%.0f KB",n/1024d);return n+" B";}
+    private String date(long n){return n<=0?tr("Unknown date"):android.text.format.DateFormat.getMediumDateFormat(this).format(new Date(n));}
+    private boolean motion(){android.view.accessibility.AccessibilityManager a=getSystemService(android.view.accessibility.AccessibilityManager.class);return android.animation.ValueAnimator.areAnimatorsEnabled()&&(a==null||!a.isTouchExplorationEnabled());}
+    private boolean grant(Uri uri,int flag){return checkUriPermission(uri,android.os.Process.myPid(),android.os.Process.myUid(),flag)==android.content.pm.PackageManager.PERMISSION_GRANTED;}
+    private boolean safeId(String id){if(id==null||id.indexOf(':')<=0)return false;String path=id.substring(id.indexOf(':')+1);if(path.isEmpty())return false;String[] parts=path.split("/",-1);for(String p:parts)if(p.isEmpty()||p.equals(".")||p.equals(".."))return false;return !parts[0].equalsIgnoreCase("Android");}
+    private boolean safeTree(Uri u){try{return u!=null&&EXT.equals(u.getAuthority())&&DocumentsContract.isTreeUri(u)&&safeId(DocumentsContract.getTreeDocumentId(u))&&grant(u,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception e){return false;}}
+    private Entry fromItem(DownloadFiles.Item i){return new Entry(i.uri,i.id,i.name,i.mime,i.bytes,i.modified,i.flags,false,i);}
+    private Entry folderEntry(Uri uri,String id,String name){return new Entry(uri,id,name,DocumentsContract.Document.MIME_TYPE_DIR,-1,-1,0,true,null);}
+    private int type(Entry e){if(e.folder)return 0;if(e.mime.startsWith("image/"))return 1;if(e.mime.startsWith("video/"))return 2;if(e.mime.startsWith("audio/"))return 3;if(DownloadFiles.type(e.name,e.mime)==DownloadFiles.DOC)return 4;if(DownloadFiles.type(e.name,e.mime)==DownloadFiles.ARCHIVE)return 5;return 6;}
+    private String fileType(Entry e){int dot=e.name.lastIndexOf('.');return e.folder?tr("Folder"):dot>=0&&dot+1<e.name.length()?e.name.substring(dot+1).toUpperCase(Locale.ROOT):e.mime;}
+    private boolean mutable(Entry e){return e!=null&&!e.folder&&e.item!=null&&e.item.canDelete&&!DocumentsContract.isTreeUri(e.uri);}
+    private boolean supports(Entry e,int flag){return mutable(e)&&(e.flags&flag)!=0;}
+    private String location(Entry e){if(EXT.equals(e.uri.getAuthority())&&safeId(e.id)){String path=e.id.substring(e.id.indexOf(':')+1);int last=path.lastIndexOf('/');return last>0?path.substring(0,last):path;}return tr("Selected document");}
+    private void render(){
+        if(destroyed)return;LinearLayout root=col();root.setBackgroundColor(bg);root.setPadding(dp(UiKit.gutter(this)),dp(8),dp(UiKit.gutter(this)),dp(10));root.setFocusableInTouchMode(true);
+        LinearLayout h=row();add(h,UiKit.headerIcon(this,"back",tr("Back"),ink,dark,this::onBackPressed),dp(48),dp(48));TextView title=text("Manage Files",20,ink,true);title.setGravity(Gravity.CENTER);weight(h,title);TextView menu=button("⋮",ink,card,this::menu);menu.setTextSize(24);menu.setContentDescription(tr("File options"));add(h,menu,dp(48),dp(48));add(root,h,-1,dp(52));gap(root,6);
+        EditText search=new EditText(this);search.setSingleLine(true);search.setTextSize(14);search.setTextColor(ink);search.setHintTextColor(muted);search.setHint(tr("Search files"));search.setBackground(UiKit.shape(this,dark?card:0xfff4f6f9,14));search.setPadding(dp(15),0,dp(15),0);search.setText(query);add(root,search,-1,dp(48));gap(root,10);
+        try{StatFs fs=new StatFs(Environment.getDataDirectory().getAbsolutePath());long total=fs.getTotalBytes(),free=fs.getAvailableBytes();if(total>0){LinearLayout storage=row();weight(storage,text("Internal storage",13,ink,true));add(storage,text(size(free)+" "+tr("free"),12,muted,false),-2,-2);add(root,storage,-1,-2);gap(root,6);ProgressBar bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(1000);bar.setProgress((int)Math.max(0,Math.min(1000,1000d*(total-free)/total)));bar.setProgressTintList(android.content.res.ColorStateList.valueOf(blue));add(root,bar,-1,dp(4));gap(root,10);}}catch(Exception ignored){}
+        HorizontalScrollView scrollTabs=new HorizontalScrollView(this);scrollTabs.setHorizontalScrollBarEnabled(false);LinearLayout tabs=row();for(int n=0;n<FILTERS.length;n++){final int index=n;if(n>0)gap(tabs,6);TextView chip=button(FILTERS[n],category==n?Color.WHITE:muted,category==n?blue:card,()->{category=index;page=0;render();});chip.setSelected(category==n);add(tabs,chip,-2,dp(40));}scrollTabs.addView(tabs,new HorizontalScrollView.LayoutParams(-2,-2));add(root,scrollTabs,-1,dp(42));gap(root,8);
+        LinearLayout toolbar=row();TextView heading=text(tree==null?"Files":folderId.substring(folderId.lastIndexOf('/')+1).replaceFirst("^.*:",""),14,ink,true);heading.setMaxLines(1);heading.setEllipsize(android.text.TextUtils.TruncateAt.END);weight(toolbar,heading);TextView sortButton=button(SORTS[sort]+" ▾",muted,card,()->dialog().setTitle(tr("Sort files")).setSingleChoiceItems(SORTS,sort,(d,w)->{sort=w;page=0;d.dismiss();renderList();}).setNegativeButton(tr("Cancel"),null).show());add(toolbar,sortButton,-2,dp(42));TextView toggle=button(grid?"☷":"▦",muted,card,()->{grid=!grid;render();});toggle.setContentDescription(tr(grid?"List view":"Grid view"));add(toolbar,toggle,dp(42),dp(42));add(root,toolbar,-1,-2);
+        statusLabel=text("",11,muted,false);add(root,statusLabel,-1,-2);statusLabel.setVisibility(View.GONE);
+        ScrollView sc=new ScrollView(this);sc.setVerticalScrollBarEnabled(false);list=col();sc.addView(list,new ScrollView.LayoutParams(-1,-2));root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));gap(root,7);
+        footer=row();selectionLabel=text("",12,muted,true);weight(footer,selectionLabel);deleteButton=button("Delete selected",Color.WHITE,blue,this::confirmSelection);add(footer,deleteButton,-2,dp(48));add(root,footer,-1,-2);browseButton=button("Browse files +",Color.WHITE,blue,this::browse);add(root,browseButton,-1,dp(51));
+        search.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){if(busy)return;query=s.toString();page=0;renderList();}public void afterTextChanged(android.text.Editable s){}});
+        setContentView(root);root.requestFocus();renderList();
+    }
+    private void menu(){String[] options={tr("Choose folder"),tr("Browse files"),tr("Select files"),tr("Refresh"),tr("Clear file access")};dialog().setItems(options,(d,w)->{if(w==0)chooseFolder(TREE);else if(w==1)browse();else if(w==2){selectMode=true;renderList();}else if(w==3)refresh();else{picked.clear();roots.clear();tree=null;folderId="";entries.clear();chosen.clear();selectMode=false;render();}}).show();}
+    private void browse(){Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);intent.setType("*/*");intent.addCategory(Intent.CATEGORY_OPENABLE);intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);try{startActivityForResult(intent,PICK);}catch(ActivityNotFoundException e){toast("No Android file picker available");}}
+    private void chooseFolder(int code){Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);try{startActivityForResult(intent,code);}catch(ActivityNotFoundException e){moveEntry=null;toast("No folder picker available");}}
+    private void refresh(){
+        if(busy||destroyed)return;busy=true;final int token=++epoch;final Uri currentTree=tree;final String currentId=folderId;final List<Uri> docs=new ArrayList<>(picked);final List<Uri> grantedRoots=new ArrayList<>(roots.values());CancellationSignal cancel=new CancellationSignal();signal=cancel;showBusy("Reading accessible files");
+        task=io.submit(()->{Map<String,Entry> result=new LinkedHashMap<>();boolean partial=false;try{
+            if(currentTree==null){for(Uri u:grantedRoots){cancel.throwIfCanceled();if(safeTree(u)){String id=DocumentsContract.getTreeDocumentId(u);String name=id.substring(Math.max(id.lastIndexOf('/'),id.indexOf(':'))+1);Entry e=folderEntry(u,id,name);result.put(e.key,e);}}
+                for(DownloadFiles.Item i:engine.readAll(docs,cancel)){Entry e=fromItem(i);result.put(e.key,e);}partial=docs.size()>DownloadFiles.LIMIT;
+            }else if(safeTree(currentTree)&&safeId(currentId)){
+                String root=DocumentsContract.getTreeDocumentId(currentTree);if(!currentId.equals(root)&&!currentId.startsWith(root+"/"))throw new SecurityException();
+                Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(currentTree,currentId);
+                try(Cursor cursor=getContentResolver().query(children,new String[]{"document_id","_display_name","mime_type"},null,null,null,cancel)){
+                    if(cursor==null)throw new IOExceptionLike();int inspected=0;while(cursor.moveToNext()){cancel.throwIfCanceled();if(inspected++>=DownloadFiles.LIMIT){partial=true;break;}String id=cursor.getString(0),name=cursor.getString(1),mime=cursor.getString(2);if(id==null||name==null||mime==null||!safeId(id)||!id.startsWith(currentId+"/"))continue;Uri u=DocumentsContract.buildDocumentUriUsingTree(currentTree,id);if(DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)){Entry e=folderEntry(u,id,name);result.put(e.key,e);}else{DownloadFiles.Item i=engine.read(u,cancel);if(i!=null){Entry e=fromItem(i);result.put(e.key,e);}}}
+                }
+            }
+        }catch(Exception|OutOfMemoryError e){partial=true;}
+        final boolean truncated=partial;runOnUiThread(()->{if(destroyed||token!=epoch)return;busy=false;signal=null;entries.clear();entries.putAll(result);chosen.retainAll(entries.keySet());limited=truncated;render();});});
+    }
+    private static final class IOExceptionLike extends RuntimeException{}
+    private void showBusy(String message){if(statusLabel!=null){statusLabel.setText(tr(message));statusLabel.setVisibility(View.VISIBLE);}if(browseButton!=null)browseButton.setEnabled(false);if(deleteButton!=null)deleteButton.setEnabled(false);}
+    private void renderList(){
+        if(list==null||destroyed)return;list.removeAllViews();visibleRows.clear();List<Entry> shown=new ArrayList<>();String q=query.trim().toLowerCase(Locale.ROOT);for(Entry e:entries.values())if((category==0||e.folder||type(e)==category)&&(e.name+" "+e.mime).toLowerCase(Locale.ROOT).contains(q))shown.add(e);
+        Comparator<Entry> order=sort==1?Comparator.comparingLong((Entry e)->e.bytes).reversed():sort==2?Comparator.comparing((Entry e)->e.name,String.CASE_INSENSITIVE_ORDER):Comparator.comparingLong((Entry e)->e.modified).reversed();shown.sort(Comparator.comparing((Entry e)->!e.folder).thenComparing(order).thenComparing(e->e.key));
+        if(limited){TextView warning=text("Limited file access or folder coverage",11,muted,false);add(list,warning,-1,-2);gap(list,8);}
+        if(shown.isEmpty()){LinearLayout empty=col();empty.setGravity(Gravity.CENTER);empty.setPadding(dp(10),dp(28),dp(10),dp(28));TextView t=text(entries.isEmpty()?"Choose files to get started":"No matching files",17,ink,true);t.setGravity(Gravity.CENTER);add(empty,t,-1,-2);gap(empty,8);TextView detail=text(tree==null?"Only files and folders you choose are accessible.":"No accessible files in this folder.",12,muted,false);detail.setGravity(Gravity.CENTER);add(empty,detail,-1,-2);gap(empty,14);add(empty,button("Choose folder",blue,card,()->chooseFolder(TREE)),-1,dp(45));add(list,empty,-1,-2);}
+        int pages=Math.max(1,(shown.size()+PAGE-1)/PAGE);page=Math.max(0,Math.min(page,pages-1));int from=page*PAGE,to=Math.min(shown.size(),from+PAGE);
+        if(grid){for(int n=from;n<to;n+=2){LinearLayout r=row();for(int k=0;k<2;k++){if(k>0)gap(r,7);if(n+k<to)r.addView(fileRow(shown.get(n+k),true),new LinearLayout.LayoutParams(0,-2,1));else r.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));}add(list,r,-1,-2);}}
+        else for(int n=from;n<to;n++){add(list,fileRow(shown.get(n),false),-1,-2);View line=new View(this);line.setBackgroundColor(UiPolish.palette(dark).divider);add(list,line,-1,dp(1));}
+        if(pages>1){LinearLayout p=row();TextView prev=button("Previous",blue,card,()->{page--;renderList();}),next=button("Next",blue,card,()->{page++;renderList();});prev.setEnabled(page>0);next.setEnabled(page+1<pages);weight(p,prev);TextView count=text((page+1)+" / "+pages,12,muted,false);count.setGravity(Gravity.CENTER);weight(p,count);weight(p,next);add(list,p,-1,dp(44));}
+        updateFooter();
+    }
+    private View fileRow(Entry e,boolean tile){
+        LinearLayout r=tile?col():row();r.setPadding(dp(4),dp(9),dp(4),dp(9));if(tile)r.setGravity(Gravity.CENTER);FileIcon icon=new FileIcon(e);add(r,icon,dp(tile?52:42),dp(tile?52:42));gap(r,8);LinearLayout copy=col();TextView name=text(e.name,14,ink,true);name.setMaxLines(tile?2:1);name.setEllipsize(android.text.TextUtils.TruncateAt.END);add(copy,name,-1,-2);gap(copy,3);add(copy,text(e.folder?tr("Folder"):size(e.bytes)+" · "+date(e.modified),11,muted,false),-1,-2);if(tile)add(r,copy,-1,-2);else weight(r,copy);
+        TextView more=button(selectMode&&!e.folder?(chosen.contains(e.key)?"✓":"○"):e.folder?"›":"⋮",chosen.contains(e.key)?blue:muted,card,()->{if(selectMode&&!e.folder)toggle(e);else openEntry(e);});more.setContentDescription(tr(selectMode?"Select file":e.folder?"Open folder":"File details")+", "+e.name);add(r,more,dp(42),dp(44));r.setContentDescription(e.name+", "+(e.folder?tr("Folder"):size(e.bytes)));r.setFocusable(true);r.setClickable(true);r.setOnClickListener(v->{if(!busy){if(selectMode&&!e.folder)toggle(e);else openEntry(e);}});r.setOnLongClickListener(v->{if(busy||e.folder)return false;selectMode=true;toggle(e);return true;});visibleRows.put(e.key,r);return r;
+    }
+    private void toggle(Entry e){if(!mutable(e)){toast("This file is read-only or protected");return;}if(!chosen.remove(e.key)){if(chosen.size()>=DownloadFiles.DELETE_LIMIT){toast("Select up to 50 files");return;}chosen.add(e.key);}renderList();}
+    private void updateFooter(){if(footer==null)return;footer.setVisibility(View.VISIBLE);selectionLabel.setText(chosen.size()+" "+tr("selected"));deleteButton.setEnabled(!busy&&!chosen.isEmpty());deleteButton.setAlpha(deleteButton.isEnabled()?1f:.4f);browseButton.setVisibility(selectMode?View.GONE:View.VISIBLE);if(selectMode){selectionLabel.setText(chosen.size()+" "+tr("selected")+" · "+tr("Tap Back to finish"));}}
+    private void openEntry(Entry e){if(e.folder){if(tree==null){tree=e.uri;folderId=DocumentsContract.getTreeDocumentId(tree);}else folderId=e.id;chosen.clear();query="";page=0;refresh();}else details(e);}
+    private void closeSheet(){if(sheet!=null){AgentSmartSheet old=sheet;sheet=null;old.dismiss();}}
+    private void details(Entry e){
+        closeSheet();AgentSmartSheet next=new AgentSmartSheet(this,7,tr("File details"),dark,motion(),false,tr("Expand sheet"),tr("Collapse sheet"),tr("Close sheet"));sheet=next;next.setOnDismissListener(d->{if(sheet==next)sheet=null;});LinearLayout content=col();content.setPadding(dp(8),dp(8),dp(8),dp(4));LinearLayout hero=col();hero.setGravity(Gravity.CENTER);add(hero,new FileIcon(e),dp(78),dp(78));gap(hero,8);TextView name=text(e.name,18,ink,true);name.setGravity(Gravity.CENTER);add(hero,name,-1,-2);gap(hero,4);TextView desc=text(size(e.bytes)+" · "+fileType(e),12,muted,false);desc.setGravity(Gravity.CENTER);add(hero,desc,-1,-2);add(content,hero,-1,-2);gap(content,12);
+        LinearLayout metadata=col();metadata.setBackground(UiKit.shape(this,dark?card:0xfff5f7fb,14));metadata.setPadding(dp(12),dp(8),dp(12),dp(8));meta(metadata,"Location",location(e));meta(metadata,"Modified",date(e.modified));meta(metadata,"File type",fileType(e));meta(metadata,"Size",size(e.bytes));add(content,metadata,-1,-2);gap(content,10);
+        LinearLayout actions=row();action(actions,"Share",true,()->share(e));action(actions,"Rename",supports(e,DocumentsContract.Document.FLAG_SUPPORTS_RENAME),()->rename(e));action(actions,"Move",supports(e,DocumentsContract.Document.FLAG_SUPPORTS_MOVE),()->{moveEntry=e;closeSheet();chooseFolder(MOVE);});action(actions,"Delete",mutable(e),()->confirmDelete(Collections.singletonList(e)));add(content,actions,-1,-2);
+        if(!mutable(e)){gap(content,6);add(content,text("Protected or read-only. For eligible files, choose the file directly with Browse files.",11,muted,false),-1,-2);}
+        ScrollView sc=new ScrollView(this);sc.setVerticalScrollBarEnabled(false);sc.addView(content,new ScrollView.LayoutParams(-1,-2));LinearLayout wrap=col();wrap.addView(sc,new LinearLayout.LayoutParams(-1,0,1));gap(wrap,8);add(wrap,button("Open file",Color.WHITE,blue,()->openFile(e)),-1,dp(49));next.setWorkspace(tr("File details"),wrap,this::closeSheet,false);next.show();
+    }
+    private void meta(LinearLayout l,String name,String value){LinearLayout r=row();weight(r,text(name,12,muted,false));TextView t=text(value,12,ink,true);t.setMaxLines(2);t.setGravity(Gravity.END);r.addView(t,new LinearLayout.LayoutParams(0,-2,1));add(l,r,-1,dp(36));}
+    private void action(LinearLayout r,String label,boolean enabled,Runnable op){TextView b=button(label,label.equals("Delete")?red:blue,card,op);b.setTextSize(12);b.setEnabled(enabled);b.setAlpha(enabled?1f:.35f);r.addView(b,new LinearLayout.LayoutParams(0,dp(48),1));}
+    private void openFile(Entry e){try{Intent i=new Intent(Intent.ACTION_VIEW);i.setDataAndType(e.uri,e.mime);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivity(i);}catch(Exception ex){toast("No app can open this file");}}
+    private void share(Entry e){try{Intent i=new Intent(Intent.ACTION_SEND);i.setType(e.mime);i.putExtra(Intent.EXTRA_STREAM,e.uri);i.setClipData(ClipData.newRawUri(e.name,e.uri));i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivity(Intent.createChooser(i,tr("Share file")));}catch(Exception ex){toast("No sharing app available");}}
+    private void rename(Entry e){if(!supports(e,DocumentsContract.Document.FLAG_SUPPORTS_RENAME))return;EditText input=new EditText(this);input.setSingleLine(true);input.setText(e.name);dialog().setTitle(tr("Rename file")).setView(input).setNegativeButton(tr("Cancel"),null).setPositiveButton(tr("Rename"),(d,w)->{String name=input.getText().toString().trim();if(name.isEmpty()||name.equals(".")||name.equals("..")||name.contains("/")||name.contains("\\")||name.length()>200){toast("Invalid file name");return;}if(name.equals(e.name))return;mutate(e,name,null);}).show();}
+    private void mutate(Entry e,String newName,Uri targetTree){
+        if(busy||!foreground||!mutable(e))return;boolean moving=targetTree!=null;int flag=moving?DocumentsContract.Document.FLAG_SUPPORTS_MOVE:DocumentsContract.Document.FLAG_SUPPORTS_RENAME;if(!supports(e,flag))return;
+        if(moving&&(!safeTree(targetTree)||!grant(targetTree,Intent.FLAG_GRANT_WRITE_URI_PERMISSION)||!EXT.equals(e.uri.getAuthority()))){toast("Choose a supported writable folder");return;}
+        closeSheet();busy=true;showBusy(moving?"Moving file":"Renaming file");final int token=++epoch;CancellationSignal cancel=new CancellationSignal();signal=cancel;
+        task=io.submit(()->{Uri result=null;boolean verified=false;try{DownloadFiles.Item fresh=engine.read(e.uri,cancel);if(!DownloadFiles.unchanged(e.item,fresh)||(fresh.flags&flag)==0||cancel.isCanceled())throw new SecurityException();if(moving){
+                    String oldParent=e.id.substring(0,e.id.lastIndexOf('/')),targetId=DocumentsContract.getTreeDocumentId(targetTree);String targetRoot=targetId.substring(targetId.indexOf(':')+1).split("/")[0];if(!safeId(targetId)||!(targetRoot.equalsIgnoreCase("Download")||targetRoot.equalsIgnoreCase("Documents"))||!grant(targetTree,Intent.FLAG_GRANT_WRITE_URI_PERMISSION)||oldParent.equals(targetId))throw new SecurityException();Uri sourceParent=DocumentsContract.buildDocumentUri(EXT,oldParent),dest=DocumentsContract.buildDocumentUriUsingTree(targetTree,targetId);if(!grant(sourceParent,Intent.FLAG_GRANT_WRITE_URI_PERMISSION))throw new SecurityException();result=DocumentsContract.moveDocument(getContentResolver(),e.uri,sourceParent,dest);
+                }else result=DocumentsContract.renameDocument(getContentResolver(),e.uri,newName);
+                if(result!=null){try(Cursor c=getContentResolver().query(result,new String[]{"_display_name","_size"},null,null,null)){verified=c!=null&&c.moveToFirst()&&!c.isNull(1)&&c.getLong(1)==e.bytes&&(moving||newName.equals(c.getString(0)));}}
+            }catch(Exception|OutOfMemoryError ignored){}final Uri returned=result;final boolean ok=verified;runOnUiThread(()->{if(destroyed||token!=epoch)return;busy=false;signal=null;if(returned!=null){picked.remove(e.uri);if(!picked.contains(returned))picked.add(returned);}toast(ok?(moving?"File moved":"File renamed"):"Operation not verified. Refresh and check the file.");refresh();});});
+    }
+    private void confirmSelection(){List<Entry> files=new ArrayList<>();for(String id:chosen){Entry e=entries.get(id);if(mutable(e))files.add(e);}if(files.size()!=chosen.size()||files.isEmpty()){toast("Selection changed. Review again.");return;}confirmDelete(files);}
+    private void confirmDelete(List<Entry> selected){
+        if(busy||selected.isEmpty()||selected.size()>DownloadFiles.DELETE_LIMIT)return;for(Entry e:selected)if(!mutable(e)){toast("Protected or read-only file");return;}
+        dialog().setTitle(tr("Delete selected files?")).setMessage(selected.size()+" "+tr("files may be permanently removed. This cannot be undone.")).setNegativeButton(tr("Cancel"),null).setPositiveButton(tr("Delete"),(d,w)->remove(selected)).show();
+    }
+    private void remove(List<Entry> selected){
+        if(busy||!foreground||destroyed)return;closeSheet();busy=true;final int token=++epoch;CancellationSignal cancel=new CancellationSignal();signal=cancel;List<DownloadFiles.Item> files=new ArrayList<>();for(Entry e:selected)files.add(e.item);showBusy("Checking file protection");
+        if(motion()&&deleteButton!=null){FrameLayout host=findViewById(android.R.id.content);prism=new PrismCompressOverlay(this,deleteButton);host.addView(prism,new FrameLayout.LayoutParams(-1,-1));prism.start();}
+        task=io.submit(()->{Set<String> removed=new HashSet<>();try{engine.remove(files,cancel,removed,(checked,total)->runOnUiThread(()->{if(!destroyed&&token==epoch)showBusy(tr("Checking removal")+" "+checked+" / "+total);}));}catch(Exception|OutOfMemoryError ignored){}
+            // The SAF provider must confirm the deletion; no storage-reclaimed estimate.
+            runOnUiThread(()->{if(destroyed||token!=epoch)return;signal=null;Runnable done=()->{if(destroyed||token!=epoch)return;clearPrism();for(Entry e:selected)if(removed.contains(e.uri.toString())){entries.remove(e.key);picked.remove(e.uri);chosen.remove(e.key);}busy=false;selectMode=!chosen.isEmpty();render();toast(removed.size()+" / "+selected.size()+" "+tr("files removed by provider"));};
+                Runnable dissolve=()->{if(destroyed||token!=epoch)return;if(removed.isEmpty()||!motion()){done.run();return;}int animated=0;for(Entry e:selected)if(removed.contains(e.uri.toString())){View row=visibleRows.get(e.key);if(row!=null){animated++;row.animate().alpha(0).scaleX(.96f).scaleY(.85f).setDuration(260).start();}}if(animated>0)list.postDelayed(done,280);else done.run();};
+                if(prism!=null&&removed.size()>0)prism.finish(dissolve);else dissolve.run();
+            });});
+    }
+    private void clearPrism(){if(prism!=null){prism.dispose();prism=null;}}
+    @Override protected void onActivityResult(int request,int result,Intent data){
+        super.onActivityResult(request,result,data);if(request==MOVE){Entry e=moveEntry;moveEntry=null;if(result==RESULT_OK&&data!=null&&data.getData()!=null&&e!=null){Uri dest=data.getData();new Handler(Looper.getMainLooper()).post(()->{if(!foreground||destroyed)return;dialog().setTitle(tr("Move file?")).setMessage(tr("Move this file to the selected folder?")).setNegativeButton(tr("Cancel"),null).setPositiveButton(tr("Move"),(d,w)->mutate(e,null,dest)).show();});}return;}
+        if(result!=RESULT_OK||data==null)return;if(request==TREE){Uri u=data.getData();if(!safeTree(u)){toast("Choose an accessible device folder, not the storage root");return;}roots.put(DocumentsContract.getTreeDocumentId(u),u);tree=u;folderId=DocumentsContract.getTreeDocumentId(u);chosen.clear();selectMode=false;query="";category=0;page=0;refresh();}
+        else if(request==PICK){LinkedHashSet<Uri> uris=new LinkedHashSet<>();if(data.getData()!=null)uris.add(data.getData());ClipData clips=data.getClipData();if(clips!=null)for(int n=0;n<clips.getItemCount();n++){Uri u=clips.getItemAt(n).getUri();if(u!=null)uris.add(u);}for(Uri u:uris)if(picked.size()<DownloadFiles.LIMIT&&!picked.contains(u))picked.add(u);tree=null;folderId="";chosen.clear();selectMode=false;query="";category=0;page=0;refresh();}
+    }
+    @Override public void onBackPressed(){if(busy){toast("Current operation is finishing");return;}if(sheet!=null){closeSheet();return;}if(selectMode){selectMode=false;chosen.clear();renderList();return;}if(tree!=null){String root=DocumentsContract.getTreeDocumentId(tree);if(!folderId.equals(root)){folderId=folderId.substring(0,folderId.lastIndexOf('/'));}else{tree=null;folderId="";}query="";page=0;refresh();return;}finish();}
+    @Override protected void onResume(){super.onResume();foreground=true;}
+    @Override protected void onPause(){foreground=false;if(signal!=null&&busy)signal.cancel();super.onPause();}
+    @Override protected void onDestroy(){destroyed=true;epoch++;closeSheet();clearPrism();if(signal!=null)signal.cancel();if(task!=null)task.cancel(true);io.shutdownNow();super.onDestroy();}
+    private final class FileIcon extends View{
+        final Entry entry;final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+        FileIcon(Entry e){super(ManageFilesActivity.this);entry=e;setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);}
+        @Override protected void onDraw(Canvas c){super.onDraw(c);c.save();c.scale(getWidth()/48f,getHeight()/48f);int t=type(entry);int color=t==0?blue:t==1?0xff168dca:t==2?0xff8056df:t==3?0xffcb629b:t==4?0xffe45454:t==5?0xffb78633:muted;p.setColor(color);
+            if(entry.folder){c.drawRoundRect(4,9,43,39,5,5,p);p.setColor(0xffa9c5ff);c.drawRoundRect(4,5,22,18,4,4,p);p.setColor(color);c.drawRoundRect(4,13,43,39,5,5,p);}
+            else{c.drawRoundRect(8,4,40,44,5,5,p);p.setColor(Color.WHITE);p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextSize(10);p.setTextAlign(Paint.Align.CENTER);String label=fileType(entry);if(label.length()>4)label=label.substring(0,4);c.drawText(label,24,29,p);}c.restore();}
+    }
+}
