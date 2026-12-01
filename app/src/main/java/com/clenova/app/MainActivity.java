@@ -369,6 +369,10 @@ public final class MainActivity extends Activity {
             pendingUninstallPackage=state.getString("uninstall_pkg","");pendingUninstallName=state.getString("uninstall_name","");pendingUninstallId=state.getString("uninstall_id","");
             if(dupTrashPending||unusedUninstallPending||state.getBoolean("media_verification_pending"))agentTaskOrigin=state.getBoolean("cleanup_agent_origin");}
         if(state!=null&&state.getBoolean("media_verification_pending")){if(manualMedia()&&!manualDuplicates)restoreFluidMediaSurface();finishMediaCleanup(state.getBoolean("media_verification_approved"));return;}
+        if(dupTrashPending&&!isTrashRequest(pendingTrashRequest)){
+            dupTrashPending=false;cleanupReceipt=null;pendingTrashRequest=-1;
+            showCleanupOutcome("Cleanup not verified","The pending Android approval could not be restored. No cleanup result is claimed.",0,0,false,true);return;
+        }
         if(dupTrashPending&&manualMedia()){showDuplicateWaiting();return;}
         if(dupTrashPending&&manualMedia()){restoreFluidMediaSurface();fluidStatus("Waiting for Android");return;}
         if(unusedUninstallPending&&manualUnused){unusedVisible=true;unusedResult=new UnusedAppScan.Result();unusedResult.partial=true;unusedResult.allowed=UnusedAppScan.allowed(this);showManualUnusedApps(new java.util.ArrayList<>());if(duplicateSheet!=null)duplicateSheet.setWorkspaceLocked(true);fluidStatus("Waiting for Android");return;}
