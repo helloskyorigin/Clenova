@@ -94,7 +94,7 @@ public final class ManageFilesActivity extends Activity {
     private void chooseFolder(int code){if(pickerPending||!foreground)return;Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);try{pickerPending=true;startActivityForResult(intent,code);}catch(ActivityNotFoundException e){pickerPending=false;moveEntry=null;toast("No folder picker available");}}
     private void refresh(){
         if(busy||destroyed)return;closeSheet();chosen.clear();selectMode=false;busy=true;final int token=++epoch;final Uri currentTree=tree;final String currentId=folderId;final List<Uri> docs=new ArrayList<>(picked);final List<Uri> grantedRoots=new ArrayList<>(roots.values());CancellationSignal cancel=new CancellationSignal();signal=cancel;showBusy("Reading accessible files");
-        task=io.submit(()->{Map<String,Entry> result=new LinkedHashMap<>();boolean partial=false;try{
+        task=io.submit(()->{engine=new DownloadFiles(this,prefs,new ProtectedFiles(this),new ProtectedFolders(this),true,false,true);Map<String,Entry> result=new LinkedHashMap<>();boolean partial=false;try{
             if(currentTree==null){for(Uri u:grantedRoots){cancel.throwIfCanceled();if(safeTree(u)){String id=DocumentsContract.getTreeDocumentId(u);String name=id.substring(Math.max(id.lastIndexOf('/'),id.indexOf(':'))+1);Entry e=folderEntry(u,id,name);result.put(e.key,e);}}
                 for(DownloadFiles.Item i:engine.readAll(docs,cancel)){Entry e=fromItem(i);result.put(e.key,e);}partial=docs.size()>DownloadFiles.LIMIT||engine.partial();
             }else if(safeTree(currentTree)&&safeId(currentId)){
@@ -204,11 +204,11 @@ public final class ManageFilesActivity extends Activity {
     private boolean sameReadable(Entry e,DownloadFiles.Item now){return now!=null&&now.verifiedLocation&&e.uri.equals(now.uri)&&e.id.equals(now.id)&&e.name.equals(now.name)&&e.mime.equals(now.mime)&&e.bytes==now.bytes&&e.modified==now.modified;}
     private void confirmSelection(){List<Entry> files=new ArrayList<>();for(String id:chosen){Entry e=entries.get(id);if(mutable(e))files.add(e);}if(files.size()!=chosen.size()||files.isEmpty()){toast("Selection changed. Review again.");return;}confirmDelete(files);}
     private void confirmDelete(List<Entry> selected){
-        if(busy||selected.isEmpty()||selected.size()>DownloadFiles.DELETE_LIMIT)return;for(Entry e:selected)if(!mutable(e)){toast("Protected or read-only file");return;}
+        if(busy||!foreground||selected.isEmpty()||selected.size()>DownloadFiles.DELETE_LIMIT)return;for(Entry e:selected)if(!mutable(e)){toast("Protected or read-only file");return;}
         final List<Entry> approved=new ArrayList<>(selected);StringBuilder message=new StringBuilder().append(approved.size()).append(" ").append(tr("files will be permanently removed. This cannot be undone."));for(Entry e:approved)message.append("\n• ").append(e.name).append(" · ").append(location(e)).append(" · ").append(size(e.bytes));dialog().setTitle(tr("Delete selected files?")).setMessage(message.toString()).setNegativeButton(tr("Cancel"),null).setPositiveButton(tr("Delete"),(d,w)->remove(approved)).show();
     }
     private void remove(List<Entry> selected){
-        if(busy||!foreground||destroyed)return;closeSheet();busy=true;final int token=++epoch;CancellationSignal cancel=new CancellationSignal();signal=cancel;List<DownloadFiles.Item> files=new ArrayList<>();for(Entry e:selected)files.add(e.item);showBusy("Checking file protection");
+        if(busy||!foreground||destroyed)return;for(Entry e:selected)if(entries.get(e.key)!=e||!mutable(e)){toast("Selection changed. Review again.");return;}closeSheet();busy=true;final int token=++epoch;CancellationSignal cancel=new CancellationSignal();signal=cancel;List<DownloadFiles.Item> files=new ArrayList<>();for(Entry e:selected)files.add(e.item);showBusy("Checking file protection");
         View target=deleteButton!=null&&footer!=null&&footer.getVisibility()==View.VISIBLE?deleteButton:visibleRows.get(selected.get(0).key);if(target==null)target=browseButton;if(motion()&&target!=null){FrameLayout host=findViewById(android.R.id.content);if(host!=null){prism=new PrismCompressOverlay(this,target);host.addView(prism,new FrameLayout.LayoutParams(-1,-1));prism.start();}}
         task=io.submit(()->{Set<String> providerAccepted=new HashSet<>(),removed=new HashSet<>();try{engine.remove(files,cancel,providerAccepted,(checked,total)->runOnUiThread(()->{if(!destroyed&&token==epoch)showBusy(tr("Checking removal")+" "+checked+" / "+total);}));}catch(Exception|OutOfMemoryError ignored){}for(Entry e:selected)if(providerAccepted.contains(e.uri.toString())&&confirmedAbsent(e))removed.add(e.uri.toString());
             // The SAF provider must confirm the deletion; no storage-reclaimed estimate.
@@ -217,7 +217,19 @@ public final class ManageFilesActivity extends Activity {
                 if(prism!=null&&removed.size()>0)prism.finish(dissolve);else dissolve.run();
             });});
     }
-    private boolean confirmedAbsent(Entry e){try(Cursor c=getContentResolver().query(e.uri,new String[]{"document_id"},null,null,null)){return c!=null&&!c.moveToFirst();}catch(Exception ex){return false;}}
+    private boolean confirmedAbsent(Entry e){
+        if(EXT.equals(e.uri.getAuthority())&&safeId(e.id)&&e.id.lastIndexOf('/')>0){
+            String parent=e.id.substring(0,e.id.lastIndexOf('/'));
+            for(Uri root:roots.values())try{
+                if(!safeTree(root))continue;String rootId=DocumentsContract.getTreeDocumentId(root);
+                if(parent.equals(rootId)||LargeFilePolicy.childOf(rootId,parent)){
+                    Uri parentUri=DocumentsContract.buildDocumentUriUsingTree(root,parent);
+                    if(grant(parentUri,Intent.FLAG_GRANT_READ_URI_PERMISSION)&&absentFromParent(parentUri,e.id,e.name,new CancellationSignal()))return true;
+                }
+            }catch(Exception ignored){}
+        }
+        try(Cursor c=getContentResolver().query(e.uri,new String[]{"document_id"},null,null,null)){return c!=null&&!c.moveToFirst();}catch(Exception ex){return false;}
+    }
     private void clearPrism(){if(prism!=null){prism.dispose();prism=null;}}
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);if(request==MOVE||request==COPY||request==PICK||request==TREE)pickerPending=false;
