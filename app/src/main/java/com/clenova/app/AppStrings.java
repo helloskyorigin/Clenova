@@ -5,6 +5,17 @@ import java.util.Map;
 final class AppStrings {
  private static final Map<String,String[]> TEXT=new HashMap<>();
  static {
+  TEXT.put("Unsaved compression copies were not restored. Originals and saved copies are safe.",new String[]{"बिना सेव की कॉपियाँ वापस नहीं आईं। मूल वीडियो और सेव की कॉपियाँ सुरक्षित हैं।","No se recuperaron las copias sin guardar. Los originales y las copias guardadas están a salvo.","Les copies non enregistrées n’ont pas été restaurées. Les originaux et les copies enregistrées sont intacts.","Nicht gespeicherte Kopien wurden nicht wiederhergestellt. Originale und gespeicherte Kopien sind sicher."});
+  TEXT.put("Browse folders and files",new String[]{"फ़ोल्डर और फ़ाइलें देखें","Explora carpetas y archivos","Parcourez les dossiers et les fichiers","Ordner und Dateien durchsuchen"});
+  TEXT.put("Make a smaller video copy",new String[]{"वीडियो की छोटी कॉपी बनाएँ","Crea una copia de vídeo más pequeña","Créez une copie vidéo plus légère","Kleinere Videokopie erstellen"});
+  TEXT.put("Review rarely opened apps",new String[]{"कम इस्तेमाल वाले ऐप देखें","Revisa aplicaciones poco usadas","Vérifiez les applications peu utilisées","Selten genutzte Apps prüfen"});
+  TEXT.put("Find heavy files in a folder",new String[]{"फ़ोल्डर में बड़ी फ़ाइलें खोजें","Busca archivos grandes en una carpeta","Trouvez les gros fichiers d’un dossier","Große Dateien in einem Ordner finden"});
+  TEXT.put("Review saved captures",new String[]{"सेव किए स्क्रीनशॉट देखें","Revisa las capturas guardadas","Vérifiez les captures enregistrées","Gespeicherte Screenshots prüfen"});
+  TEXT.put("Find videos taking the most space",new String[]{"सबसे ज़्यादा जगह लेने वाले वीडियो खोजें","Busca los vídeos que más espacio ocupan","Trouvez les vidéos les plus volumineuses","Größte Videos finden"});
+  TEXT.put("Review look-alike photos",new String[]{"मिलती-जुलती फ़ोटो देखें","Revisa fotos parecidas","Vérifiez les photos similaires","Ähnliche Fotos prüfen"});
+  TEXT.put("Find exact copies",new String[]{"बिल्कुल एक जैसी कॉपियाँ खोजें","Busca copias exactas","Trouvez les copies exactes","Identische Kopien finden"});
+  TEXT.put("No items",new String[]{"कोई आइटम नहीं","Sin elementos","Aucun élément","Keine Elemente"});
+  TEXT.put("No items in checked media",new String[]{"जाँचे गए मीडिया में कोई आइटम नहीं","Sin elementos en los archivos revisados","Aucun élément dans les médias vérifiés","Keine Elemente in geprüften Medien"});
   TEXT.put("Checking your phone",new String[]{"आपके फ़ोन की जाँच जारी है","Comprobando tu teléfono","Vérification de votre téléphone","Dein Telefon wird geprüft"});
   TEXT.put("Analyzing your media",new String[]{"मीडिया की जाँच जारी है","Analizando tus archivos multimedia","Analyse de vos médias","Deine Medien werden analysiert"});
   TEXT.put("Understanding your request",new String[]{"आपका अनुरोध समझ रहा है","Interpretando tu solicitud","Analyse de votre demande","Deine Anfrage wird verarbeitet"});

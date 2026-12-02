@@ -86,10 +86,12 @@ route(){
   check_inner "$key-screen" "$disabled"
   if [[ "$key" =~ ^(duplicates|similar|videos|screenshots|large-files|unused|unused-allowed)$ ]]; then
     has "$key-screen" Back
-    if has "$key-screen" 'Expand sheet' 2>/dev/null || has "$key-screen" 'Collapse sheet' 2>/dev/null; then
-      echo "Unexpected drag detent in full-screen workspace: $key" >&2
-      return 1
-    fi
+    has "$key-screen" 'Expand sheet'
+    tap "$key-screen" 'Expand sheet'
+    wait_for "$key-expanded" 'Collapse sheet'
+    has "$key-expanded" "$heading"
+    tap "$key-expanded" 'Collapse sheet'
+    wait_for "$key-collapsed" 'Expand sheet'
   fi
   adb shell input keyevent 4
   wait_for "$key-return" 'Tools, selected'

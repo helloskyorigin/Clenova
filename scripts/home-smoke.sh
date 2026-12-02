@@ -100,9 +100,10 @@ verify_home_primary build/home-evidence/home_after_storage.xml
 tools_scroll_find home_after_storage "Review plan"
 tools_tap build/home-evidence/home_after_storage.xml "Review plan"
 tools_dump home_review_plan
-if grep -Eq 'content-desc="(Expand|Collapse) sheet"' build/home-evidence/home_review_plan.xml; then
-  echo 'Cleanup plan unexpectedly uses a sheet detent' >&2; exit 1
-fi
+grep -F 'content-desc="Expand sheet"' build/home-evidence/home_review_plan.xml
+tools_tap build/home-evidence/home_review_plan.xml "Expand sheet"
+tools_dump home_review_plan
+grep -F 'content-desc="Collapse sheet"' build/home-evidence/home_review_plan.xml
 python3 - <<'PY'
 import xml.etree.ElementTree as ET
 nodes=list(ET.parse('build/home-evidence/home_review_plan.xml').iter('node'))

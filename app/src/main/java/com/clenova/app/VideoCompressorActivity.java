@@ -96,9 +96,25 @@ public final class VideoCompressorActivity extends Activity {
         if(stale!=null)for(File f:stale)if(System.currentTimeMillis()-f.lastModified()>24L*60*60*1000)f.delete();
         if(state!=null&&state.getBoolean("trash_verifying")){verifyTrashResult(state.getBoolean("trash_approved"));return;}
         if(trashPending){status("Waiting for Android approval");return;}
-        loadGallery();if(state!=null&&state.getBoolean("unsaved_work"))toast("Unsaved compression session reset. Original video and saved copies are safe.");
+        ArrayList<String> draft=state==null?null:state.getStringArrayList("video_draft");
+        if(draft!=null&&!draft.isEmpty()){
+            String restoredPreset=state.getString("video_preset","");
+            for(VideoCompressionEngine.Preset choice:VideoCompressionEngine.Preset.values())if(choice.name().equals(restoredPreset))preset=choice;
+            ArrayList<Uri> uris=new ArrayList<>();
+            String activeUri=state.getString("video_active","");
+            if(draft.remove(activeUri))draft.add(0,activeUri);
+            for(String value:draft){if(uris.size()>=MAX_BATCH)break;Uri uri=Uri.parse(value);if("content".equals(uri.getScheme()))uris.add(uri);}
+            if(uris.isEmpty())loadGallery();else importVideos(uris);
+        }else loadGallery();
+        if(state!=null&&state.getBoolean("unsaved_work"))toast("Unsaved compression copies were not restored. Originals and saved copies are safe.");
     }
-    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt(AgentActionReceipt.SAVED_COPIES,verifiedSessionCopies);b.putBoolean("trash_pending",trashPending);b.putBoolean("trash_verifying",trashVerifying);b.putBoolean("trash_approved",trashApproved);b.putBoolean("unsaved_work",phase==ENCODING||phase==RESULT&&unsavedCount()>0);if(cleanupReceipt!=null)b.putBundle("cleanup_receipt",cleanupReceipt.save());}
+    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt(AgentActionReceipt.SAVED_COPIES,verifiedSessionCopies);b.putBoolean("trash_pending",trashPending);b.putBoolean("trash_verifying",trashVerifying);b.putBoolean("trash_approved",trashApproved);b.putBoolean("unsaved_work",phase==ENCODING||phase==RESULT&&unsavedCount()>0);if(cleanupReceipt!=null)b.putBundle("cleanup_receipt",cleanupReceipt.save());
+        if(!selected.isEmpty()){
+            b.putStringArrayList("video_draft",new ArrayList<>(selected.keySet()));
+            b.putString("video_preset",preset.name());
+            if(active!=null)b.putString("video_active",key(active));
+        }
+    }
     private void publishAgentReceipt(){
         if(verifiedSessionCopies>0)setResult(RESULT_OK,new Intent().putExtra(AgentActionReceipt.SAVED_COPIES,verifiedSessionCopies));
         else setResult(RESULT_CANCELED);

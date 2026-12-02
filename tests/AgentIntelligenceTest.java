@@ -133,7 +133,7 @@ public final class AgentIntelligenceTest {
             ||!AgentIntelligence.relayTextAllowed("why is my phone slow?")
             ||AgentIntelligence.relayTextAllowed(null)
             ||AgentIntelligence.relayTextAllowed("hello")
-            ||AgentIntelligence.relayTextAllowed("phone "+new String(new char[601]).replace('\\0','x')))
+            ||AgentIntelligence.relayTextAllowed("phone "+"x".repeat(601)))
             throw new AssertionError("Relay disclosure scope");
         System.out.println("Agent intelligence routing, answers and suggestion safety passed");
     }

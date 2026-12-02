@@ -7,6 +7,11 @@ public final class SmartSheetPolicyTest{
   if(SmartSheetPolicy.dragHeight(400,-200,100,768)!=600||SmartSheetPolicy.dragHeight(400,900,100,768)!=100||SmartSheetPolicy.dragHeight(400,-900,100,768)!=768||SmartSheetPolicy.dragHeight(400,10,100,50)!=50)throw new AssertionError("drag bounds");
   if(SmartSheetPolicy.dragHeight(400,Float.NaN,100,768)!=400||SmartSheetPolicy.target(false,Float.NaN,48)!=1||SmartSheetPolicy.target(true,47,48)!=2||SmartSheetPolicy.target(false,-48,48)!=2)throw new AssertionError("gesture cancellation and threshold");
   if(SmartSheetPolicy.duration(0,800)!=0||SmartSheetPolicy.duration(20,800)!=110||SmartSheetPolicy.duration(800,800)!=260||SmartSheetPolicy.duration(1600,800)!=260)throw new AssertionError("motion timing");
+  if(SmartSheetPolicy.workspaceExpanded(true,false,true,null)
+   ||!SmartSheetPolicy.workspaceExpanded(false,true,true,null)
+   ||SmartSheetPolicy.workspaceExpanded(true,false,true,Boolean.FALSE)
+   ||!SmartSheetPolicy.workspaceExpanded(false,false,true,Boolean.TRUE)
+   ||SmartSheetPolicy.workspaceExpanded(false,true,false,null))throw new AssertionError("workspace detent and Back restoration");
   System.out.println("Smart Sheet detents, gestures and timing passed");
  }
 }

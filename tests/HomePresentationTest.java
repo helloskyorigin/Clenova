@@ -30,6 +30,12 @@ public final class HomePresentationTest {
         check(HomePresentation.share(0,0)==-1);
         check(HomePresentation.share(128,129)==-1);
         check(HomePresentation.share(128,-1)==-1);
+        if(!"Access unavailable".equals(HomePresentation.candidateStatus(false,false,false,false,false))
+      ||!"Checking…".equals(HomePresentation.candidateStatus(true,false,false,false,false))
+      ||!"Not checked".equals(HomePresentation.candidateStatus(true,true,false,false,false))
+      ||!"Not checked".equals(HomePresentation.candidateStatus(true,false,false,false,true))
+      ||!"No items in checked media".equals(HomePresentation.candidateStatus(true,true,true,true,false))
+      ||!"No items".equals(HomePresentation.candidateStatus(true,true,true,false,false)))throw new AssertionError("Home scan coverage labels");
         System.out.println("Home presentation: "+count+" assertions passed");
     }
 }

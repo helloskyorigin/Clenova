@@ -77,7 +77,8 @@ for profile in standard-light compact-dark; do
   tap "$profile-home" 'Storage details'
   wait_action "$profile-half" 'Expand sheet'
   check_detent "$profile-half" 'Expand sheet'
-  tap "$profile-half" 'Expand sheet'
+  read -r x y < <(node "$profile-half" 'Expand sheet')
+  adb shell input swipe "$x" "$y" "$x" "$((y-180))" 280
   wait_action "$profile-expanded" 'Collapse sheet'
   check_detent "$profile-expanded" 'Collapse sheet'
   tap "$profile-expanded" 'Collapse sheet'

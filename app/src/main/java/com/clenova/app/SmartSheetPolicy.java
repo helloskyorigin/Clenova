@@ -21,5 +21,9 @@ final class SmartSheetPolicy {
         if(!Float.isFinite(delta)||Math.abs(delta)<Math.max(1f,threshold))return expanded?2:1;
         return delta<0?2:expanded?1:0;
     }
+    static boolean workspaceExpanded(boolean current,boolean detail,boolean changed,Boolean remembered){
+        if(!changed)return current;
+        return remembered!=null?remembered:detail;
+    }
     private SmartSheetPolicy(){}
 }

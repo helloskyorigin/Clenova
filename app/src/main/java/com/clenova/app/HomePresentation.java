@@ -16,6 +16,11 @@ final class HomePresentation {
         if(!known)return "Storage unavailable · Try again later";
         return partial?"Limited overview · Some data unavailable":"Read from your device";
     }
+    static String candidateStatus(boolean access,boolean scanFinished,boolean categoryChecked,boolean partial,boolean failed){
+        if(!access)return "Access unavailable";
+        if(categoryChecked)return partial?"No items in checked media":"No items";
+        return failed||scanFinished?"Not checked":"Checking…";
+    }
     static long sumCandidateBytes(long a,long b,long c){
         if(a<0||b<0||c<0)return 0;
         long first=Long.MAX_VALUE-a<b?Long.MAX_VALUE:a+b;

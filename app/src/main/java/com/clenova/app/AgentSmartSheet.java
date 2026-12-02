@@ -22,6 +22,8 @@ final class AgentSmartSheet extends Dialog {
     private final String expandLabel,collapseLabel;
     private View workspace,blockingOverlay,bodyFooter,overlayAnimationTarget;
     private Runnable workspaceBack;
+    private String workspaceTitle;
+    private final java.util.LinkedHashMap<String,Boolean> workspaceDetents=new java.util.LinkedHashMap<>();
     private final float density;
     private ValueAnimator animation;
     private boolean expanded,closing,workspaceLocked,fullScreen,opened,dragging,touchActive;
@@ -40,7 +42,7 @@ final class AgentSmartSheet extends Dialog {
         GradientDrawable shell=new GradientDrawable();shell.setColor(colors.card);float radius=dp(UiPolish.SHEET_RADIUS);shell.setCornerRadii(new float[]{radius,radius,radius,radius,0,0,0,0});panel.setBackground(shell);panel.setPadding(dp(UiPolish.SHEET_PAD),dp(2),dp(UiPolish.SHEET_PAD),dp(12));
         root.addView(panel,new FrameLayout.LayoutParams(-1,0,Gravity.BOTTOM));panel.setVisibility(View.INVISIBLE);shade.setAlpha(0f);
         handle=new FrameLayout(activity);View bar=new View(activity);GradientDrawable barBg=new GradientDrawable();barBg.setColor(colors.muted);barBg.setCornerRadius(dp(4));bar.setBackground(barBg);bar.setAlpha(.5f);handle.addView(bar,new FrameLayout.LayoutParams(dp(38),dp(4),Gravity.CENTER));panel.addView(handle,new LinearLayout.LayoutParams(-1,dp(40)));
-        handle.setContentDescription(expanded?collapseLabel:expandLabel);handle.setFocusable(true);handle.setOnClickListener(v->{if(canInteract())snap(!this.expanded,true);});
+        handle.setContentDescription(expanded?collapseLabel:expandLabel);handle.setFocusable(true);handle.setOnClickListener(v->{if(canInteract()&&animation==null)snap(!this.expanded,true);});
         header=new LinearLayout(activity);header.setGravity(Gravity.CENTER_VERTICAL);
         heading=new TextView(activity);heading.setText(title);if(android.os.Build.VERSION.SDK_INT>=28)heading.setAccessibilityHeading(true);UiKit.typography(heading,19,colors.ink,700);header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
         expand=control(activity,"⌃",colors);header.addView(expand,new LinearLayout.LayoutParams(dp(48),dp(48)));expand.setOnClickListener(v->{if(canInteract())snap(!this.expanded,true);});
@@ -50,7 +52,8 @@ final class AgentSmartSheet extends Dialog {
             if(!canInteract()||fullScreen)return true;
             switch(e.getActionMasked()){
                 case MotionEvent.ACTION_DOWN:
-                    cancelAnimation();touchActive=true;dragging=false;startY=e.getRawY();startX=e.getRawX();startHeight=currentHeight();return true;
+                    if(animation!=null)return true;
+                    touchActive=true;dragging=false;startY=e.getRawY();startX=e.getRawX();startHeight=currentHeight();return true;
                 case MotionEvent.ACTION_POINTER_DOWN:
                     touchActive=false;dragging=false;snap(expanded,true);return true;
                 case MotionEvent.ACTION_MOVE:
@@ -142,13 +145,25 @@ final class AgentSmartSheet extends Dialog {
         header.addView(UiKit.headerIcon(activity,icon,label,colors.accent,UiKit.dark(activity,new AppPreferences(activity).appearance()),()->{if(canInteract()&&isShowing())action.run();}),1,new LinearLayout.LayoutParams(dp(48),dp(48)));
     }
     void setWorkspaceLocked(boolean locked){workspaceLocked=locked;panel.setDescendantFocusability(locked||blockingOverlay!=null?ViewGroup.FOCUS_BLOCK_DESCENDANTS:ViewGroup.FOCUS_AFTER_DESCENDANTS);if(locked){touchActive=false;dragging=false;settleEntry();cancelAnimation();panel.setTranslationY(0);snap(expanded,false);panel.clearFocus();}closeControl.setVisibility(locked?View.GONE:View.VISIBLE);panel.getChildAt(0).setEnabled(!locked);expand.setEnabled(!locked);if(workspace!=null)workspace.setImportantForAccessibility(locked?View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS:View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);else scroll.setImportantForAccessibility(locked?View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS:View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);if(bodyFooter!=null)bodyFooter.setImportantForAccessibility(locked?View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS:View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);}
+    void setWorkspaceBackLabel(String label){closeControl.setText("‹");closeControl.setContentDescription(label);}
     void setWorkspace(String title,View content,Runnable back,boolean full){
         setWorkspaceLocked(false);
         clearBlockingOverlay();
         if(bodyFooter!=null){panel.removeView(bodyFooter);bodyFooter=null;}
         if(workspace!=null)panel.removeView(workspace);else panel.removeView(scroll);
-        workspace=content;workspaceBack=back;heading.setText(title);panel.addView(content,new LinearLayout.LayoutParams(-1,0,1));
-        if(!fullScreen){if(!opened){expanded=expanded||full;}else if(full&&!expanded)snap(true,true);else if(!dragging&&!entering&&animation==null)snap(expanded,false);}
+        boolean newWorkspace=!title.equals(workspaceTitle);
+        if(newWorkspace){touchActive=false;dragging=false;}
+        if(newWorkspace&&workspaceTitle!=null){
+            workspaceDetents.put(workspaceTitle,expanded);
+            if(workspaceDetents.size()>48)workspaceDetents.remove(workspaceDetents.keySet().iterator().next());
+        }
+        workspace=content;workspaceBack=back;workspaceTitle=title;heading.setText(title);panel.addView(content,new LinearLayout.LayoutParams(-1,0,1));
+        if(!fullScreen){
+            boolean target=SmartSheetPolicy.workspaceExpanded(expanded,full,newWorkspace,workspaceDetents.get(title));
+            if(!opened){expanded=target;updateLabels(expandLabel,collapseLabel,handle);}
+            else if(target!=expanded)snap(target,true);
+            else if(!dragging&&!entering&&animation==null)snap(expanded,false);
+        }
     }
     void showBlockingOverlay(View content){
         clearBlockingOverlay();
@@ -195,14 +210,18 @@ final class AgentSmartSheet extends Dialog {
     }
     void close(){
         if(closing||workspaceLocked||dispatchingBack)return;
-        // The workspace owns Back, including cancellation of its safety overlay.
-        if(fullScreen&&workspaceBack!=null){dispatchingBack=true;try{workspaceBack.run();}finally{dispatchingBack=false;}return;}
-        final Runnable back=workspaceBack;
+        // Back stays within the existing workspace unless its owner closes it.
+        if(workspaceBack!=null){
+            touchActive=false;dragging=false;dispatchingBack=true;
+            try{workspaceBack.run();}finally{dispatchingBack=false;}
+            if(!closing&&!fullScreen&&isShowing()&&!entering&&animation==null)snap(expanded,true);
+            return;
+        }
         closing=true;touchActive=false;dragging=false;removeEntry();cancelAnimation();entering=false;
         if(!fullScreen&&opened&&motionAllowed()&&currentHeight()>0){
             float from=panel.getTranslationY(),end=currentHeight();
-            animateOffset(from,end,shade.getAlpha(),0f,SmartSheetPolicy.duration(Math.max(1,Math.round(end-from)),currentHeight()),()->{if(isShowing()){if(back!=null)back.run();else dismiss();}});
-        }else if(back!=null)back.run();else dismiss();
+            animateOffset(from,end,shade.getAlpha(),0f,SmartSheetPolicy.duration(Math.max(1,Math.round(end-from)),currentHeight()),()->{if(isShowing())dismiss();});
+        }else dismiss();
     }
     @Override public void dismiss(){closing=true;removeEntry();clearBlockingOverlay();cancelAnimation();super.dismiss();}
 }
