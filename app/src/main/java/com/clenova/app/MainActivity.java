@@ -48,6 +48,8 @@ public final class MainActivity extends Activity {
     private int toolsScrollY;
     private int homeScrollY;
     private boolean restoreHomeScroll;
+    private ScrollView settingsListScroll;
+    private int settingsListY;
     private boolean cleanVisible,agentVisible,agentTaskVisible,agentTaskOrigin,agentShortcut,homeReviewOrigin,agentPreferencesFromHome,homePlanVisible;
     private String agentCommand="";
     private int agentTask=-1;
@@ -3234,6 +3236,8 @@ public final class MainActivity extends Activity {
         add(l,headerControl("settings",tr("Settings"),INK,this::openSettings),dp(48),dp(48));return l;
     }
     private void openSettings(){
+        if(!settingsVisible)settingsListY=0;
+        else if(settingsListScroll!=null&&settingsListScroll.isAttachedToWindow())settingsListY=settingsListScroll.getScrollY();
         agentSettingsVisible=false;agentPreferencesFromHome=false;
         rememberHomeScroll();restoreAgentWindow();
         if(agentVisible&&agentShortcut){agentShortcut=false;scanResult=null;agentLiveResult=null;agentResultChat="";showAgent();return;}
@@ -3246,7 +3250,7 @@ public final class MainActivity extends Activity {
     /** Dedicated Agent settings landing interface. Child screens are a later design phase. */
     private void openAgentSettings(){
         if(agentBusy()||!agentVisible)return;
-        restoreAgentWindow();agentShortcut=false;agentPreferencesFromHome=false;
+        rememberAgentResultForFreshCheck();restoreAgentWindow();agentShortcut=false;agentPreferencesFromHome=false;
         // Do not retain a stale cleanup plan across settings navigation.
         scanResult=null;agentLiveResult=null;agentResultChat="";
         agentPrefsVisible=false;historyVisible=false;historyDetailId=null;historyScroll=null;
@@ -3304,7 +3308,7 @@ public final class MainActivity extends Activity {
                 String code=AgentReplyLanguage.CODES[i],name=AgentReplyLanguage.NAMES[i];
                 LinearLayout option=preferenceOption(null,name,prefs.agentLanguage().equals(code));
                 tap(option,WHITE,12,()->{if(!prefs.setAgentLanguage(code))folderToast("Could not save response language");if(agentLanguageSubtitle!=null)agentLanguageSubtitle.setText(tr(AgentReplyLanguage.name(prefs.agentLanguage())));refreshAgentSheet();});
-                markNavigationRole(option);add(body,option,-1,dp(48));if(i<AgentReplyLanguage.CODES.length-1)thinRule(body);
+                markNavigationRole(option);add(body,option,-1,-2);if(i<AgentReplyLanguage.CODES.length-1)thinRule(body);
             }
             space(body,10);add(body,txt("Applies to new Agent plans and connected AI replies. Existing messages and some device receipts keep their original language.",11,GRAY,400),-1,-2);
         }else if(agentSheetKind==1){
@@ -3380,6 +3384,10 @@ public final class MainActivity extends Activity {
         LinearLayout body=column();body.setPadding(0,v(15),0,v(12));
         scroll.addView(body,new ScrollView.LayoutParams(-1,-2));
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1f));
+        settingsListScroll=scroll;
+        final int savedSettingsY=settingsListY;
+        scroll.setOnScrollChangeListener((v,x,y,ox,oy)->{if(settingsListScroll==scroll&&scroll.isAttachedToWindow())settingsListY=y;});
+        if(savedSettingsY>0)scroll.addOnLayoutChangeListener(new View.OnLayoutChangeListener(){@Override public void onLayoutChange(View v,int l,int t,int r,int b,int ol,int ot,int or,int ob){if(b<=t)return;scroll.removeOnLayoutChangeListener(this);if(settingsListScroll==scroll)scroll.scrollTo(0,savedSettingsY);}});
         addSettingsGroup(body,"Preferences",new String[][]{
             {"moon","Appearance",prefs.appearance()},{"language","Language",prefs.languageName()},{"bell","Notifications",""}
         });
@@ -3410,8 +3418,10 @@ public final class MainActivity extends Activity {
             String[] item=items[i];LinearLayout line=row();
             line.setPadding(dp(13),dp(8),dp(13),dp(8));line.setMinimumHeight(dp(52));
             add(line,new Glyph(this,item[0],BLUE),dp(22),dp(22));gap(line,12);
-            weight(line,txt(item[1],15,INK,500));
-            if(!item[2].isEmpty()){gap(line,6);add(line,txt(item[2],12,GRAY,400),-2,-2);}
+            android.content.res.Configuration cfg=getResources().getConfiguration();
+            if(!item[2].isEmpty()&&(cfg.screenWidthDp<360||cfg.fontScale>=1.3f)){
+                LinearLayout labels=column();add(labels,txt(item[1],15,INK,500),-1,-2);space(labels,3);add(labels,txt(item[2],12,GRAY,400),-1,-2);weight(line,labels);
+            }else{weight(line,txt(item[1],15,INK,500));if(!item[2].isEmpty()){gap(line,6);TextView value=txt(item[2],12,GRAY,400);value.setMaxWidth(dp(112));add(line,value,-2,-2);}}
             boolean preference=title.equals("Preferences");
             gap(line,9);add(line,new Glyph(this,preference?"select_arrows":"chevron",GRAY),dp(14),dp(14));
             line.setContentDescription(tr(item[1])+(item[2].isEmpty()?"":", "+tr(item[2])));
@@ -3441,19 +3451,19 @@ public final class MainActivity extends Activity {
         if(preferencePopup!=null)preferencePopup.dismiss();
         LinearLayout menu=column();menu.setBackground(round(WHITE,16));
         menu.setPadding(dp(8),dp(6),dp(8),dp(6));
-        int width=Math.min(dp(kind.equals("Notifications")?280:205),getResources().getDisplayMetrics().widthPixels-dp(32));
+        int width=Math.max(dp(1),Math.min(dp(kind.equals("Notifications")?300:240),getResources().getDisplayMetrics().widthPixels-dp(32)));
         android.widget.PopupWindow popup=new android.widget.PopupWindow(menu,width,-2,true);
         preferencePopup=popup;
         popup.setBackgroundDrawable(round(WHITE,16));
         popup.setElevation(dp(10));popup.setOutsideTouchable(true);popup.setClippingEnabled(true);
         popup.setInputMethodMode(android.widget.PopupWindow.INPUT_METHOD_NOT_NEEDED);
-        popup.setOnDismissListener(()->{if(preferencePopup==popup)preferencePopup=null;});
+        popup.setOnDismissListener(()->{menu.animate().cancel();if(preferencePopup==popup)preferencePopup=null;});
         if(kind.equals("Appearance")){
             String[] options={"Light","Dark","System"},icons={"sun","moon","phone"};
             for(int i=0;i<options.length;i++){
                 final String value=options[i];LinearLayout option=preferenceOption(icons[i],value,prefs.appearance().equals(value));
                 tap(option,WHITE,10,()->{prefs.setAppearance(value);popup.dismiss();applyPalette();openSettings();});
-                add(menu,option,-1,dp(46));
+                add(menu,option,-1,-2);
             }
         }else if(kind.equals("Language")){
             ScrollView scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);
@@ -3462,9 +3472,9 @@ public final class MainActivity extends Activity {
                 final String code=AppPreferences.LANG_CODES[i];
                 LinearLayout option=preferenceOption(null,AppPreferences.LANG_NAMES[i],prefs.language().equals(code));
                 tap(option,WHITE,10,()->{prefs.setLanguage(code);popup.dismiss();openSettings();});
-                add(options,option,-1,dp(46));
+                add(options,option,-1,-2);
             }
-            scroll.addView(options,new ScrollView.LayoutParams(-1,-2));add(menu,scroll,-1,dp(230));
+            scroll.addView(options,new ScrollView.LayoutParams(-1,-2));add(menu,scroll,-1,dp(Math.max(96,Math.min(280,getResources().getConfiguration().screenHeightDp/2))));
         }else{
             // Only Agent updates currently have a real delivery mechanism.
             for(int i=0;i<1;i++){
@@ -3482,13 +3492,13 @@ public final class MainActivity extends Activity {
                         popup.dismiss();manageNotificationAccess();
                     }
                 });
-                add(option,toggle,-2,dp(44));add(menu,option,-1,dp(48));
+                add(option,toggle,-2,dp(48));option.setMinimumHeight(dp(48));add(menu,option,-1,-2);
             }
             add(menu,txt("Agent updates notify you about scheduled media review candidates.",12,GRAY,400),-1,-2);
             if(!prefs.systemNotificationsAllowed()){
                 TextView settings=centered("Enable in Android settings",12,BLUE,600);
                 tap(settings,WHITE,8,()->{popup.dismiss();openNotificationSettings();});
-                add(menu,settings,-1,dp(42));
+                settings.setMinHeight(dp(48));add(menu,settings,-1,-2);
             }
         }
         // Overlay the anchor row; do not resize or expand Settings.
@@ -3497,7 +3507,7 @@ public final class MainActivity extends Activity {
     }
     private void animatePreferenceMenu(View menu){if(!navigationMotion())return;menu.setAlpha(0f);menu.setScaleX(.97f);menu.setScaleY(.97f);menu.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(UiPolish.FAST_MOTION_MS).start();}
     private LinearLayout preferenceOption(String icon,String value,boolean selected){
-        LinearLayout line=row();line.setPadding(dp(9),0,dp(9),0);
+        LinearLayout line=row();line.setMinimumHeight(dp(48));line.setPadding(dp(9),dp(7),dp(9),dp(7));
         if(icon!=null){add(line,new Glyph(this,icon,INK),dp(20),dp(20));gap(line,10);}
         weight(line,txt(value,15,INK,500));
         if(selected)add(line,new Glyph(this,"check",BLUE),dp(19),dp(19));
