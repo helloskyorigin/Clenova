@@ -99,9 +99,10 @@ verify_home_primary build/home-evidence/home_after_storage.xml
 # Real empty review plan is non-destructive. Back returns to Home.
 tools_scroll_find home_after_storage "Review plan"
 tools_tap build/home-evidence/home_after_storage.xml "Review plan"
-tools_dump home_review_plan_half
-tools_tap build/home-evidence/home_review_plan_half.xml "Expand sheet"
 tools_dump home_review_plan
+if grep -Eq 'content-desc="(Expand|Collapse) sheet"' build/home-evidence/home_review_plan.xml; then
+  echo 'Cleanup plan unexpectedly uses a sheet detent' >&2; exit 1
+fi
 python3 - <<'PY'
 import xml.etree.ElementTree as ET
 nodes=list(ET.parse('build/home-evidence/home_review_plan.xml').iter('node'))
@@ -136,7 +137,7 @@ grep -F "Media access needed" build/home-evidence/home_video_permission.xml
 adb shell input keyevent 4
 sleep 1
 tools_dump home_review_plan
-tools_tap build/home-evidence/home_review_plan.xml "Close sheet"
+tools_tap build/home-evidence/home_review_plan.xml "Back"
 tools_dump home_after_storage
 verify_home_primary build/home-evidence/home_after_storage.xml
 # Verify both entry points into Agent preferences and Settings.
