@@ -64,8 +64,6 @@ wait_label home_after_cancel 'content-desc="Tools"'
 tap home_after_cancel Tools
 wait_label tools 'Duplicates'
 tap tools 'Duplicates'
-wait_label manual_duplicates 'Expand sheet'
-tap manual_duplicates 'Expand sheet'
 wait_label manual_duplicates 'clenova-manual-qa-b.png'
 # Read the exact locked and selectable fixture identities, regardless of MediaStore ordering.
 mapfile -t fixture_roles < <(python3 - build/tools-final-evidence/manual-fixture/manual_duplicates.xml <<'PY'
@@ -92,8 +90,7 @@ adb shell test -f "$fixture/$keep"
 adb shell test -f "$fixture/$remove"
 tap manual_duplicates "$remove"
 wait_label manual_photo_preview "Photo preview"
-wait_label manual_photo_preview 'Expand sheet'
-tap manual_photo_preview 'Expand sheet'
+if grep -Eq 'content-desc="(Expand|Collapse) sheet"' build/tools-final-evidence/manual-fixture/manual_photo_preview.xml; then exit 1; fi
 wait_label manual_photo_preview 'Keep photo'
 tap manual_photo_preview 'Keep photo'
 wait_label manual_photo_preview 'Remove keep mark'
