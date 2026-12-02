@@ -74,14 +74,11 @@ wait_label home_after_cancel 'content-desc="Tools"'
 tap home_after_cancel Tools
 wait_label tools 'Large videos'
 tap tools 'Large videos'
-wait_label video_list 'Expand sheet'
-tap video_list 'Expand sheet'
 wait_label video_list 'clenova-video-qa-large.mp4, Not selected'
 if grep -Fq 'clenova-video-qa-small.mp4' build/tools-final-evidence/video-fixture/video_list.xml; then echo 'Below-threshold video listed' >&2; exit 1; fi
 tap video_list 'Preview video, clenova-video-qa-large.mp4'
 wait_label video_preview 'Video preview'
-wait_label video_preview 'Expand sheet'
-tap video_preview 'Expand sheet'
+if grep -Eq 'content-desc="(Expand|Collapse) sheet"' build/tools-final-evidence/video-fixture/video_preview.xml; then exit 1; fi
 wait_label video_preview 'Resolution'
 # Require a prepared native player, not merely the presence of a Play label.
 for attempt in $(seq 1 20); do
