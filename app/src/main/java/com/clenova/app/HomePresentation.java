@@ -8,6 +8,9 @@ final class HomePresentation {
         return (int)Math.round((total-free)*(double)BAR_MAX/total);
     }
     static int columns(int widthDp,float fontScale){return widthDp<340||fontScale>1.15f?1:2;}
+    static String refreshStatus(boolean refreshing,boolean known,boolean finished,boolean partial){
+        return refreshing?"Updating device data…":status(known,finished,partial);
+    }
     static String status(boolean known,boolean finished,boolean partial){
         if(!finished)return "Reading device data";
         if(!known)return "Storage unavailable · Try again later";
