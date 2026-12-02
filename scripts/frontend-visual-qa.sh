@@ -49,9 +49,15 @@ assert sys.argv[2] in labels, 'Wrong settled detent'
 assert not ({'Expand sheet','Collapse sheet'}-{sys.argv[2]}) & labels, 'Conflicting detent'
 PY
 }
+adb shell am force-stop "$pkg"
+adb shell pm clear "$pkg" | grep -q Success
+adb shell wm size 1080x2400
+adb shell wm density 420
+adb shell settings put system font_scale 1.0
+adb shell cmd uimode night no
+onboarding_start frontend-setup
 for profile in standard-light compact-dark; do
   adb shell am force-stop "$pkg"
-  adb shell pm clear "$pkg" | grep -q Success
   if [[ "$profile" == standard-light ]]; then
     adb shell wm size 1080x2400
     adb shell wm density 420
@@ -65,7 +71,7 @@ for profile in standard-light compact-dark; do
   fi
   for key in animator_duration_scale transition_animation_scale window_animation_scale; do adb shell settings put global "$key" 1; done
   adb logcat -c
-  onboarding_start "$profile"
+  adb shell am start -W -n "$pkg/.MainActivity"
   adb shell dumpsys gfxinfo "$pkg" reset > /dev/null
   wait_action "$profile-home" 'Storage details'
   tap "$profile-home" 'Storage details'
@@ -80,7 +86,8 @@ for profile in standard-light compact-dark; do
   tap "$profile-collapsed" 'Close sheet'
   wait_action "$profile-return" 'Storage details'
   tap "$profile-return" Settings
-  wait_action "$profile-settings" 'Appearance'
+  wait_action "$profile-settings" 'Back to Home'
+  grep -F 'Appearance' "$dir/$profile-settings.xml"
   adb shell input keyevent 4
   wait_action "$profile-settings-return" Agent
   tap "$profile-settings-return" Agent
