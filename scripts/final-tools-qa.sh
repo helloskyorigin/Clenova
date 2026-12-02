@@ -23,14 +23,25 @@ for suite in home-smoke tools-route-qa manual-clean-fixture-qa similar-photo-fix
   adb shell settings put global animator_duration_scale 0
   adb shell settings put global transition_animation_scale 0
   adb shell settings put global window_animation_scale 0
-  adb logcat -c || true
+  adb logcat -c || ready=false
+  passed=false
   if [[ "$ready" == true ]] && timeout --kill-after=15s 8m bash "scripts/$suite.sh"; then
+    passed=true
+  fi
+  log="build/tools-final-evidence/$suite-runtime.log"
+  if ! adb logcat -d -s AndroidRuntime:E > "$log"; then
+    echo "Unable to collect runtime log: $suite" >&2
+    passed=false
+  elif grep -q 'FATAL EXCEPTION' "$log"; then
+    echo "Fatal Android runtime exception: $suite" >&2
+    passed=false
+  fi
+  if [[ "$passed" == true ]]; then
     echo "$suite: PASS" | tee -a build/tools-final-evidence/suites.txt
   else
     echo "$suite: FAIL" | tee -a build/tools-final-evidence/suites.txt
     failed=1
   fi
-  adb logcat -d -s AndroidRuntime:E > "build/tools-final-evidence/$suite-runtime.log" || true
   echo "::endgroup::"
 done
 exit "$failed"
