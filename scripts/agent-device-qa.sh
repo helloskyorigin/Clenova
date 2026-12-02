@@ -64,6 +64,15 @@ PY
 ask 'How%smany%sphotos%sdo%sI%shave' denied_media 'Not available with current access.'
 ask 'What%sis%smy%smedia%saccess' access 'Current Android access:'
 grep -F 'Not allowed' build/agent-device-evidence/access.xml
+# A completed local task must expose its request and restore bottom navigation after sending.
+python3 - build/agent-device-evidence/access.xml <<'PY'
+import sys,xml.etree.ElementTree as E
+nodes=list(E.parse(sys.argv[1]).iter('node'))
+assert any(n.get('text')=='Current request' for n in nodes),'Current task heading missing'
+assert any(n.get('content-desc')=='Tools' for n in nodes),'Bottom navigation not restored after input'
+assert any(n.get('class')=='android.widget.EditText' and n.get('enabled')=='true' for n in nodes),'Composer remained disabled'
+assert not any(n.get('text')=='Task complete · Verified' for n in nodes),'Read-only query claimed a verified cleanup'
+PY
 dump end
 tap end 'New conversation'
 echo 'Agent local storage measurement and denied-media disclosure verified'
