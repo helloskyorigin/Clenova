@@ -316,7 +316,7 @@ public final class MainActivity extends Activity {
     private void beginOverview(boolean initial){
         if(overviewJob!=null||isFinishing()||isDestroyed()||!overviewForeground)return;
         final DeviceOverview job=new DeviceOverview(this,prefs);overviewJob=job;
-        if(!initial){overviewRefreshing=true;if(dashboardView instanceof HomeDashboard)((HomeDashboard)dashboardView).clearPreviews();renderOverviewDashboard();}
+        if(!initial){if(deviceOverview!=null&&deviceOverview.storageKnown())rememberOverviewCapacity(deviceOverview);deviceOverview=null;overviewRefreshing=true;if(dashboardView instanceof HomeDashboard)((HomeDashboard)dashboardView).clearPreviews();renderOverviewDashboard();}
         overviewDeadline=()->{if(overviewJob!=job)return;cancelOverview();overviewRefreshing=false;overviewCapacity=null;deviceOverview=new DeviceOverview.Snapshot();deviceOverview.finished=true;if(initial&&preparingPhone!=null)preparingPhone.error("Device check timed out. Please try again.");else if(dashboardView!=null&&dashboardView.isAttachedToWindow()){renderOverviewDashboard();if(overviewDirty){overviewDirty=false;queueOverviewRefresh();}}};
         overviewHandler.postDelayed(overviewDeadline,30000L);
         new Thread(()->{
@@ -771,17 +771,19 @@ public final class MainActivity extends Activity {
         private final int[] colors={0xffffffff,0xff77dcff,0xffb5aeff,0x40ffffff};
         HomeStorageVisual(Context c,boolean circle){super(c);circular=circle;setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
         void update(DeviceOverview.Snapshot data){
-            total=data.storageKnown()?data.total:-1;int next=data.usedPercent();segments=data.segments();
+            long nextTotal=data.storageKnown()?data.total:-1;int next=data.usedPercent();long[] nextSegments=data.segments();
+            boolean changed=total!=nextTotal||!java.util.Arrays.equals(segments,nextSegments)||next!=percent;
+            total=nextTotal;segments=nextSegments;
             if(next!=percent||(!isAttachedToWindow()&&drawnPercent!=next)){
                 if(ringMotion!=null){ringMotion.cancel();ringMotion=null;}
                 percent=next;
-                if(circular&&next>=0&&isAttachedToWindow()&&ValueAnimator.areAnimatorsEnabled()){
+                if(circular&&next>=0&&drawnPercent>=0&&isAttachedToWindow()&&hasWindowFocus()&&navigationMotion()){
                     ringMotion=ValueAnimator.ofFloat(Math.max(0,drawnPercent),next);
                     ringMotion.setDuration(UiPolish.STANDARD_MOTION_MS);
                     ringMotion.setInterpolator(new android.view.animation.DecelerateInterpolator());
                     ringMotion.addUpdateListener(a->{drawnPercent=(Float)a.getAnimatedValue();invalidate();});ringMotion.start();
                 }else drawnPercent=next;
-            }invalidate();
+            }if(changed)invalidate();
         }
         @Override protected void onDetachedFromWindow(){if(ringMotion!=null){ringMotion.cancel();ringMotion=null;}drawnPercent=percent;super.onDetachedFromWindow();}
         @Override protected void onDraw(Canvas canvas){super.onDraw(canvas);float w=getWidth(),h=getHeight();if(w<=0||h<=0)return;
