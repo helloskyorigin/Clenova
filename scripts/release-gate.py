@@ -27,6 +27,14 @@ def validate_results(raw):
     if failed:
         raise ValueError("Failed suites: " + ", ".join(failed))
 
+def validate_runtime_logs(directory):
+    for name in sorted(EXPECTED):
+        path = directory / (name + "-runtime.log")
+        if not path.is_file():
+            raise ValueError("Missing runtime log: " + name)
+        if "FATAL EXCEPTION" in path.read_text(errors="replace"):
+            raise ValueError("Fatal runtime exception: " + name)
+
 def validate_manifest(raw):
     root = ET.fromstring(raw)
     app = root.find("application")
@@ -38,11 +46,20 @@ def validate_manifest(raw):
             raise ValueError("Unsafe application default: " + attr)
         if attr in ("debuggable", "testOnly") and value not in (None, "false"):
             raise ValueError("Unsafe release flag: " + attr)
-    denied = {"android.permission.MANAGE_EXTERNAL_STORAGE", "android.permission.QUERY_ALL_PACKAGES",
-              "android.permission.REQUEST_INSTALL_PACKAGES", "android.permission.RECORD_AUDIO"}
+    allowed = {"android.permission." + name for name in """
+        INTERNET RECEIVE_BOOT_COMPLETED ACCESS_NETWORK_STATE READ_CONTACTS WRITE_CONTACTS
+        POST_NOTIFICATIONS READ_EXTERNAL_STORAGE READ_MEDIA_IMAGES READ_MEDIA_VIDEO
+        READ_MEDIA_VISUAL_USER_SELECTED PACKAGE_USAGE_STATS REQUEST_DELETE_PACKAGES
+        """.split()}
     for node in root:
-        if node.tag.startswith("uses-permission") and node.get(ANDROID + "name") in denied:
-            raise ValueError("Unexpected broad permission: " + node.get(ANDROID + "name"))
+        if node.tag.startswith("uses-permission"):
+            name = node.get(ANDROID + "name")
+            if name not in allowed:
+                raise ValueError("Unexpected permission: " + str(name))
+            if name == "android.permission.READ_EXTERNAL_STORAGE" and node.get(ANDROID + "maxSdkVersion") != "32":
+                raise ValueError("Legacy storage permission must be limited to API 32")
+    if app.get(ANDROID + "networkSecurityConfig") is not None:
+        raise ValueError("Network security override requires explicit review")
     launchers = 0
     for node in app:
         if node.tag not in ("activity", "activity-alias", "service", "receiver", "provider"):
@@ -64,8 +81,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--manifest", required=True, type=pathlib.Path)
     parser.add_argument("--results", type=pathlib.Path)
+    parser.add_argument("--runtime-logs", type=pathlib.Path)
     args = parser.parse_args()
+    if bool(args.results) != bool(args.runtime_logs):
+        parser.error("--results and --runtime-logs must be supplied together")
     validate_manifest(args.manifest.read_text())
     if args.results:
         validate_results(args.results.read_text())
+        validate_runtime_logs(args.runtime_logs)
     print("Release gate checks passed")
