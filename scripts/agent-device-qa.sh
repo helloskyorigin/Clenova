@@ -69,6 +69,8 @@ python3 - build/agent-device-evidence/access.xml <<'PY'
 import sys,xml.etree.ElementTree as E
 nodes=list(E.parse(sys.argv[1]).iter('node'))
 assert any(n.get('text')=='Current request' for n in nodes),'Current task heading missing'
+assert any(n.get('text')=='Agent response' for n in nodes),'Living response surface missing'
+assert not any(n.get('text') in ('Checking your phone','Analyzing your media','Understanding your request') for n in nodes),'Stale working state remains after result'
 assert any(n.get('content-desc')=='Tools' for n in nodes),'Bottom navigation not restored after input'
 assert any(n.get('class')=='android.widget.EditText' and n.get('enabled')=='true' for n in nodes),'Composer remained disabled'
 assert not any(n.get('text')=='Task complete · Verified' for n in nodes),'Read-only query claimed a verified cleanup'
