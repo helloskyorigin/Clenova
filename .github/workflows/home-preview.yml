@@ -191,7 +191,7 @@ jobs:
           api-level: 34
           arch: x86_64
           disable-animations: true
-          script: bash scripts/final-tools-qa.sh
+          script: bash scripts/final-tools-qa.sh && bash scripts/frontend-visual-qa.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -206,6 +206,7 @@ jobs:
             build/home-plan-evidence/
             build/compression-evidence/
             build/tools-final-evidence/
+            build/frontend-evidence/
 
       - name: Gate unsigned release build on all runtime checks
         if: success()
