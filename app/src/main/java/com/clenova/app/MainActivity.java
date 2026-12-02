@@ -2074,11 +2074,12 @@ public final class MainActivity extends Activity {
         if(isDestroyed()||isFinishing()||duplicateSheet==null||!duplicateSheet.isShowing())return;
         if(similarPreviewSheet==null){
             AgentSmartSheet sheet=new AgentSmartSheet(this,7,tr("Photo preview"),dark,navigationMotion(),false,tr("Expand sheet"),tr("Collapse sheet"),tr("Close sheet"));
-            similarPreviewSheet=sheet;sheet.useFullScreen(tr("Back"));sheet.setOnDismissListener(d->{if(similarPreviewSheet==sheet){similarPreviewSheet=null;if(!isDestroyed()&&!isFinishing()&&duplicateSheet!=null&&overviewForeground){if(manualSimilar)showRealSimilar();else if(manualDuplicates)showRealDuplicates();}}});sheet.show();if(sheet.getWindow()!=null)UiKit.systemBars(sheet.getWindow(),WHITE,dark);
+            similarPreviewSheet=sheet;sheet.useFullScreen(tr("Back"));sheet.setOnDismissListener(d->{if(similarPreviewSheet==sheet){similarPreviewSheet=null;if(!isDestroyed()&&!isFinishing()&&duplicateSheet!=null&&overviewForeground){if(manualSimilar)showRealSimilar();else if(manualDuplicates)showRealDuplicates();}}});
         }
         content.setBackgroundColor(WHITE);content.setPadding(0,0,0,0);
-        // Keep the preview detent when paging or changing selection; only a new preview starts at half height.
+        // Install the first page before showing; subsequent paging stays in the same full-screen window.
         similarPreviewSheet.setWorkspace(tr("Photo preview"),content,back,false);
+        if(!similarPreviewSheet.isShowing()){similarPreviewSheet.show();if(similarPreviewSheet.getWindow()!=null)UiKit.systemBars(similarPreviewSheet.getWindow(),WHITE,dark);}
     }
     private void showManualSimilarPreview(SimilarPhotoScan.Group group,int number,int index,boolean fromGroup){
         if(scanResult==null||index<0||index>=group.items.size())return;SmartMediaScan.Item item=group.items.get(index);int gen=nextThumbGeneration();LinearLayout root=column(),body=scanBody(root);
@@ -2506,7 +2507,7 @@ public final class MainActivity extends Activity {
     private void showManualShotPreview(java.util.List<SmartMediaScan.Item> items,int index){
         if(scanResult==null||index<0||index>=items.size()||duplicateSheet==null||!duplicateSheet.isShowing()||isFinishing()||isDestroyed()||runningScan!=null||dupTrashPending||verifyingCleanup||!overviewForeground||!ToolAccess.has(this,ToolAccess.PHOTOS))return;
         SmartMediaScan.Item item=items.get(index);realShotPreview=true;realShotReview=false;int generation=nextThumbGeneration();LinearLayout root=column();root.setBackgroundColor(WHITE);
-        if(shotPreviewSheet==null){shotPreviewSheet=new AgentSmartSheet(this,7,tr("Screenshot preview"),dark,navigationMotion(),false,tr("Expand sheet"),tr("Collapse sheet"),tr("Close sheet"));final AgentSmartSheet sheet=shotPreviewSheet;sheet.useFullScreen(tr("Back"));sheet.setOnDismissListener(d->{if(shotPreviewSheet==sheet){shotPreviewSheet=null;realShotPreview=false;if(!isDestroyed()&&!isFinishing()&&manualShots&&duplicateSheet!=null&&overviewForeground)showRealScreenshots();}});shotPreviewSheet.show();if(shotPreviewSheet.getWindow()!=null)UiKit.systemBars(shotPreviewSheet.getWindow(),WHITE,dark);}
+        if(shotPreviewSheet==null){shotPreviewSheet=new AgentSmartSheet(this,7,tr("Screenshot preview"),dark,navigationMotion(),false,tr("Expand sheet"),tr("Collapse sheet"),tr("Close sheet"));final AgentSmartSheet sheet=shotPreviewSheet;sheet.useFullScreen(tr("Back"));sheet.setOnDismissListener(d->{if(shotPreviewSheet==sheet){shotPreviewSheet=null;realShotPreview=false;if(!isDestroyed()&&!isFinishing()&&manualShots&&duplicateSheet!=null&&overviewForeground)showRealScreenshots();}});}
         FrameLayout viewer=new FrameLayout(this);viewer.setBackground(round(BG,12));viewer.setClipToOutline(true);android.widget.ImageView image=new android.widget.ImageView(this);image.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);image.setContentDescription(item.name);viewer.addView(image,new FrameLayout.LayoutParams(-1,-1));root.addView(viewer,new LinearLayout.LayoutParams(-1,0,1f));loadDupThumb(image,item,1536,generation);
         final float[] zoom={1f},last={0,0},start={0,0};final boolean[] multi={false};
         android.view.ScaleGestureDetector pinch=new android.view.ScaleGestureDetector(this,new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener(){@Override public boolean onScale(android.view.ScaleGestureDetector d){zoom[0]=Math.max(1f,Math.min(4f,zoom[0]*d.getScaleFactor()));image.setScaleX(zoom[0]);image.setScaleY(zoom[0]);if(zoom[0]<=1.01f){image.setTranslationX(0);image.setTranslationY(0);}return true;}});
@@ -2518,6 +2519,7 @@ public final class MainActivity extends Activity {
         String id=item.uri.toString();LinearLayout actions=row();TextView keep=centered("",13,BLUE,600),select=centered("",13,Color.WHITE,600);Runnable sync=()->{keep.setText(tr(item.protectedItem?"Protected":shotKeep.contains(id)?"Remove keep mark":"Keep"));keep.setEnabled(!item.protectedItem);select.setText(tr(shotSelected.contains(id)?"Deselect":"Select"));select.setEnabled(manualShotEligible(item));select.setAlpha(manualShotEligible(item)?1:.45f);};
         tap(keep,PALE,12,()->{if(item.protectedItem)return;if(!shotKeep.remove(id)){shotKeep.add(id);shotSelected.remove(id);}sync.run();});tap(select,BLUE,12,()->{toggleManualShot(item);sync.run();});weight(actions,keep);gap(actions,8);weight(actions,select);add(root,actions,-1,dp(48));sync.run();
         shotPage=index/24;shotPreviewSheet.setWorkspace(tr("Screenshot preview"),root,()->{dismissShotPreviewSheet();showRealScreenshots();},false);
+        if(!shotPreviewSheet.isShowing()){shotPreviewSheet.show();if(shotPreviewSheet.getWindow()!=null)UiKit.systemBars(shotPreviewSheet.getWindow(),WHITE,dark);}
     }
     private LinearLayout shotTile(SmartMediaScan.Item item,int generation,Runnable changed){
         LinearLayout tile=column();tile.setBackground(round(WHITE,12));tile.setClipToOutline(true);String id=item.uri.toString();
