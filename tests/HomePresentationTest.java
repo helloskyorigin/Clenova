@@ -14,6 +14,10 @@ public final class HomePresentationTest {
         check(HomePresentation.columns(320,1f)==1);
         check(HomePresentation.columns(360,1f)==2);
         check(HomePresentation.columns(393,1.3f)==1);
+        check(HomePresentation.refreshStatus(true,true,false,true).equals("Updating device data…"));
+        check(HomePresentation.refreshStatus(true,false,false,true).equals("Updating device data…"));
+        check(HomePresentation.refreshStatus(false,false,true,true).startsWith("Storage unavailable"));
+        check(HomePresentation.refreshStatus(false,true,true,false).equals("Read from your device"));
         check(HomePresentation.status(false,false,true).equals("Reading device data"));
         check(HomePresentation.status(false,true,true).startsWith("Storage unavailable"));
         check(HomePresentation.status(true,true,true).startsWith("Limited overview"));
