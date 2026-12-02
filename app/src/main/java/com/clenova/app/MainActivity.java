@@ -1762,7 +1762,7 @@ public final class MainActivity extends Activity {
         tap(prev,WHITE,12,previous);prev.setEnabled(page>0);prev.setAlpha(page>0?1:.45f);tap(forward,WHITE,12,next);forward.setEnabled(page+1<pages);forward.setAlpha(page+1<pages?1:.45f);
         weight(pager,prev);weight(pager,centered((page+1)+" / "+pages,12,GRAY,500));weight(pager,forward);add(body,pager,-1,dp(48));
     }
-    private LinearLayout premiumDuplicateTile(SmartMediaScan.Item item,int generation,Runnable changed,Runnable preview,java.util.List<Runnable> visibleMarks){
+    private LinearLayout premiumDuplicateTile(SmartMediaScan.Item item,int generation,Runnable changed,java.util.List<Runnable> visibleMarks,Runnable preview){
         LinearLayout tile=column();FluidCleanOverlay.mark(tile,item.uri.toString());FrameLayout frame=new FrameLayout(this);frame.setBackground(round(PALE,10));frame.setClipToOutline(true);
         android.widget.ImageView image=new android.widget.ImageView(this);image.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);image.setContentDescription(item.name);image.setOnClickListener(v->preview.run());frame.addView(image,new FrameLayout.LayoutParams(-1,-1));loadDupThumb(image,item,256,generation);
         TextView check=centered("",12,BLUE,700);FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(dp(44),dp(44),Gravity.TOP|Gravity.END);frame.addView(check,p);
@@ -2077,7 +2077,7 @@ public final class MainActivity extends Activity {
         tap(clean,BLUE,UiPolish.BUTTON_RADIUS,()->showManualSimilarApproval(0));FluidCleanOverlay.markAction(clean);clean.setContentDescription(tr("Clean"));footer.addView(clean,new LinearLayout.LayoutParams(0,dp(52),1));add(root,footer,-1,-2);space(root,5);add(root,centered("Similar photos are not identical. Review your selection.",11,GRAY,400),-1,-2);
         visibleMarks.add(update);update.run();presentManualWorkspace(root,"Similar photos",false,false,this::leaveRealSimilar,"similar:"+realSimilarPage);
     }
-    private LinearLayout premiumSimilarTile(SimilarPhotoScan.Group group,SmartMediaScan.Item item,int generation,Runnable changed,Runnable preview,java.util.List<Runnable> visibleMarks){
+    private LinearLayout premiumSimilarTile(SimilarPhotoScan.Group group,SmartMediaScan.Item item,int generation,Runnable changed,java.util.List<Runnable> visibleMarks,Runnable preview){
         LinearLayout tile=column();FluidCleanOverlay.mark(tile,item.uri.toString());FrameLayout frame=new FrameLayout(this);frame.setBackground(round(PALE,10));frame.setClipToOutline(true);
         android.widget.ImageView image=new android.widget.ImageView(this);image.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);image.setContentDescription(item.name);image.setOnClickListener(v->preview.run());frame.addView(image,new FrameLayout.LayoutParams(-1,-1));loadDupThumb(image,item,256,generation);
         TextView check=centered("",12,BLUE,700);FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(dp(44),dp(44),Gravity.TOP|Gravity.END);frame.addView(check,p);
