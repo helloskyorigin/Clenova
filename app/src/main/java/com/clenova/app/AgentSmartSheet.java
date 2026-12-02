@@ -84,6 +84,7 @@ final class AgentSmartSheet extends Dialog {
         panel.setPadding(dp(UiPolish.gutter(activity.getResources().getConfiguration().screenWidthDp)),dp(8),dp(UiPolish.gutter(activity.getResources().getConfiguration().screenWidthDp)),dp(12));
         handle.setVisibility(View.GONE);handle.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         hideExpandControl();closeControl.setText("‹");closeControl.setContentDescription(backLabel);
+        header.removeView(closeControl);header.addView(closeControl,0,new LinearLayout.LayoutParams(dp(48),dp(48)));
         panel.setLayoutParams(new FrameLayout.LayoutParams(-1,-1,Gravity.TOP));
         // Opaque window prevents the previous workspace showing through during a resize.
         Window w=getWindow();if(w!=null)w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(colors.card));
