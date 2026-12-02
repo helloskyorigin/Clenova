@@ -2843,7 +2843,7 @@ public final class MainActivity extends Activity {
         Runnable back=()->{dismissLargeDetailSheet();showDownloads();};if(item.type!=DownloadFiles.APK){TextView open=centered("Open file",14,BLUE,600);tap(open,BG,12,()->{dismissLargeDetailSheet();openDownloadFile(item);});add(body,open,-1,dp(44));}
         String id=item.uri.toString();LinearLayout actions=row();TextView keep=centered("",13,BLUE,600),select=centered("",13,Color.WHITE,600);Runnable sync=()->{keep.setText(tr(item.protectedItem?"Protected":downloadKeep.contains(downloadKeepKey(item))?"Remove keep mark":"Keep"));keep.setEnabled(!item.protectedItem);select.setText(tr(!item.canDelete?"Read-only":downloadSelected.contains(id)?"Deselect":"Select"));select.setEnabled(downloadEligible(item));select.setAlpha(downloadEligible(item)?1:.45f);};
         tap(keep,PALE,12,()->{if(item.protectedItem)return;if(!downloadKeep.remove(downloadKeepKey(item))){downloadKeep.add(downloadKeepKey(item));downloadSelected.remove(id);}sync.run();});tap(select,BLUE,12,()->{if(!downloadEligible(item)||downloadsBusy)return;if(!downloadSelected.remove(id)){if(downloadSelected.size()>=DownloadFiles.DELETE_LIMIT){folderToast("Select up to 50 files at a time");return;}downloadSelected.add(id);}sync.run();});weight(actions,keep);gap(actions,8);weight(actions,select);add(root,actions,-1,dp(48));sync.run();
-        sheet.setOnDismissListener(d->{if(largeDetailSheet==sheet){largeDetailSheet=null;if(!isDestroyed()&&!isFinishing()&&manualLargeWorkspace()&&duplicateSheet!=null&&overviewForeground)showDownloads();}});sheet.show();if(sheet.getWindow()!=null)UiKit.systemBars(sheet.getWindow(),WHITE,dark);sheet.setWorkspace(tr("File details"),root,back,false);
+        sheet.setOnDismissListener(d->{if(largeDetailSheet==sheet){largeDetailSheet=null;if(!isDestroyed()&&!isFinishing()&&manualLargeWorkspace()&&duplicateSheet!=null&&overviewForeground)showDownloads();}});sheet.setWorkspace(tr("File details"),root,back,false);sheet.show();if(sheet.getWindow()!=null)UiKit.systemBars(sheet.getWindow(),WHITE,dark);
     }
     private void showDownloadSheet(DownloadFiles.Item item){
         if(manualLargeWorkspace()){showManualLargeDetails(item);return;}
@@ -3038,7 +3038,7 @@ public final class MainActivity extends Activity {
         TextView open=centered("Open app",14,BLUE,600);tap(open,BG,12,()->{dismissUnusedDetailSheet();openUnusedTarget(item,false);});add(body,open,-1,dp(44));
         LinearLayout actions=row();TextView keep=centered("",13,BLUE,600),select=centered("",13,Color.WHITE,600);Runnable sync=()->{boolean locked=unusedKeep.contains(item.pkg);keep.setText(tr(locked?"Remove keep mark":"Keep"));select.setText(tr(unusedSelected.contains(item.pkg)?"Deselect":"Select"));select.setEnabled(!locked);select.setAlpha(locked?.45f:1f);};
         tap(keep,PALE,12,()->{if(!unusedKeep.remove(item.pkg)){unusedKeep.add(item.pkg);unusedSelected.remove(item.pkg);}sync.run();});tap(select,BLUE,12,()->{if(unusedKeep.contains(item.pkg)||manualUninstallActive||unusedUninstallPending||verifyingCleanup)return;toggleManualUnused(item);sync.run();});weight(actions,keep);gap(actions,8);weight(actions,select);add(root,actions,-1,dp(48));sync.run();
-        sheet.setOnDismissListener(d->{if(unusedDetailSheet==sheet){unusedDetailSheet=null;if(!isDestroyed()&&!isFinishing()&&manualUnused&&duplicateSheet!=null&&overviewForeground&&!manualUninstallActive&&!unusedUninstallPending&&!verifyingCleanup)showUnusedApps();}});sheet.show();if(sheet.getWindow()!=null)UiKit.systemBars(sheet.getWindow(),WHITE,dark);sheet.setWorkspace(tr("App details"),root,()->{dismissUnusedDetailSheet();showUnusedApps();},false);
+        sheet.setOnDismissListener(d->{if(unusedDetailSheet==sheet){unusedDetailSheet=null;if(!isDestroyed()&&!isFinishing()&&manualUnused&&duplicateSheet!=null&&overviewForeground&&!manualUninstallActive&&!unusedUninstallPending&&!verifyingCleanup)showUnusedApps();}});sheet.setWorkspace(tr("App details"),root,()->{dismissUnusedDetailSheet();showUnusedApps();},false);sheet.show();if(sheet.getWindow()!=null)UiKit.systemBars(sheet.getWindow(),WHITE,dark);
     }
     private void showUnusedSheet(UnusedAppScan.Item item){
         if(manualUnused){showManualUnusedDetails(item);return;}
@@ -4634,9 +4634,8 @@ public final class MainActivity extends Activity {
         storageSheet=sheet;storageSheetContent=new StorageSheetContent(sheet.body());
         sheet.addHeaderAction("refresh",tr("Refresh storage"),this::refreshStorageDetails);
         sheet.setOnDismissListener(d->{if(storageSheet==sheet){storageSheet=null;storageSheetContent=null;storageVisible=false;}});
-        sheet.show();if(sheet.getWindow()!=null)UiKit.systemBars(sheet.getWindow(),WHITE,dark);
         storageSheetContent.refresh(overview());
-        sheet.body().post(()->{if(storageSheet==sheet&&storageSheetContent!=null)storageSheetContent.refresh(overview());});
+        sheet.show();if(sheet.getWindow()!=null)UiKit.systemBars(sheet.getWindow(),WHITE,dark);
         if(deviceOverview==null)beginOverview(false);
     }
     private void refreshStorageDetails(){
@@ -5352,7 +5351,7 @@ public final class MainActivity extends Activity {
         // Do not silently cancel an active Agent request when selecting another tab.
         if(agentBusy()){folderToast("Cancel the current task first");return;}
         if(target==NavigationPresentation.HOME)showHome();
-        else if(target==NavigationPresentation.AGENT)showAgent();
+        else if(target==NavigationPresentation.AGENT){agentTransition=false;showAgent();}
         else if(target==NavigationPresentation.TOOLS)showTools();
         animateTabContent();
     }
