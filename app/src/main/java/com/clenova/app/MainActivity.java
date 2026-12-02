@@ -1689,10 +1689,11 @@ public final class MainActivity extends Activity {
         if(duplicateSheet==null){
             if(!toolsVisible||toolsScroll==null||!toolsScroll.isAttachedToWindow()){toolsVisible=true;cleanVisible=false;agentVisible=false;setContentView(toolsScreen());final ScrollView scroll=toolsScroll;scroll.post(()->scroll.scrollTo(0,toolsScrollY));}
             AgentSmartSheet sheet=new AgentSmartSheet(this,7,tr(title),dark,navigationMotion(),full,tr("Expand sheet"),tr("Collapse sheet"),tr("Close sheet"));
-            duplicateSheet=sheet;sheet.show();if(sheet.getWindow()!=null)UiKit.systemBars(sheet.getWindow(),WHITE,dark);
+            duplicateSheet=sheet;sheet.useFullScreen(tr("Back"));
         }
         if(oldHeader&&root.getChildCount()>0)root.removeViewAt(0);
         root.setBackgroundColor(WHITE);root.setPadding(0,0,0,0);duplicateSheet.setWorkspace(tr(title),root,back,full);
+        if(!duplicateSheet.isShowing()){duplicateSheet.show();if(duplicateSheet.getWindow()!=null)UiKit.systemBars(duplicateSheet.getWindow(),WHITE,dark);}
     }
     private void closeDuplicateTool(){if(dupTrashPending||verifyingCleanup)return;if(duplicateRechecking){cancelDuplicateSafety();return;}if(runningScan!=null){runningScan.cancel();runningScan=null;}clearScanRequest();showTools();}
     private void refreshDuplicates(){if(runningScan!=null||dupTrashPending||verifyingCleanup)return;scanResult=null;realDupVisible=false;openRealDuplicates(false);}
@@ -2073,7 +2074,7 @@ public final class MainActivity extends Activity {
         if(isDestroyed()||isFinishing()||duplicateSheet==null||!duplicateSheet.isShowing())return;
         if(similarPreviewSheet==null){
             AgentSmartSheet sheet=new AgentSmartSheet(this,7,tr("Photo preview"),dark,navigationMotion(),false,tr("Expand sheet"),tr("Collapse sheet"),tr("Close sheet"));
-            similarPreviewSheet=sheet;sheet.setOnDismissListener(d->{if(similarPreviewSheet==sheet){similarPreviewSheet=null;if(!isDestroyed()&&!isFinishing()&&duplicateSheet!=null&&overviewForeground){if(manualSimilar)showRealSimilar();else if(manualDuplicates)showRealDuplicates();}}});sheet.show();if(sheet.getWindow()!=null)UiKit.systemBars(sheet.getWindow(),WHITE,dark);
+            similarPreviewSheet=sheet;sheet.useFullScreen(tr("Back"));sheet.setOnDismissListener(d->{if(similarPreviewSheet==sheet){similarPreviewSheet=null;if(!isDestroyed()&&!isFinishing()&&duplicateSheet!=null&&overviewForeground){if(manualSimilar)showRealSimilar();else if(manualDuplicates)showRealDuplicates();}}});sheet.show();if(sheet.getWindow()!=null)UiKit.systemBars(sheet.getWindow(),WHITE,dark);
         }
         content.setBackgroundColor(WHITE);content.setPadding(0,0,0,0);
         // Keep the preview detent when paging or changing selection; only a new preview starts at half height.
@@ -2288,7 +2289,7 @@ public final class MainActivity extends Activity {
     private void showManualVideoPreview(SmartMediaScan.Item item){
         if(duplicateSheet==null||!duplicateSheet.isShowing()||isFinishing()||isDestroyed()||dupTrashPending||verifyingCleanup||!overviewForeground||!ToolAccess.has(this,ToolAccess.VIDEOS))return;
         dismissVideoPreviewSheet();realVideoPreview=true;realVideoReview=false;LinearLayout root=column(),body=scanBody(root);body.setPadding(0,dp(4),0,dp(8));root.setBackgroundColor(WHITE);
-        AgentSmartSheet sheet=new AgentSmartSheet(this,7,tr("Video preview"),dark,navigationMotion(),false,tr("Expand sheet"),tr("Collapse sheet"),tr("Close sheet"));videoPreviewSheet=sheet;
+        AgentSmartSheet sheet=new AgentSmartSheet(this,7,tr("Video preview"),dark,navigationMotion(),false,tr("Expand sheet"),tr("Collapse sheet"),tr("Close sheet"));videoPreviewSheet=sheet;sheet.useFullScreen(tr("Back"));
         android.widget.VideoView player=new android.widget.VideoView(this);activeVideoPlayer=player;sheet.setOnDismissListener(d->{if(videoPreviewSheet==sheet){videoPreviewSheet=null;stopRealVideo();realVideoPreview=false;if(!isDestroyed()&&!isFinishing()&&manualVideos&&duplicateSheet!=null&&overviewForeground)showRealVideos();}});
         FrameLayout frame=new FrameLayout(this);frame.setBackground(round(Color.BLACK,12));frame.setClipToOutline(true);frame.addView(player,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));add(body,frame,-1,dp(180));space(body,6);
         LinearLayout controls=row();TextView play=centered("Play",13,BLUE,600);play.setEnabled(false);add(controls,play,dp(64),dp(44));android.widget.SeekBar seek=new android.widget.SeekBar(this);seek.setProgressTintList(ColorStateList.valueOf(BLUE));seek.setThumbTintList(ColorStateList.valueOf(BLUE));seek.setEnabled(false);seek.setContentDescription(tr("Video position"));weight(controls,seek);TextView elapsed=txt("00:00 / "+videoDuration(item.duration),11,GRAY,500);add(controls,elapsed,-2,-2);activeVideoSeek=seek;activeVideoPlay=play;add(body,controls,-1,-2);
@@ -2312,7 +2313,7 @@ public final class MainActivity extends Activity {
         Runnable back=()->{dismissVideoPreviewSheet();showRealVideos();};String id=item.uri.toString();LinearLayout actions=row();TextView keep=centered("",13,BLUE,600),select=centered("",13,Color.WHITE,600);
         Runnable sync=()->{keep.setText(tr(item.protectedItem?"Protected":realVideoKeep.contains(id)?"Remove keep mark":"Keep"));keep.setEnabled(!item.protectedItem);select.setText(tr(realVideoSelected.contains(id)?"Deselect":"Select"));select.setEnabled(manualVideoSelectable(item));select.setAlpha(manualVideoSelectable(item)?1:.45f);};
         tap(keep,PALE,12,()->{if(item.protectedItem)return;if(!realVideoKeep.remove(id)){realVideoKeep.add(id);realVideoSelected.remove(id);}sync.run();});tap(select,BLUE,12,()->{toggleManualVideo(item);sync.run();});weight(actions,keep);gap(actions,8);weight(actions,select);add(root,actions,-1,dp(48));sync.run();
-        sheet.show();if(sheet.getWindow()!=null)UiKit.systemBars(sheet.getWindow(),WHITE,dark);sheet.setWorkspace(tr("Video preview"),root,back,false);try{player.setVideoURI(item.uri);}catch(RuntimeException e){play.setText(tr("Unavailable"));play.setEnabled(false);seek.setEnabled(false);}
+        sheet.setWorkspace(tr("Video preview"),root,back,false);sheet.show();if(sheet.getWindow()!=null)UiKit.systemBars(sheet.getWindow(),WHITE,dark);try{player.setVideoURI(item.uri);}catch(RuntimeException e){play.setText(tr("Unavailable"));play.setEnabled(false);seek.setEnabled(false);}
     }
     private void showRealVideoPreview(SmartMediaScan.Item item){
         if(manualVideos&&homePhotoCategory==0){showManualVideoPreview(item);return;}
@@ -2505,7 +2506,7 @@ public final class MainActivity extends Activity {
     private void showManualShotPreview(java.util.List<SmartMediaScan.Item> items,int index){
         if(scanResult==null||index<0||index>=items.size()||duplicateSheet==null||!duplicateSheet.isShowing()||isFinishing()||isDestroyed()||runningScan!=null||dupTrashPending||verifyingCleanup||!overviewForeground||!ToolAccess.has(this,ToolAccess.PHOTOS))return;
         SmartMediaScan.Item item=items.get(index);realShotPreview=true;realShotReview=false;int generation=nextThumbGeneration();LinearLayout root=column();root.setBackgroundColor(WHITE);
-        if(shotPreviewSheet==null){shotPreviewSheet=new AgentSmartSheet(this,7,tr("Screenshot preview"),dark,navigationMotion(),false,tr("Expand sheet"),tr("Collapse sheet"),tr("Close sheet"));final AgentSmartSheet sheet=shotPreviewSheet;sheet.setOnDismissListener(d->{if(shotPreviewSheet==sheet){shotPreviewSheet=null;realShotPreview=false;if(!isDestroyed()&&!isFinishing()&&manualShots&&duplicateSheet!=null&&overviewForeground)showRealScreenshots();}});shotPreviewSheet.show();if(shotPreviewSheet.getWindow()!=null)UiKit.systemBars(shotPreviewSheet.getWindow(),WHITE,dark);}
+        if(shotPreviewSheet==null){shotPreviewSheet=new AgentSmartSheet(this,7,tr("Screenshot preview"),dark,navigationMotion(),false,tr("Expand sheet"),tr("Collapse sheet"),tr("Close sheet"));final AgentSmartSheet sheet=shotPreviewSheet;sheet.useFullScreen(tr("Back"));sheet.setOnDismissListener(d->{if(shotPreviewSheet==sheet){shotPreviewSheet=null;realShotPreview=false;if(!isDestroyed()&&!isFinishing()&&manualShots&&duplicateSheet!=null&&overviewForeground)showRealScreenshots();}});shotPreviewSheet.show();if(shotPreviewSheet.getWindow()!=null)UiKit.systemBars(shotPreviewSheet.getWindow(),WHITE,dark);}
         FrameLayout viewer=new FrameLayout(this);viewer.setBackground(round(BG,12));viewer.setClipToOutline(true);android.widget.ImageView image=new android.widget.ImageView(this);image.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);image.setContentDescription(item.name);viewer.addView(image,new FrameLayout.LayoutParams(-1,-1));root.addView(viewer,new LinearLayout.LayoutParams(-1,0,1f));loadDupThumb(image,item,1536,generation);
         final float[] zoom={1f},last={0,0},start={0,0};final boolean[] multi={false};
         android.view.ScaleGestureDetector pinch=new android.view.ScaleGestureDetector(this,new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener(){@Override public boolean onScale(android.view.ScaleGestureDetector d){zoom[0]=Math.max(1f,Math.min(4f,zoom[0]*d.getScaleFactor()));image.setScaleX(zoom[0]);image.setScaleY(zoom[0]);if(zoom[0]<=1.01f){image.setTranslationX(0);image.setTranslationY(0);}return true;}});
@@ -4884,13 +4885,13 @@ public final class MainActivity extends Activity {
         }
         if(homePlanSheet==null){
             AgentSmartSheet sheet=new AgentSmartSheet(this,7,tr(title),dark,navigationMotion(),homePlanExpanded||full,tr("Expand sheet"),tr("Collapse sheet"),tr("Close sheet"));
-            homePlanSheet=sheet;sheet.hideExpandControl();
+            homePlanSheet=sheet;sheet.useFullScreen(tr("Back"));
             sheet.setOnDismissListener(d->{if(homePlanSheet==sheet){homePlanSheet=null;if(!homePlanClosing){clearHomePhotoPlan();homePlanVisible=false;homePlanExpanded=false;scanResult=null;}}});
-            sheet.show();if(sheet.getWindow()!=null)UiKit.systemBars(sheet.getWindow(),WHITE,dark);
         }
         if(oldHeader&&content.getChildCount()>0)content.removeViewAt(0);
         content.setBackgroundColor(WHITE);content.setPadding(0,0,0,0);
         homePlanSheet.setWorkspace(tr(title),content,this::closeHomeWorkspace,full);
+        if(!homePlanSheet.isShowing()){homePlanSheet.show();if(homePlanSheet.getWindow()!=null)UiKit.systemBars(homePlanSheet.getWindow(),WHITE,dark);}
     }
     private void showHomePlan(){
         if(homePlanSheet==null&&dashboardView instanceof HomeDashboard){
