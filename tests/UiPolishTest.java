@@ -46,6 +46,13 @@ public final class UiPolishTest {
         check(UiPolish.agentComposerLines(800,1.6f)==2);
         check(UiPolish.agentInstructionSize(1.3f)==18);
         check(UiPolish.agentInstructionSize(1f)==20);
+        check(UiPolish.mediaPreviewHeight(393,800,1f,false)==384);
+        check(UiPolish.mediaPreviewHeight(393,800,1f,true)==235);
+        check(UiPolish.mediaPreviewHeight(320,400,1.3f,false)==160);
+        check(UiPolish.mediaPreviewHeight(800,300,1.5f,true)==120);
+        check(UiPolish.mediaPreviewHeight(600,1200,1f,false)==440);
+        check(UiPolish.mediaPreviewHeight(0,0,1f,true)==1);
+        System.out.println("Media viewport policy passed");
         System.out.println("Agent responsive layout policy passed");
 
     }
