@@ -367,7 +367,7 @@ public final class MainActivity extends Activity {
         overviewCapacity=null;if(data.storageKnown()){DeviceOverview.Snapshot copy=new DeviceOverview.Snapshot();copy.total=data.total;copy.free=data.free;overviewCapacity=copy;}
     }
     private DeviceOverview.Snapshot displayedCapacity(DeviceOverview.Snapshot data){return overviewRefreshing&&overviewCapacity!=null?overviewCapacity:data;}
-    private String overviewStatus(DeviceOverview.Snapshot data){return overviewRefreshing?"Updating device data…":HomePresentation.status(data.storageKnown(),data.finished,data.partial());}
+    private String overviewStatus(DeviceOverview.Snapshot data){return HomePresentation.refreshStatus(overviewRefreshing,data.storageKnown(),data.finished,data.partial());}
     @Override public void onCreate(Bundle state) {
         setTheme(R.style.ClenovaTheme);
         super.onCreate(state);
