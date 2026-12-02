@@ -77,8 +77,6 @@ wait_label home_after_cancel 'content-desc="Tools"'
 tap home_after_cancel Tools
 wait_label tools 'Screenshots'
 tap tools Screenshots
-wait_label shot_gallery 'Expand sheet'
-tap shot_gallery 'Expand sheet'
 wait_label shot_gallery 'clenova-screenshot-qa-a.png, Not selected'
 wait_label shot_gallery 'clenova-screenshot-qa-b.png, Not selected'
 if grep -Fq 'clenova-screenshot-qa-control.png' build/tools-final-evidence/screenshot-fixture/shot_gallery.xml; then echo 'Outside-folder image listed' >&2; exit 1; fi
@@ -91,10 +89,9 @@ tap shot_preview Keep
 wait_label shot_preview 'Remove keep mark'
 adb shell input keyevent 4
 wait_label shot_gallery "$keep, Protected"
-# Preview dismissal may restore the gallery at its previous detent.
-if grep -Fq 'content-desc="Expand sheet"' build/tools-final-evidence/screenshot-fixture/shot_gallery.xml; then
-  tap shot_gallery 'Expand sheet'
-  wait_label shot_gallery "$keep, Protected"
+# Gallery is a fixed full-screen workspace after preview dismissal.
+if grep -Eq 'content-desc="(Expand|Collapse) sheet"' build/tools-final-evidence/screenshot-fixture/shot_gallery.xml; then
+  echo 'Unexpected gallery detent' >&2; exit 1
 fi
 tap shot_gallery "$remove, Not selected"
 wait_label shot_selected '1 selected'
