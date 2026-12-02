@@ -53,8 +53,6 @@ for attempt in $(seq 1 7); do
 done
 has tools 'Unused apps'
 tap tools 'Unused apps'
-wait_label denied 'Expand sheet'
-tap denied 'Expand sheet'
 wait_label denied 'Usage access required'
 wait_label denied 'Open Usage Access settings'
 # Grant only via emulator AppOps; real device access still requires user consent.
