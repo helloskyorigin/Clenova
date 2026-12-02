@@ -81,20 +81,15 @@ route(){
   local key="$1" tile="$2" heading="$3" action="$4" disabled="$5"
   find_tile "$key-entry" "$tile"
   tap "$key-entry" "$tile"
+  wait_for "$key-screen" "$action"
+  has "$key-screen" "$heading"
+  check_inner "$key-screen" "$disabled"
   if [[ "$key" =~ ^(duplicates|similar|videos|screenshots|large-files|unused|unused-allowed)$ ]]; then
-    wait_for "$key-half" 'Expand sheet'
-    has "$key-half" "$heading"
-    tap "$key-half" 'Expand sheet'
-    wait_for "$key-expanded" 'Collapse sheet'
-    wait_for "$key-screen" "$action"
-    has "$key-screen" "$heading"
-    check_inner "$key-screen" "$disabled"
-    tap "$key-screen" 'Collapse sheet'
-    wait_for "$key-collapsed" 'Expand sheet'
-  else
-    wait_for "$key-screen" "$action"
-    has "$key-screen" "$heading"
-    check_inner "$key-screen" "$disabled"
+    has "$key-screen" Back
+    if has "$key-screen" 'Expand sheet' 2>/dev/null || has "$key-screen" 'Collapse sheet' 2>/dev/null; then
+      echo "Unexpected drag detent in full-screen workspace: $key" >&2
+      return 1
+    fi
   fi
   adb shell input keyevent 4
   wait_for "$key-return" 'Tools, selected'
