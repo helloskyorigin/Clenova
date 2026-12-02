@@ -49,6 +49,7 @@ final class UiPolish {
     private static double linear(int value){double v=value/255d;return v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4);}
     static double contrast(int a,int b){double x=luminance(a),y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);}
     static boolean compactHeight(int heightDp,float fontScale){return heightDp<620||fontScale>=1.3f;}
+    static int mediaGridColumns(int widthDp,float fontScale){return widthDp<360||fontScale>=1.3f?2:3;}
     static int mediaPreviewHeight(int widthDp,int heightDp,float fontScale,boolean video){
         int height=Math.max(1,heightDp),width=Math.max(1,widthDp);
         int budget=Math.max(1,(int)(height*(fontScale>=1.3f?.40f:.48f)));
