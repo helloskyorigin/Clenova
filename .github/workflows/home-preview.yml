@@ -211,7 +211,7 @@ jobs:
         if: success()
         run: |
           set -euo pipefail
-          python3 scripts/release-gate.py --manifest app/src/main/AndroidManifest.xml --results build/tools-final-evidence/suites.txt
+          python3 scripts/release-gate.py --manifest app/src/main/AndroidManifest.xml --results build/tools-final-evidence/suites.txt --runtime-logs build/tools-final-evidence
           bash ./gradlew :app:lintRelease :app:assembleRelease :app:bundleRelease
           manifest="$(find app/build/intermediates/merged_manifests/release -name AndroidManifest.xml -print -quit)"
           test -n "$manifest"
@@ -231,6 +231,8 @@ jobs:
           cp app/build/outputs/apk/release/app-release-unsigned.apk build/unsigned-release/
           cp app/build/outputs/bundle/release/app-release.aab build/unsigned-release/
           cp build/tools-final-evidence/suites.txt build/unsigned-release/
+          mkdir -p build/unsigned-release/runtime-logs
+          cp build/tools-final-evidence/*-runtime.log build/unsigned-release/runtime-logs/
           cd build/unsigned-release
           sha256sum *.apk *.aab > SHA256SUMS
           printf 'source_commit=%s\nchannel=unsigned-internal-candidate\n' "$GITHUB_SHA" > BUILD-INFO.txt
