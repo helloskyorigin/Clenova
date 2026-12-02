@@ -1425,10 +1425,12 @@ public final class MainActivity extends Activity {
         android.animation.AnimatorSet animation=new android.animation.AnimatorSet();
         animation.playTogether(android.animation.ObjectAnimator.ofFloat(tile,"scaleX",scale),android.animation.ObjectAnimator.ofFloat(tile,"scaleY",scale));animation.setDuration(duration);return animation;
     }
+    private boolean toolsActivityLaunching;
     private void launchToolsActivity(Class<? extends android.app.Activity> target){
-        if(requestingScan||runningScan!=null||downloadsBusy||unusedUninstallPending||dupTrashPending||verifyingCleanup)return;
+        if(toolsActivityLaunching||!overviewForeground||isFinishing()||isDestroyed()||requestingScan||runningScan!=null||downloadsBusy||unusedUninstallPending||dupTrashPending||verifyingCleanup)return;
         if(toolsScroll!=null)toolsScrollY=toolsScroll.getScrollY();
-        try{startActivity(new android.content.Intent(this,target));}catch(android.content.ActivityNotFoundException e){folderToast("Tool unavailable");}
+        toolsActivityLaunching=true;
+        try{startActivity(new android.content.Intent(this,target));}catch(android.content.ActivityNotFoundException|SecurityException e){toolsActivityLaunching=false;folderToast("Tool unavailable");}
     }
     // Landing-only phase: retain the working legacy cleanup entry and existing feature internals.
     private void openExistingCleanTool(int category){
@@ -3557,7 +3559,7 @@ public final class MainActivity extends Activity {
     @Override protected void onPause(){suspendAgentForeground();if(manualUnused&&manualUninstallActive&&!unusedUninstallPending&&!verifyingCleanup&&unusedSignal!=null){stopManualUninstall();}if(manualShots&&realShotReview&&runningScan!=null&&!dupTrashPending&&!verifyingCleanup){runningScan.cancel();runningScan=null;realShotReview=false;showRealScreenshots();}if(activeVideoPlayer!=null){if(activeVideoTick!=null&&activeVideoSeek!=null)activeVideoSeek.removeCallbacks(activeVideoTick);try{activeVideoPlayer.pause();}catch(RuntimeException ignored){}if(activeVideoPlay!=null)activeVideoPlay.setText(tr("Play"));}if(manualVideos&&realVideoReview&&runningScan!=null&&!dupTrashPending&&!verifyingCleanup){runningScan.cancel();runningScan=null;realVideoReview=false;showRealVideos();}if(manualSimilar&&realSimilarReview&&runningScan!=null&&!dupTrashPending&&!verifyingCleanup){runningScan.cancel();runningScan=null;realSimilarReview=false;showRealSimilar();}if(duplicateRechecking){if(runningScan!=null){runningScan.cancel();runningScan=null;}duplicateRechecking=false;realDupReview=false;scanResult=null;realDupSelected.clear();showTools();}if(homePlanRechecking){if(runningScan!=null)runningScan.cancel();runningScan=null;homePlanRechecking=false;clearHomeSafetyOverlay();clearHomePhotoPlan();showHomePlan();}splashHandler.removeCallbacks(finishSplash);if(onboardingIntro!=null)onboardingIntro.setActive(false);if(onboardingUnified!=null)onboardingUnified.setActive(false);if(onboardingAutopilot!=null)onboardingAutopilot.setActive(false);if(onboardingAgent!=null)onboardingAgent.setActive(false);
         overviewForeground=false;overviewRefreshing=false;overviewCapacity=null;if(dashboardView instanceof HomeDashboard)((HomeDashboard)dashboardView).clearPreviews();stopOverviewObserver();overviewHandler.removeCallbacks(finishPreparation);cancelOverview();deviceOverview=null;preparationReady=false;super.onPause();}
     @Override protected void onResume(){
-        super.onResume();AutopilotScheduler.reconcile(this,prefs);overviewForeground=true;observeOverview();
+        super.onResume();toolsActivityLaunching=false;AutopilotScheduler.reconcile(this,prefs);overviewForeground=true;observeOverview();
         if(videoPreviewSheet!=null&&activeVideoPlayer!=null){if(!ToolAccess.has(this,ToolAccess.VIDEOS)){dismissVideoPreviewSheet();scanResult=null;openRealVideos(false);}else if(activeVideoPrepared&&activeVideoSeek!=null&&activeVideoTick!=null){activeVideoSeek.removeCallbacks(activeVideoTick);activeVideoSeek.post(activeVideoTick);}}
         if(onboardingIntro!=null)onboardingIntro.setActive(true);
         if(onboardingUnified!=null)onboardingUnified.setActive(true);
@@ -4633,7 +4635,7 @@ public final class MainActivity extends Activity {
 
     private Runnable refreshAutopilotScreen;
     private void openHomeAutopilot(boolean expanded){
-        if(autopilotSheet!=null||storageSheet!=null||!(dashboardView instanceof HomeDashboard)||isFinishing()||isDestroyed())return;
+        if(autopilotSheet!=null||storageSheet!=null||homePlanSheet!=null||!(dashboardView instanceof HomeDashboard)||isFinishing()||isDestroyed())return;
         rememberHomeScroll();AgentSmartSheet sheet=new AgentSmartSheet(this,6,tr("Autopilot"),dark,navigationMotion(),expanded,tr("Expand sheet"),tr("Collapse sheet"),tr("Close sheet"));
         autopilotSheet=sheet;sheet.hideExpandControl();populateAutopilot(sheet.body());
         sheet.setOnDismissListener(d->{if(autopilotSheet==sheet){autopilotSheet=null;if(preferencePopup!=null)preferencePopup.dismiss();if(dashboardView instanceof HomeDashboard)((HomeDashboard)dashboardView).refresh();}});
@@ -4744,7 +4746,7 @@ public final class MainActivity extends Activity {
 
     private void openStorage(){openStorage(false);}
     private void openStorage(boolean expanded){
-        if(storageSheet!=null||!(dashboardView instanceof HomeDashboard)||isFinishing()||isDestroyed())return;
+        if(storageSheet!=null||autopilotSheet!=null||homePlanSheet!=null||!(dashboardView instanceof HomeDashboard)||isFinishing()||isDestroyed())return;
         rememberHomeScroll();storageVisible=true;
         AgentSmartSheet sheet=new AgentSmartSheet(this,5,tr("Device storage"),dark,navigationMotion(),expanded,tr("Expand sheet"),tr("Collapse sheet"),tr("Close sheet"));
         storageSheet=sheet;storageSheetContent=new StorageSheetContent(sheet.body());
