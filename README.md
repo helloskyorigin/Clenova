@@ -2,6 +2,14 @@
 
 Current source: native Java Android app with real device overview, permission-scoped media and file review, explicit cleanup approval, local history, Agent and optional private Groq relay, and read-only scheduled Autopilot. No subscription or billing is enabled. Phase 56 focuses on polishing existing screens, branding, resource use and error handling without adding features. Live relay credentials and complete device/runtime verification remain pending. The sections below describe historical implementation milestones; early sample-only descriptions are not the current product status.
 
+## Mission Frontend — six-phase checkpoint
+
+Source changes cover full-screen tool/review navigation, shared sheet motion, manual selection and scroll continuity, task-first Agent presentation, and Home/Settings refresh and responsive layout. Existing native cleanup consent and protected-file checks remain required.
+
+The existing 15 functional emulator suites run with animations disabled. The additional `scripts/frontend-visual-qa.sh` gate enables animation and captures settled Storage sheet detents, Home/Settings/Agent navigation, screenshots, UI hierarchy, crash logs and frame statistics at normal light and compact dark / 1.3 font scale. The unsigned candidate requires both stages to succeed. Artifacts are collected under `build/frontend-evidence`. This does not establish physical-device performance or subjective visual quality.
+
+Before release, install the debug APK matching the recorded source commit and check on a real phone: sheet opening/closing and drag, keyboard resizing, full-screen previews and Back, scroll retention, selection/footer visibility, Agent progress/results/permission resume, Home refresh, dark mode and rotation. Exercise cleanup only on disposable test media and explicitly approve native consent. Record any remaining glitches with screen recording. Do not declare this phase device-verified until evidence exists.
+
 ## Final full-app audit — release checkpoint (2026-12-02)
 
 The five audit areas have source-level fixes on main. **Not production-certified.** The Android build and Clean QA workflow is the authoritative internal-candidate gate: it must pass all 15 disposable-emulator suites, retain each runtime log without a fatal exception, pass source manifest policy, release lint and merged-manifest checks, and produce unsigned APK/AAB artifacts with source commit and SHA-256 checksums. The Agent source and build verification workflow is a supplementary build check, not runtime approval.
