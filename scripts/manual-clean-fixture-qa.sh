@@ -88,6 +88,15 @@ remove="${fixture_roles[1]}"
 [[ "$keep" =~ ^clenova-manual-qa-[ab]\.png$ && "$remove" =~ ^clenova-manual-qa-[ab]\.png$ && "$keep" != "$remove" ]]
 adb shell test -f "$fixture/$keep"
 adb shell test -f "$fixture/$remove"
+# Bulk selection must refresh both visible marks and the sticky footer; the retained copy stays protected.
+tap manual_duplicates 'Select recommended'
+wait_label bulk_selected "$remove, Selected"
+grep -Fq "$keep, Protected" build/tools-final-evidence/manual-fixture/bulk_selected.xml
+grep -Fq '1 selected' build/tools-final-evidence/manual-fixture/bulk_selected.xml
+tap bulk_selected 'Deselect all'
+wait_label manual_duplicates "$remove, Not selected"
+grep -Fq "$keep, Protected" build/tools-final-evidence/manual-fixture/manual_duplicates.xml
+grep -Fq '0 selected' build/tools-final-evidence/manual-fixture/manual_duplicates.xml
 tap manual_duplicates "$remove"
 wait_label manual_photo_preview "Photo preview"
 if grep -Eq 'content-desc="(Expand|Collapse) sheet"' build/tools-final-evidence/manual-fixture/manual_photo_preview.xml; then exit 1; fi
