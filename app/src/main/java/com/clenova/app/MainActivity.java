@@ -2587,8 +2587,9 @@ public final class MainActivity extends Activity {
             tap(groupSelect,BG,8,()->{boolean any=false;for(SmartMediaScan.Item item:members)if(shotSelected.contains(item.uri.toString()))any=true;
                 if(any){for(SmartMediaScan.Item item:members)shotSelected.remove(item.uri.toString());}
                 else{for(SmartMediaScan.Item item:members){if(shotSelected.size()>=ScreenshotApproval.MAX_BATCH)break;if(manualShotEligible(item))shotSelected.add(item.uri.toString());}if(shotSelected.size()>=ScreenshotApproval.MAX_BATCH)folderToast("Select up to 100 screenshots at a time");}refreshManualSelection(visibleMarks);});add(heading,groupSelect,-2,dp(44));add(body,heading,-1,-2);
-            for(int n=start;n<groupEnd;n+=3){LinearLayout tiles=row();tiles.setGravity(Gravity.TOP);
-                for(int col=0;col<3;col++){if(col>0)gap(tiles,5);int index=n+col;if(index>=groupEnd){tiles.addView(new View(this),new LinearLayout.LayoutParams(0,1,1f));continue;}tiles.addView(manualShotTile(visible.get(index),generation,update,visibleMarks),new LinearLayout.LayoutParams(0,-2,1f));}
+            int gridColumns=UiPolish.mediaGridColumns(getResources().getConfiguration().screenWidthDp,getResources().getConfiguration().fontScale);
+            for(int n=start;n<groupEnd;n+=gridColumns){LinearLayout tiles=row();tiles.setGravity(Gravity.TOP);
+                for(int col=0;col<gridColumns;col++){if(col>0)gap(tiles,5);int index=n+col;if(index>=groupEnd){tiles.addView(new View(this),new LinearLayout.LayoutParams(0,1,1f));continue;}tiles.addView(manualShotTile(visible.get(index),generation,update,visibleMarks),new LinearLayout.LayoutParams(0,-2,1f));}
                 add(body,tiles,-1,-2);space(body,5);}
             start=groupEnd;space(body,8);
         }
