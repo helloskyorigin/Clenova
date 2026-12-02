@@ -1,4 +1,4 @@
-name: Agent release verification
+name: Agent source and build verification
 on:
   workflow_dispatch:
   push:
@@ -6,14 +6,24 @@ on:
     paths:
       - 'app/**'
       - 'tests/**'
-      - 'scripts/agent-release-check.sh'
-      - '.github/workflows/agent-release-verification.yml'
+      - 'scripts/**'
+      - 'server/**'
+      - '**/*.gradle'
+      - 'gradle.properties'
+      - 'gradle/**'
+      - 'gradlew*'
+      - '.github/workflows/**'
   pull_request:
     paths:
       - 'app/**'
       - 'tests/**'
-      - 'scripts/agent-release-check.sh'
-      - '.github/workflows/agent-release-verification.yml'
+      - 'scripts/**'
+      - 'server/**'
+      - '**/*.gradle'
+      - 'gradle.properties'
+      - 'gradle/**'
+      - 'gradlew*'
+      - '.github/workflows/**'
 permissions:
   contents: read
 jobs:
@@ -31,8 +41,12 @@ jobs:
         run: bash scripts/agent-release-check.sh
       - name: Android SDK
         run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
-      - name: Build and lint
-        run: bash gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug :app:assembleRelease
+      - name: Source manifest and release gate regression
+        run: |
+          python3 tests/release_gate_test.py
+          python3 scripts/release-gate.py --manifest app/src/main/AndroidManifest.xml
+      - name: Build and lint (not runtime or distribution approval)
+        run: bash gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug :app:lintRelease :app:assembleRelease
       - name: Preserve debug APK and lint reports
         if: always()
         uses: actions/upload-artifact@v4
