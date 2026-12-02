@@ -52,6 +52,12 @@ public final class UiPolishTest {
         check(UiPolish.mediaPreviewHeight(800,300,1.5f,true)==120);
         check(UiPolish.mediaPreviewHeight(600,1200,1f,false)==440);
         check(UiPolish.mediaPreviewHeight(0,0,1f,true)==1);
+        check(UiPolish.mediaGridColumns(359,1f)==2);
+        check(UiPolish.mediaGridColumns(360,1f)==3);
+        check(UiPolish.mediaGridColumns(400,1.3f)==2);
+        check(UiPolish.mediaGridColumns(600,1f)==3);
+        check(UiPolish.contrast(UiPolish.CTA_BLUE,0xffffffff)>=4.5);
+        check(UiPolish.contrast(0xff526078,0xffffffff)>=4.5);
         System.out.println("Media viewport policy passed");
         System.out.println("Agent responsive layout policy passed");
 
