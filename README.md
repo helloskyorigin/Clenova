@@ -2,21 +2,30 @@
 
 Current source: native Java Android app with real device overview, permission-scoped media and file review, explicit cleanup approval, local history, Agent and optional private Groq relay, and read-only scheduled Autopilot. No subscription or billing is enabled. Phase 56 focuses on polishing existing screens, branding, resource use and error handling without adding features. Live relay credentials and complete device/runtime verification remain pending. The sections below describe historical implementation milestones; early sample-only descriptions are not the current product status.
 
+## Final full-app audit — release checkpoint (2026-12-02)
+
+The five audit areas have source-level fixes on main. **Not production-certified.** The Android build and Clean QA workflow is the authoritative internal-candidate gate: it must pass all 15 disposable-emulator suites, retain each runtime log without a fatal exception, pass source manifest policy, release lint and merged-manifest checks, and produce unsigned APK/AAB artifacts with source commit and SHA-256 checksums. The Agent source and build verification workflow is a supplementary build check, not runtime approval.
+
+- Debug APK is for internal testing only. Unsigned artifacts are not distributable releases.
+- Current build uses compile SDK 35 and target SDK 34. For a new Google Play submission, Android API 36 or later is required (effective August 31, 2026; see https://support.google.com/googleplay/android-developer/answer/11926878). Migrate the toolchain and target deliberately, then verify enforced edge-to-edge, system bars, permissions and lifecycle on API 35/36. No untested target bump is made here.
+- Physical-device verification on supported Android versions, production signing, store privacy and media-permission eligibility review remain mandatory before public release. Optional live AI relay remains debug-only and unverified. No billing or publishing is enabled.
+- The Agent smoke test now explicitly exercises the access prompt and cancellation in a disposable emulator while preserving actual Autopilot history; do not interpret it as successful scan/cleanup evidence. Other fixtures cover those paths independently.
+
 ## Agent Phase 12 — Release verification gate
 
 All twelve Agent development phases have source implementations. This does not certify the app for production. The private AI relay remains debug-only; no live relay, billing or public distribution has been verified.
 
-Run the seven dependency-free Agent regression suites with JDK 17:
+Run the nine dependency-free Agent and core regression suites with JDK 17:
 
 ```bash
 bash scripts/agent-release-check.sh
 ```
 
-The **Agent release verification** GitHub Actions workflow runs those suites, builds the debug APK and instrumentation APK, runs Android lint, and builds an unsigned release APK. A green workflow is a build gate, not proof of runtime correctness. Do not publish automatically.
+The **Agent source and build verification** GitHub Actions workflow runs those suites, builds the debug APK and instrumentation APK, runs Android lint, and builds an unsigned release APK. A green workflow is a build gate, not proof of runtime correctness. Do not publish automatically.
 
 Before shipping, record successful tests on Android 11, 13, 14 and 15 (including selected-only access), and Android 8–10 review-only behavior. Use disposable media fixtures and verify protected files, retained duplicate copies, denial/cancellation, stale permissions, rotation/recreation, background interruption, Android Trash consent, and no recovery claim without evidence. Validate all manual tools, actual compression output playback and saving, Autopilot schedule/notification behavior, low-memory conditions, and accessibility in light/dark themes. Exercise the optional relay with test credentials only. Review production signing, target SDK/distribution requirements, privacy disclosures and public listing before release.
 
-The older Agent smoke script assumes that tapping a suggestion leaves a proposal rather than starting a task; its assertions need adjustment for the task-first flow before treating it as a release gate.
+The Agent smoke test was updated during the final audit for the permission-prompt path. Its runtime result remains to be verified.
 
 ## Historical Home design phase
 
