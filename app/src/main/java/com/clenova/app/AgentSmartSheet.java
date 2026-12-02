@@ -62,7 +62,7 @@ final class AgentSmartSheet extends Dialog {
                     if(root.getViewTreeObserver().isAlive())root.getViewTreeObserver().removeOnPreDrawListener(this);
                     if(!isShowing()||closing||opened)return true;
                     opened=true;snap(expanded,false);
-                    if(motionAllowed()){panel.setTranslationY(panel.getHeight());panel.animate().translationY(0).setDuration(UiPolish.STANDARD_MOTION_MS).start();}
+                    if(motionAllowed()){panel.setTranslationY(Math.max(panel.getHeight(),panel.getLayoutParams().height));panel.animate().translationY(0).setDuration(UiPolish.STANDARD_MOTION_MS).start();}
                     return true;
                 }
             });
@@ -77,13 +77,13 @@ final class AgentSmartSheet extends Dialog {
     private boolean motionAllowed(){return motion&&ValueAnimator.areAnimatorsEnabled();}
     /** Select before show(): the page occupies the complete usable window without drag detents.
      * Keep the existing back/approval callbacks and overlay host. */
-    void useFullScreen(){
+    void useFullScreen(String backLabel){
         if(fullScreen)return;
         fullScreen=true;expanded=true;cancelAnimation();panel.animate().cancel();panel.setTranslationY(0);
         shade.setVisibility(View.GONE);root.setBackgroundColor(colors.card);panel.setBackgroundColor(colors.card);
         panel.setPadding(dp(UiPolish.gutter(activity.getResources().getConfiguration().screenWidthDp)),dp(8),dp(UiPolish.gutter(activity.getResources().getConfiguration().screenWidthDp)),dp(12));
         handle.setVisibility(View.GONE);handle.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        hideExpandControl();closeControl.setText("‹");closeControl.setContentDescription(activity.getString(android.R.string.cancel));
+        hideExpandControl();closeControl.setText("‹");closeControl.setContentDescription(backLabel);
         panel.setLayoutParams(new FrameLayout.LayoutParams(-1,-1,Gravity.TOP));
         // Opaque window prevents the previous workspace showing through during a resize.
         Window w=getWindow();if(w!=null)w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(colors.card));
