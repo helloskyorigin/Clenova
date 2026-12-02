@@ -1,6 +1,7 @@
 import importlib.util
 import pathlib
 import unittest
+import tempfile
 
 spec = importlib.util.spec_from_file_location("release_gate", pathlib.Path(__file__).resolve().parents[1] / "scripts/release-gate.py")
 gate = importlib.util.module_from_spec(spec)
@@ -23,6 +24,29 @@ class ReleaseGateTest(unittest.TestCase):
         for extra in (self.passing.splitlines()[0], "unexpected: PASS"):
             with self.assertRaises(ValueError):
                 gate.validate_results(self.passing + "\n" + extra)
+    def test_runtime_logs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = pathlib.Path(tmp)
+            for name in gate.EXPECTED:
+                (directory / (name + "-runtime.log")).write_text("")
+            gate.validate_runtime_logs(directory)
+            crash = directory / "agent-smoke-runtime.log"
+            crash.write_text("FATAL EXCEPTION: main")
+            with self.assertRaises(ValueError):
+                gate.validate_runtime_logs(directory)
+            crash.unlink()
+            with self.assertRaises(ValueError):
+                gate.validate_runtime_logs(directory)
+
+    def test_permission_allowlist(self):
+        for changed in (
+            self.manifest.replace('android:maxSdkVersion="32"', 'android:maxSdkVersion="35"'),
+            self.manifest.replace('<queries>', '<uses-permission android:name="android.permission.CAMERA"/><queries>'),
+            self.manifest.replace('android:allowBackup="false"', 'android:allowBackup="false" android:networkSecurityConfig="@xml/network"'),
+        ):
+            with self.assertRaises(ValueError):
+                gate.validate_manifest(changed)
+
     def test_unsafe_manifest(self):
         for changed in (self.manifest.replace('android:allowBackup="false"', 'android:allowBackup="true"'),
                         self.manifest.replace('android:usesCleartextTraffic="false"', 'android:usesCleartextTraffic="true"'),
