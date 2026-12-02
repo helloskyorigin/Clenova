@@ -993,15 +993,31 @@ public final class MainActivity extends Activity {
         if(agentPermissionPending||agentDeviceJob!=null||agentScan!=null||agentCloudBusy){
             renderAgentWorkingSurface(body);space(body,12);
         }
-        if(!agentVerifiedSuccess&&agentCanRetry()&&latestAgentProposal()<0){space(body,8);LinearLayout retry=card();add(retry,txt("Continue with a fresh check",14,INK,600),-1,-2);space(retry,5);add(retry,txt("The previous check may have been interrupted. No old selection will be reused.",12,GRAY,400),-1,-2);space(retry,8);scanButton(retry,"Retry check",true,this::retryAgentReadOnly);add(body,retry,-1,-2);space(body,10);}
-        if(agentResultCurrent(agentLiveResult)&&!agentBusy()){renderAgentResults(body);space(body,12);}else if(agentVerifiedSuccess&&!agentBusy()){
+        boolean liveResult=agentResultCurrent(agentLiveResult);
+        boolean retryAvailable=!agentVerifiedSuccess&&!liveResult&&agentCanRetry()&&latestAgentProposal()<0;
+        if(retryAvailable){
+            LinearLayout retry=card();retry.setGravity(Gravity.CENTER_HORIZONTAL);
+            add(retry,new LivingAgentOrb(this,AgentOrbState.UNAVAILABLE,true),dp(100),dp(100));
+            add(retry,centered("Continue with a fresh check",20,INK,700),-1,-2);space(retry,6);
+            add(retry,centered("The previous check may have been interrupted. No old selection will be reused.",13,GRAY,400),-1,-2);
+            space(retry,12);scanButton(retry,"Retry check",true,this::retryAgentReadOnly);add(body,retry,-1,-2);space(body,10);
+        }
+        if(liveResult&&!agentBusy()){renderAgentResults(body);space(body,12);}else if(agentVerifiedSuccess&&!agentBusy()){
             LinearLayout receiptCard=card();receiptCard.setGravity(Gravity.CENTER_HORIZONTAL);pad(receiptCard,16,16);
             int orb=UiPolish.compactHeight(getResources().getConfiguration().screenHeightDp,getResources().getConfiguration().fontScale)?96:132;
             add(receiptCard,new LivingAgentOrb(this,AgentOrbState.COMPLETE,true),dp(orb),dp(orb));
             add(receiptCard,centered("Task complete · Verified",22,GREEN,700),-1,-2);space(receiptCard,6);
             add(receiptCard,centered("Result confirmed on this device",13,GRAY,400),-1,-2);add(body,receiptCard,-1,-2);space(body,10);
         }
-        if(task.getChildCount()>0){if(!agentBusy()){add(body,task,-1,-2);space(body,8);}}
+        if(!agentBusy()&&!liveResult&&!agentVerifiedSuccess&&!retryAvailable){
+            LinearLayout response=column();response.setGravity(Gravity.CENTER_HORIZONTAL);
+            boolean proposal=latestAgentProposal()>=0;
+            int size=UiPolish.compactHeight(getResources().getConfiguration().screenHeightDp,getResources().getConfiguration().fontScale)?84:120;
+            add(response,new LivingAgentOrb(this,proposal?AgentOrbState.APPROVAL:AgentOrbState.IDLE,true),dp(size),dp(size));
+            add(response,centered(proposal?"Suggested action":"Agent response",18,INK,700),-1,-2);
+            add(body,response,-1,-2);space(body,10);
+        }
+        if(task.getChildCount()>0&&!agentBusy()){add(body,task,-1,-2);space(body,8);}
         // Earlier requests expand inline without rebuilding the task, hiding the keyboard or resetting scroll.
         if(earlierCount>0){
             final AgentChatStore.Chat chat=activeChat;
@@ -1276,7 +1292,7 @@ public final class MainActivity extends Activity {
         final SmartMediaScan job=new SmartMediaScan(this,prefs,protectedFiles,protectedFolders);agentScan=job;final String chat=activeChat.id;rememberAgentRecovery(AgentSessionPolicy.RECOVERY_SCAN,task);showAgent();
         agentScanDeadline=()->{if(agentScan==job){cancelAgentScanJob();appendAgent(false,"The scan did not finish in time. Retry to check again; nothing was removed.",-1);if(agentVisible&&agentForeground)showAgent();}};
         agentSessionHandler.postDelayed(agentScanDeadline,AgentSessionPolicy.SCAN_TIMEOUT_MS);
-        new Thread(()->{try{final long[] lastProgress={0};final int[] lastStage={-1};SmartMediaScan.Progress callback=(stage,done,total)->{long now=android.os.SystemClock.elapsedRealtime();if(!PreviewWork.progressDue(stage,lastStage[0],done,total,now,lastProgress[0]))return;lastProgress[0]=now;lastStage[0]=stage;runOnUiThread(()->{if(agentScan!=job||isDestroyed()||!agentForeground)return;agentWorkState=AgentOrbState.scanStage(stage);if(agentWorkOrb!=null)agentWorkOrb.setState(agentWorkState);agentStage=tr(new String[]{"Reading media library","Checking exact duplicates","Classifying media","Comparing similar photos"}[stage]);agentProgressDone=Math.max(0,done);agentProgressTotal=Math.max(0,total);bindAgentStage();});};
+        new Thread(()->{try{final long[] lastProgress={0};final int[] lastStage={-1};SmartMediaScan.Progress callback=(stage,done,total)->{long now=android.os.SystemClock.elapsedRealtime();if(!PreviewWork.progressDue(stage,lastStage[0],done,total,now,lastProgress[0]))return;lastProgress[0]=now;lastStage[0]=stage;runOnUiThread(()->{if(agentScan!=job||isDestroyed()||!agentForeground)return;agentWorkState=AgentOrbState.scanStage(stage);if(agentWorkOrb!=null)agentWorkOrb.setState(agentWorkState);agentStage=tr(stage>=0&&stage<4?new String[]{"Reading media library","Checking exact duplicates","Classifying media","Comparing similar photos"}[stage]:"Checking your phone");agentProgressDone=Math.max(0,done);agentProgressTotal=Math.max(0,total);bindAgentStage();});};
             SmartMediaScan.Result result=task==5?job.runVideos(callback):task==0?job.run(callback):(task==1||task==6)?job.runExactAndScreenshots(callback):job.runPhotos(callback);
             final java.util.Map<String,Long> sizes=agentCandidateSizes(result,task);final int candidateCount=sizes.size();final long candidateBytes=agentCandidateBytes(sizes);
             runOnUiThread(()->{if(!AgentSessionPolicy.validCallback(chat,activeChat==null?"":activeChat.id,agentScan==job,agentForeground,isDestroyed()))return;cancelAgentScanJob();if(accessAtStart!=ToolAccess.mediaMask(this)||!agentHasAccess(task)){appendAgent(false,"Media access changed. No results are available.",-1);showAgent();return;}clearAgentRecovery();agentLiveResult=result;agentResultChat=chat;agentResultTask=task;agentResultAccess=accessAtStart;agentResultChecked=android.os.SystemClock.elapsedRealtime();agentResultCount=candidateCount;agentResultBytes=candidateBytes;scanResult=result;if(result.imagesScanned||result.videosScanned)recordHistory(null,"agent_scan","Agent scan finished",(result.partial||result.limited?"Partial coverage · ":"")+"Accessible media checked. No files removed.",0,result.examined,false);appendAgent(false,AgentReplyLanguage.scan(prefs.resolvedAgentLanguage(),result.examined,result.partial||result.limited),-1);showAgent();});
