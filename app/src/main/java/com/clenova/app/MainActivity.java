@@ -994,8 +994,14 @@ public final class MainActivity extends Activity {
             renderAgentWorkingSurface(body);space(body,12);
         }
         if(!agentVerifiedSuccess&&agentCanRetry()&&latestAgentProposal()<0){space(body,8);LinearLayout retry=card();add(retry,txt("Continue with a fresh check",14,INK,600),-1,-2);space(retry,5);add(retry,txt("The previous check may have been interrupted. No old selection will be reused.",12,GRAY,400),-1,-2);space(retry,8);scanButton(retry,"Retry check",true,this::retryAgentReadOnly);add(body,retry,-1,-2);space(body,10);}
-        if(agentResultCurrent(agentLiveResult)&&!agentBusy()){renderAgentResults(body);space(body,12);}else if(agentVerifiedSuccess&&!agentBusy()){LinearLayout receiptCard=card(),verified=row();add(verified,new LivingAgentOrb(this,AgentOrbState.COMPLETE,true),dp(64),dp(60));gap(verified,8);LinearLayout receiptText=column();add(receiptText,txt("Task complete · Verified",15,GREEN,700),-1,-2);space(receiptText,4);add(receiptText,txt("Result confirmed on this device",12,GRAY,400),-1,-2);weight(verified,receiptText);add(receiptCard,verified,-1,-2);add(body,receiptCard,-1,-2);space(body,10);}
-        if(task.getChildCount()>0){add(body,task,-1,-2);space(body,8);}
+        if(agentResultCurrent(agentLiveResult)&&!agentBusy()){renderAgentResults(body);space(body,12);}else if(agentVerifiedSuccess&&!agentBusy()){
+            LinearLayout receiptCard=card();receiptCard.setGravity(Gravity.CENTER_HORIZONTAL);pad(receiptCard,16,16);
+            int orb=UiPolish.compactHeight(getResources().getConfiguration().screenHeightDp,getResources().getConfiguration().fontScale)?96:132;
+            add(receiptCard,new LivingAgentOrb(this,AgentOrbState.COMPLETE,true),dp(orb),dp(orb));
+            add(receiptCard,centered("Task complete · Verified",22,GREEN,700),-1,-2);space(receiptCard,6);
+            add(receiptCard,centered("Result confirmed on this device",13,GRAY,400),-1,-2);add(body,receiptCard,-1,-2);space(body,10);
+        }
+        if(task.getChildCount()>0){if(!agentBusy()){add(body,task,-1,-2);space(body,8);}}
         // Earlier requests expand inline without rebuilding the task, hiding the keyboard or resetting scroll.
         if(earlierCount>0){
             final AgentChatStore.Chat chat=activeChat;
@@ -1066,11 +1072,20 @@ public final class MainActivity extends Activity {
     }
     private void renderAgentResults(LinearLayout body){
         final SmartMediaScan.Result result=agentLiveResult;final int task=agentResultTask;
-        LinearLayout card=card(),heading=row();long bytes=agentResultBytes;int count=agentResultCount;boolean covered=false;
+        LinearLayout card=card();long bytes=agentResultBytes;int count=agentResultCount;boolean covered=false;
         for(int i=0;i<4;i++)if(AgentActions.allowsMediaCategory(task,i)&&agentCategoryScanned(result,i))covered=true;
-        add(heading,new LivingAgentOrb(this,AgentOrbState.result(covered,count),true),dp(60),dp(56));gap(heading,8);weight(heading,txt(!covered?"Check incomplete":count==0?"No eligible candidates":task==0?"Cleanup plan · Review required":AgentActions.TITLES[task],14,INK,600));add(card,heading,-1,-2);space(card,6);
-        add(card,txt("Candidate file size",12,GRAY,500),-1,-2);space(card,6);add(card,txt(covered?scanBytes(bytes):"Unavailable",30,INK,700),-1,-2);if(covered){space(card,4);add(card,txt(count+" "+tr("review candidates"),13,GRAY,500),-1,-2);}space(card,7);
-        add(card,txt(!covered?"Requested category could not be checked":result.partial||result.limited?"Partial scan · Accessible media only":"Accessible media reviewed",12,GRAY,400),-1,-2);space(card,10);
+        android.content.res.Configuration cfg=getResources().getConfiguration();
+        boolean compact=UiPolish.compactHeight(cfg.screenHeightDp,cfg.fontScale);
+        LinearLayout hero=column();hero.setGravity(Gravity.CENTER_HORIZONTAL);
+        int orb=compact?96:132;add(hero,new LivingAgentOrb(this,AgentOrbState.result(covered,count),true),dp(orb),dp(orb));
+        TextView state=centered(!covered?"Check incomplete":count==0?"No eligible candidates":task==0?"Cleanup plan · Review required":AgentActions.TITLES[task],20,INK,700);
+        if(android.os.Build.VERSION.SDK_INT>=28)state.setAccessibilityHeading(true);
+        add(hero,state,-1,-2);space(hero,10);
+        add(hero,centered("Candidate file size",12,GRAY,500),-1,-2);space(hero,4);
+        add(hero,centered(covered?scanBytes(bytes):"Unavailable",compact?30:36,INK,700),-1,-2);
+        if(covered){space(hero,4);add(hero,centered(count+" "+tr("review candidates"),13,GRAY,500),-1,-2);}
+        space(hero,8);add(hero,centered(!covered?"Requested category could not be checked":result.partial||result.limited?"Partial scan · Accessible media only":"Accessible media reviewed",12,GRAY,400),-1,-2);
+        add(card,hero,-1,-2);space(card,16);
         for(int i=0;i<4;i++){
             final int category=i;if(!AgentActions.allowsMediaCategory(task,i)||!agentCategoryScanned(result,i))continue;
             thinRule(card);LinearLayout line=row();line.setMinimumHeight(dp(53));add(line,new Glyph(this,new String[]{"copy","video","screenshot","images"}[i],BLUE),dp(22),dp(22));gap(line,10);weight(line,txt(SmartMediaScan.LABELS[i],14,INK,500));add(line,txt(scanBytes(result.bytes(i)),12,GRAY,600),-2,-2);gap(line,7);
