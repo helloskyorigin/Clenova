@@ -1,8 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# This suite deliberately exercises a denied-access proposal; preserve the real
+# Autopilot history but revoke media grants only on the disposable emulator.
+[[ "${CI:-}" == true && "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]] || { echo 'CI emulator required' >&2; exit 1; }
 source "$(dirname "${BASH_SOURCE[0]}")/onboarding-smoke-helper.sh"
 mkdir -p build/agent-evidence
 adb shell am force-stop com.clenova.app
+for permission in READ_MEDIA_IMAGES READ_MEDIA_VIDEO READ_MEDIA_VISUAL_USER_SELECTED; do
+  adb shell pm revoke com.clenova.app "android.permission.$permission"
+done
 onboarding_start agent-1
 dump() {
   qa_dump /sdcard/agent-qa.xml "build/agent-evidence/$1.xml"
@@ -29,6 +35,10 @@ for label in 'Ready for you' 'Check my storage' 'Free up storage' 'Organize my p
   grep -F "$label" build/agent-evidence/welcome.xml >/dev/null
 done
 tap build/agent-evidence/welcome.xml 'Organize my photos'
+dump access_prompt
+grep -F 'Media access needed' build/agent-evidence/access_prompt.xml
+adb shell input keyevent 4
+sleep 1
 dump chat
 grep -F 'Review similar photos' build/agent-evidence/chat.xml
 grep -F 'Tell me what your phone needs...' build/agent-evidence/chat.xml
@@ -185,6 +195,10 @@ dump cleared
 grep -F 'How can I help your phone?' build/agent-evidence/cleared.xml
 if grep -F 'Review similar photos' build/agent-evidence/cleared.xml; then exit 1; fi
 tap build/agent-evidence/cleared.xml 'Organize my photos'
+dump clear_access_prompt
+grep -F 'Media access needed' build/agent-evidence/clear_access_prompt.xml
+adb shell input keyevent 4
+sleep 1
 dump clear_chat
 tap build/agent-evidence/clear_chat.xml 'Agent menu'
 drawer_find clear_drawer 'Clear conversation'
