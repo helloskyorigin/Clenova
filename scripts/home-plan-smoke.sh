@@ -62,8 +62,6 @@ wait_label(){
 }
 wait_label home 'Review plan'
 tap home 'Review plan'
-wait_label plan 'Expand sheet'
-tap plan 'Expand sheet'
 wait_label plan 'Duplicate photos'
 tap plan 'Quick scan'
 wait_label quick_scan_result 'Discovered by Agent'
@@ -131,8 +129,6 @@ wait_label home_after_cancel 'Review plan'
 tap home_after_cancel Tools
 wait_label tools 'Duplicates'
 tap tools 'Duplicates'
-wait_label manual_duplicates 'Expand sheet'
-tap manual_duplicates 'Expand sheet'
 wait_label manual_duplicates 'clenova-qa-b.png'
 # Read the exact locked and selectable fixture identities, regardless of MediaStore ordering.
 mapfile -t fixture_roles < <(python3 - build/home-plan-evidence/manual_duplicates.xml <<'PY'
@@ -234,8 +230,6 @@ grep -q clenova-plan-c.png <<<"$rows"; grep -q clenova-plan-d.png <<<"$rows"
 adb shell am start -W -n "$pkg/.MainActivity" >/dev/null
 wait_label combined_home 'Review plan'
 tap combined_home 'Review plan'
-wait_label combined_plan 'Expand sheet'
-tap combined_plan 'Expand sheet'
 wait_label combined_plan 'Duplicate photos'
 tap combined_plan 'Duplicate photos'
 wait_label combined_gallery 'Save selection'
