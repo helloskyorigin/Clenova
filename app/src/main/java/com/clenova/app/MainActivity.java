@@ -1842,7 +1842,7 @@ public final class MainActivity extends Activity {
     private void showManualDuplicatePreview(SmartMediaScan.DuplicateGroup group,int number,int index,boolean fromGroup){
         if(scanResult==null||index<0||index>=group.items.size())return;SmartMediaScan.Item item=group.items.get(index);int gen=nextThumbGeneration();LinearLayout root=column(),body=scanBody(root);
         Runnable back=()->{dismissSimilarPreviewSheet();if(fromGroup)showManualDuplicateGroup(group,number,index/12);else showRealDuplicates();};
-        FrameLayout frame=new FrameLayout(this);frame.setBackground(round(BG,14));frame.setClipToOutline(true);android.widget.ImageView image=new android.widget.ImageView(this);image.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);image.setContentDescription(item.name);frame.addView(image,new FrameLayout.LayoutParams(-1,-1));loadDupThumb(image,item,1024,gen);add(body,frame,-1,dp(240));
+        FrameLayout frame=new FrameLayout(this);frame.setBackground(round(BG,14));frame.setClipToOutline(true);android.widget.ImageView image=new android.widget.ImageView(this);image.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);image.setContentDescription(item.name);frame.addView(image,new FrameLayout.LayoutParams(-1,-1));loadDupThumb(image,item,1024,gen);add(body,frame,-1,dp(previewHeightDp(false)));
         final float[] pan={0,0},last={0,0},start={0,0};final boolean[] multi={false};
         Runnable clamp=()->{float scale=image.getScaleX(),maxX=Math.max(0,(scale-1)*image.getWidth()/2f),maxY=Math.max(0,(scale-1)*image.getHeight()/2f);pan[0]=Math.max(-maxX,Math.min(maxX,pan[0]));pan[1]=Math.max(-maxY,Math.min(maxY,pan[1]));image.setTranslationX(pan[0]);image.setTranslationY(pan[1]);};
         android.view.ScaleGestureDetector detector=new android.view.ScaleGestureDetector(this,new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener(){@Override public boolean onScale(android.view.ScaleGestureDetector d){multi[0]=true;float scale=Math.max(1f,Math.min(3f,image.getScaleX()*d.getScaleFactor()));image.setScaleX(scale);image.setScaleY(scale);clamp.run();return true;}});
@@ -1857,7 +1857,13 @@ public final class MainActivity extends Activity {
         LinearLayout details=column();details.setBackground(round(BG,14));pad(details,12,8);String[][] data={{"Size",scanBytes(item.bytes)},{"Resolution",duplicateResolution(item)},{"Format",item.mime==null||item.mime.isEmpty()?tr("Unknown"):item.mime},{"Folder",item.path==null?tr("Unknown"):item.path}};
         for(int n=0;n<data.length;n++){if(n>0)thinRule(details);LinearLayout line=row();line.setMinimumHeight(dp(42));weight(line,txt(data[n][0],12,GRAY,500));TextView value=txt(data[n][1],12,INK,600);value.setMaxWidth(dp(170));add(line,value,-2,-2);add(details,line,-1,-2);}add(body,details,-1,-2);space(body,9);
         if(item.protectedItem)add(body,txt("Retained or protected copy — cannot be selected.",12,GREEN,500),-1,-2);
-        else{String id=item.uri.toString();LinearLayout actions=row();TextView keep=centered(duplicateSessionKeep.contains(id)?"Remove keep mark":"Keep photo",13,BLUE,600);tap(keep,PALE,12,()->{if(!duplicateSessionKeep.remove(id)){duplicateSessionKeep.add(id);realDupSelected.remove(id);}showManualDuplicatePreview(group,number,index,fromGroup);});weight(actions,keep);gap(actions,8);TextView choose=centered(realDupSelected.contains(id)?"Deselect":"Select",13,Color.WHITE,600);tap(choose,BLUE,12,()->{toggleDuplicate(item);showManualDuplicatePreview(group,number,index,fromGroup);});choose.setEnabled(duplicateSelectable(item));choose.setAlpha(duplicateSelectable(item)?1:.45f);weight(actions,choose);space(root,6);add(root,actions,-1,dp(48));}
+        else{
+            String id=item.uri.toString();LinearLayout actions=row();TextView keep=centered("",13,BLUE,600),choose=centered("",13,Color.WHITE,600);
+            Runnable sync=()->{keep.setText(tr(duplicateSessionKeep.contains(id)?"Remove keep mark":"Keep photo"));choose.setText(tr(realDupSelected.contains(id)?"Deselect":"Select"));choose.setEnabled(duplicateSelectable(item));choose.setAlpha(choose.isEnabled()?1f:.45f);};
+            tap(keep,PALE,12,()->{if(!duplicateSessionKeep.remove(id)){duplicateSessionKeep.add(id);realDupSelected.remove(id);}sync.run();});
+            tap(choose,BLUE,12,()->{toggleDuplicate(item);sync.run();});
+            addPreviewActions(root,actions,keep,choose);sync.run();
+        }
         homeAction(root,"Done",true,back);presentManualPhotoPreview(root,back);
     }
 
@@ -2153,6 +2159,14 @@ public final class MainActivity extends Activity {
         if(pages>1)duplicatePager(body,p,pages,()->showManualSimilarGroup(group,number,p-1),()->showManualSimilarGroup(group,number,p+1));
         tap(done,BLUE,UiPolish.BUTTON_RADIUS,this::showRealSimilar);update.run();add(root,done,-1,dp(52));presentManualWorkspace(root,tr("Group")+" "+number,true,false,this::showRealSimilar,"similar-group:"+number+":"+p);
     }
+    private int previewHeightDp(boolean video){
+        android.content.res.Configuration c=getResources().getConfiguration();
+        return video?Math.max(144,Math.min(360,Math.min(c.screenHeightDp/2,(int)(c.screenWidthDp*.60f)))):Math.max(160,Math.min(440,(int)(c.screenHeightDp*.48f)));
+    }
+    private void addPreviewActions(LinearLayout root,LinearLayout actions,TextView first,TextView second){
+        for(TextView button:new TextView[]{first,second}){button.setMinHeight(dp(48));button.setPadding(dp(8),dp(8),dp(8),dp(8));}
+        weight(actions,first);gap(actions,8);weight(actions,second);space(root,6);add(root,actions,-1,-2);
+    }
     private void presentManualPhotoPreview(LinearLayout content,Runnable back){
         if(isDestroyed()||isFinishing()||duplicateSheet==null||!duplicateSheet.isShowing())return;
         if(similarPreviewSheet==null){
@@ -2167,7 +2181,7 @@ public final class MainActivity extends Activity {
     private void showManualSimilarPreview(SimilarPhotoScan.Group group,int number,int index,boolean fromGroup){
         if(scanResult==null||index<0||index>=group.items.size())return;SmartMediaScan.Item item=group.items.get(index);int gen=nextThumbGeneration();LinearLayout root=column(),body=scanBody(root);
         Runnable back=()->{dismissSimilarPreviewSheet();if(fromGroup)showManualSimilarGroup(group,number,index/12);else showRealSimilar();};
-        FrameLayout frame=new FrameLayout(this);frame.setBackground(round(BG,14));frame.setClipToOutline(true);android.widget.ImageView image=new android.widget.ImageView(this);image.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);image.setContentDescription(item.name);frame.addView(image,new FrameLayout.LayoutParams(-1,-1));loadDupThumb(image,item,1024,gen);add(body,frame,-1,dp(240));
+        FrameLayout frame=new FrameLayout(this);frame.setBackground(round(BG,14));frame.setClipToOutline(true);android.widget.ImageView image=new android.widget.ImageView(this);image.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);image.setContentDescription(item.name);frame.addView(image,new FrameLayout.LayoutParams(-1,-1));loadDupThumb(image,item,1024,gen);add(body,frame,-1,dp(previewHeightDp(false)));
         final float[] pan={0,0},last={0,0},start={0,0};final boolean[] multi={false};
         Runnable clamp=()->{float scale=image.getScaleX(),maxX=Math.max(0,(scale-1)*image.getWidth()/2f),maxY=Math.max(0,(scale-1)*image.getHeight()/2f);pan[0]=Math.max(-maxX,Math.min(maxX,pan[0]));pan[1]=Math.max(-maxY,Math.min(maxY,pan[1]));image.setTranslationX(pan[0]);image.setTranslationY(pan[1]);};
         android.view.ScaleGestureDetector detector=new android.view.ScaleGestureDetector(this,new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener(){@Override public boolean onScale(android.view.ScaleGestureDetector d){multi[0]=true;float scale=Math.max(1f,Math.min(3f,image.getScaleX()*d.getScaleFactor()));image.setScaleX(scale);image.setScaleY(scale);clamp.run();return true;}});
@@ -2182,7 +2196,13 @@ public final class MainActivity extends Activity {
         LinearLayout details=column();details.setBackground(round(BG,14));pad(details,12,8);String[][] data={{"Size",scanBytes(item.bytes)},{"Resolution",duplicateResolution(item)},{"Format",item.mime==null||item.mime.isEmpty()?tr("Unknown"):item.mime},{"Folder",item.path==null?tr("Unknown"):item.path}};
         for(int n=0;n<data.length;n++){if(n>0)thinRule(details);LinearLayout line=row();line.setMinimumHeight(dp(42));weight(line,txt(data[n][0],12,GRAY,500));TextView value=txt(data[n][1],12,INK,600);value.setMaxWidth(dp(170));add(line,value,-2,-2);add(details,line,-1,-2);}add(body,details,-1,-2);space(body,9);
         if(item==group.best||item.protectedItem)add(body,txt(item==group.best?"Recommended photo — kept for safety.":"Protected photo — cannot be selected.",12,GREEN,500),-1,-2);
-        else{String id=item.uri.toString();LinearLayout actions=row();TextView keep=centered(realSimilarKeep.contains(id)?"Remove keep mark":"Keep photo",13,BLUE,600);tap(keep,PALE,12,()->{if(!realSimilarKeep.remove(id)){realSimilarKeep.add(id);realSimilarSelected.remove(id);}showManualSimilarPreview(group,number,index,fromGroup);});weight(actions,keep);gap(actions,8);TextView choose=centered(realSimilarSelected.contains(id)?"Deselect":"Select",13,Color.WHITE,600);tap(choose,BLUE,12,()->{toggleSimilar(group,item);showManualSimilarPreview(group,number,index,fromGroup);});choose.setEnabled(similarSelectable(group,item));choose.setAlpha(similarSelectable(group,item)?1:.45f);weight(actions,choose);space(root,6);add(root,actions,-1,dp(48));}
+        else{
+            String id=item.uri.toString();LinearLayout actions=row();TextView keep=centered("",13,BLUE,600),choose=centered("",13,Color.WHITE,600);
+            Runnable sync=()->{keep.setText(tr(realSimilarKeep.contains(id)?"Remove keep mark":"Keep photo"));choose.setText(tr(realSimilarSelected.contains(id)?"Deselect":"Select"));choose.setEnabled(similarSelectable(group,item));choose.setAlpha(choose.isEnabled()?1f:.45f);};
+            tap(keep,PALE,12,()->{if(!realSimilarKeep.remove(id)){realSimilarKeep.add(id);realSimilarSelected.remove(id);}sync.run();});
+            tap(choose,BLUE,12,()->{toggleSimilar(group,item);sync.run();});
+            addPreviewActions(root,actions,keep,choose);sync.run();
+        }
         homeAction(root,"Done",true,back);presentManualPhotoPreview(root,back);
     }
 
@@ -2376,7 +2396,7 @@ public final class MainActivity extends Activity {
         dismissVideoPreviewSheet();realVideoPreview=true;realVideoReview=false;LinearLayout root=column(),body=scanBody(root);body.setPadding(0,dp(4),0,dp(8));root.setBackgroundColor(WHITE);
         AgentSmartSheet sheet=new AgentSmartSheet(this,7,tr("Video preview"),dark,navigationMotion(),false,tr("Expand sheet"),tr("Collapse sheet"),tr("Close sheet"));videoPreviewSheet=sheet;sheet.useFullScreen(tr("Back"));
         android.widget.VideoView player=new android.widget.VideoView(this);activeVideoPlayer=player;sheet.setOnDismissListener(d->{if(videoPreviewSheet==sheet){videoPreviewSheet=null;stopRealVideo();realVideoPreview=false;if(!isDestroyed()&&!isFinishing()&&manualVideos&&duplicateSheet!=null&&overviewForeground)showRealVideos();}});
-        FrameLayout frame=new FrameLayout(this);frame.setBackground(round(Color.BLACK,12));frame.setClipToOutline(true);frame.addView(player,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));add(body,frame,-1,dp(180));space(body,6);
+        FrameLayout frame=new FrameLayout(this);frame.setBackground(round(Color.BLACK,12));frame.setClipToOutline(true);frame.addView(player,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));add(body,frame,-1,dp(previewHeightDp(true)));space(body,6);
         LinearLayout controls=row();TextView play=centered("Play",13,BLUE,600);play.setEnabled(false);add(controls,play,dp(64),dp(44));android.widget.SeekBar seek=new android.widget.SeekBar(this);seek.setProgressTintList(ColorStateList.valueOf(BLUE));seek.setThumbTintList(ColorStateList.valueOf(BLUE));seek.setEnabled(false);seek.setContentDescription(tr("Video position"));weight(controls,seek);TextView elapsed=txt("00:00 / "+videoDuration(item.duration),11,GRAY,500);add(controls,elapsed,-2,-2);activeVideoSeek=seek;activeVideoPlay=play;add(body,controls,-1,-2);
         Runnable updatePosition=new Runnable(){public void run(){
             if(activeVideoPlayer!=player||videoPreviewSheet!=sheet||!sheet.isShowing()||!overviewForeground||!activeVideoPrepared)return;
@@ -2397,7 +2417,7 @@ public final class MainActivity extends Activity {
         for(int i=0;i<data.length;i++){if(i>0)thinRule(info);LinearLayout line=row();line.setMinimumHeight(dp(34));weight(line,txt(data[i][0],12,GRAY,500));add(line,txt(data[i][1],12,INK,600),-2,-2);add(info,line,-1,-2);}add(body,info,-1,-2);space(body,8);
         Runnable back=()->{dismissVideoPreviewSheet();showRealVideos();};String id=item.uri.toString();LinearLayout actions=row();TextView keep=centered("",13,BLUE,600),select=centered("",13,Color.WHITE,600);
         Runnable sync=()->{keep.setText(tr(item.protectedItem?"Protected":realVideoKeep.contains(id)?"Remove keep mark":"Keep"));keep.setEnabled(!item.protectedItem);select.setText(tr(realVideoSelected.contains(id)?"Deselect":"Select"));select.setEnabled(manualVideoSelectable(item));select.setAlpha(manualVideoSelectable(item)?1:.45f);};
-        tap(keep,PALE,12,()->{if(item.protectedItem)return;if(!realVideoKeep.remove(id)){realVideoKeep.add(id);realVideoSelected.remove(id);}sync.run();});tap(select,BLUE,12,()->{toggleManualVideo(item);sync.run();});weight(actions,keep);gap(actions,8);weight(actions,select);add(root,actions,-1,dp(48));sync.run();
+        tap(keep,PALE,12,()->{if(item.protectedItem)return;if(!realVideoKeep.remove(id)){realVideoKeep.add(id);realVideoSelected.remove(id);}sync.run();});tap(select,BLUE,12,()->{toggleManualVideo(item);sync.run();});addPreviewActions(root,actions,keep,select);sync.run();
         sheet.setWorkspace(tr("Video preview"),root,back,false);sheet.show();if(sheet.getWindow()!=null)UiKit.systemBars(sheet.getWindow(),WHITE,dark);try{player.setVideoURI(item.uri);}catch(RuntimeException e){play.setText(tr("Unavailable"));play.setEnabled(false);seek.setEnabled(false);}
     }
     private void showRealVideoPreview(SmartMediaScan.Item item){
@@ -2602,7 +2622,7 @@ public final class MainActivity extends Activity {
         LinearLayout pager=row();TextView prev=centered("‹",23,BLUE,600),next=centered("›",23,BLUE,600);tap(prev,WHITE,12,()->showManualShotPreview(items,index-1));tap(next,WHITE,12,()->showManualShotPreview(items,index+1));prev.setEnabled(index>0);next.setEnabled(index+1<items.size());prev.setContentDescription(tr("Previous"));next.setContentDescription(tr("Next"));prev.setAlpha(index>0?1:.4f);next.setAlpha(index+1<items.size()?1:.4f);add(pager,prev,dp(44),dp(42));weight(pager,centered((index+1)+" / "+items.size(),12,GRAY,500));add(pager,next,dp(44),dp(42));add(root,pager,-1,-2);
         TextView name=txt(item.name,14,INK,600);name.setMaxLines(1);name.setEllipsize(android.text.TextUtils.TruncateAt.END);add(root,name,-1,-2);space(root,4);add(root,txt(scanBytes(item.bytes)+" · "+duplicateResolution(item)+" · "+(item.modified>0?java.text.DateFormat.getDateInstance().format(new java.util.Date(item.modified)):tr("Unknown date")),11,GRAY,400),-1,-2);space(root,8);
         String id=item.uri.toString();LinearLayout actions=row();TextView keep=centered("",13,BLUE,600),select=centered("",13,Color.WHITE,600);Runnable sync=()->{keep.setText(tr(item.protectedItem?"Protected":shotKeep.contains(id)?"Remove keep mark":"Keep"));keep.setEnabled(!item.protectedItem);select.setText(tr(shotSelected.contains(id)?"Deselect":"Select"));select.setEnabled(manualShotEligible(item));select.setAlpha(manualShotEligible(item)?1:.45f);};
-        tap(keep,PALE,12,()->{if(item.protectedItem)return;if(!shotKeep.remove(id)){shotKeep.add(id);shotSelected.remove(id);}sync.run();});tap(select,BLUE,12,()->{toggleManualShot(item);sync.run();});weight(actions,keep);gap(actions,8);weight(actions,select);add(root,actions,-1,dp(48));sync.run();
+        tap(keep,PALE,12,()->{if(item.protectedItem)return;if(!shotKeep.remove(id)){shotKeep.add(id);shotSelected.remove(id);}sync.run();});tap(select,BLUE,12,()->{toggleManualShot(item);sync.run();});addPreviewActions(root,actions,keep,select);sync.run();
         shotPage=index/24;shotPreviewSheet.setWorkspace(tr("Screenshot preview"),root,()->{dismissShotPreviewSheet();showRealScreenshots();},false);
         if(!shotPreviewSheet.isShowing()){shotPreviewSheet.show();if(shotPreviewSheet.getWindow()!=null)UiKit.systemBars(shotPreviewSheet.getWindow(),WHITE,dark);}
     }
