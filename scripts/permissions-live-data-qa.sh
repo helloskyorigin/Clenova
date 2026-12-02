@@ -47,7 +47,8 @@ PY
 }
 adb shell am start -W -n "$pkg/.MainActivity" >/dev/null
 wait_label permissions 'Device permissions'
-grep -Fq 'Continue to CLENOVA' "$dir/permissions.xml"
+grep -Fq 'Not now' "$dir/permissions.xml"
+if grep -Eq 'text="(File access|App usage|Notifications)"' "$dir/permissions.xml"; then exit 1; fi
 if grep -Eq 'Meet your personal|One Agent\.|Activate Agent|ACCESS REVIEW COMPLETE' "$dir/permissions.xml"; then exit 1; fi
 tap permissions 'Allow Photos & videos'
 native=""

@@ -93,6 +93,16 @@ route(){
     tap "$key-expanded" 'Collapse sheet'
     wait_for "$key-collapsed" 'Expand sheet'
   fi
+  if [[ "$key" == duplicates ]]; then
+    tap "$key-collapsed" 'Expand sheet'
+    wait_for "$key-before-background" 'Collapse sheet'
+    adb shell input keyevent KEYCODE_HOME
+    adb shell am start -W -n "$pkg/.MainActivity" >/dev/null
+    wait_for "$key-resumed" 'Collapse sheet'
+    wait_for "$key-resumed-list" "$action"
+    has "$key-resumed-list" "$heading"
+    check_inner "$key-resumed-list" "$disabled"
+  fi
   adb shell input keyevent 4
   wait_for "$key-return" 'Tools, selected'
   echo "PASS navigation and safe initial state: $tile" | tee -a "$dir/results.txt"

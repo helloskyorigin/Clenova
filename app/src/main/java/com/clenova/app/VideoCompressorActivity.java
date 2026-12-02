@@ -82,6 +82,20 @@ public final class VideoCompressorActivity extends Activity {
         try{int pos=player.getCurrentPosition(),length=player.getDuration();if(seek!=null&&!seeking){seek.setMax(Math.max(1,length));seek.setProgress(pos);}if(playTime!=null)playTime.setText(clock(pos)+" / "+clock(length));if(compactPlay!=null)setPlaybackState(player.isPlaying());}catch(RuntimeException ignored){}
         handler.postDelayed(this,250);
     }};
+    private static final class RotationResult {
+        final LinkedHashMap<String,Clip> clips;
+        final String active;
+        RotationResult(VideoCompressorActivity owner){
+            clips=new LinkedHashMap<>(owner.selected);active=owner.active==null?"":owner.key(owner.active);
+        }
+    }
+    private boolean rotationOwnsOutputs, restoringDraft;
+    private String restoredActive="";
+    private final LinkedHashSet<Uri> deferredVideoPicks=new LinkedHashSet<>();
+    @Override public Object onRetainNonConfigurationInstance(){
+        if(phase!=RESULT||busy||legacyFolderPending||trashPending||trashVerifying||outputCount()==0)return null;
+        rotationOwnsOutputs=true;return new RotationResult(this);
+    }
     @Override public void onCreate(Bundle state){
         super.onCreate(state);prefs=new AppPreferences(this);history=new ActivityHistory(this);
         verifiedSessionCopies=state==null?0:AgentActionReceipt.validCount(state.getInt(AgentActionReceipt.SAVED_COPIES));
@@ -96,22 +110,29 @@ public final class VideoCompressorActivity extends Activity {
         if(stale!=null)for(File f:stale)if(System.currentTimeMillis()-f.lastModified()>24L*60*60*1000)f.delete();
         if(state!=null&&state.getBoolean("trash_verifying")){verifyTrashResult(state.getBoolean("trash_approved"));return;}
         if(trashPending){status("Waiting for Android approval");return;}
-        ArrayList<String> draft=state==null?null:state.getStringArrayList("video_draft");
-        if(draft!=null&&!draft.isEmpty()){
-            String restoredPreset=state.getString("video_preset","");
-            for(VideoCompressionEngine.Preset choice:VideoCompressionEngine.Preset.values())if(choice.name().equals(restoredPreset))preset=choice;
-            ArrayList<Uri> uris=new ArrayList<>();
-            String activeUri=state.getString("video_active","");
-            if(draft.remove(activeUri))draft.add(0,activeUri);
-            for(String value:draft){if(uris.size()>=MAX_BATCH)break;Uri uri=Uri.parse(value);if("content".equals(uri.getScheme()))uris.add(uri);}
-            if(uris.isEmpty())loadGallery();else importVideos(uris);
+        if(state!=null){
+            preset=CompressionDraftPolicy.choice(VideoCompressionEngine.Preset.class,state.getString("video_preset"),preset);
+            muted=state.getBoolean("video_muted");
+            Object retained=getLastNonConfigurationInstance();
+            if(retained instanceof RotationResult){
+                RotationResult result=(RotationResult)retained;selected.putAll(result.clips);
+                for(Clip clip:selected.values())if(clip.output!=null&&clip.saved==null&&!clip.output.file.isFile())clip.output=null;
+                active=selected.get(result.active);
+                if(outputCount()>0){if(active==null)active=selected.values().iterator().next();showStudio(true);return;}
+                selected.clear();
+            }
+        }
+        List<String> draft=CompressionDraftPolicy.sources(state==null?null:state.getStringArrayList("video_draft"),MAX_BATCH);
+        if(!draft.isEmpty()){
+            ArrayList<Uri> uris=new ArrayList<>();for(String value:draft)uris.add(Uri.parse(value));
+            restoredActive=state.getString("video_active","");restoringDraft=true;importVideos(uris);
         }else loadGallery();
         if(state!=null&&state.getBoolean("unsaved_work"))toast("Unsaved compression copies were not restored. Originals and saved copies are safe.");
     }
     @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt(AgentActionReceipt.SAVED_COPIES,verifiedSessionCopies);b.putBoolean("trash_pending",trashPending);b.putBoolean("trash_verifying",trashVerifying);b.putBoolean("trash_approved",trashApproved);b.putBoolean("unsaved_work",phase==ENCODING||phase==RESULT&&unsavedCount()>0);if(cleanupReceipt!=null)b.putBundle("cleanup_receipt",cleanupReceipt.save());
         if(!selected.isEmpty()){
-            b.putStringArrayList("video_draft",new ArrayList<>(selected.keySet()));
-            b.putString("video_preset",preset.name());
+            b.putStringArrayList("video_draft",new ArrayList<>(CompressionDraftPolicy.sources(selected.keySet(),MAX_BATCH)));
+            b.putString("video_preset",preset.name());b.putBoolean("video_muted",muted);
             if(active!=null)b.putString("video_active",key(active));
         }
     }
@@ -214,7 +235,11 @@ public final class VideoCompressorActivity extends Activity {
         final Set<String> existing=new HashSet<>(selected.keySet());final int room=MAX_BATCH-selected.size();if(room<=0){toast("Maximum 10 videos per batch");return;}
         busy=true;status("Reading selected videos…");final int token=++epoch;
         work=io.submit(()->{List<Clip> added=new ArrayList<>();int failed=0,overflow=0;for(Uri uri:new LinkedHashSet<>(uris)){if(Thread.currentThread().isInterrupted())return;if(uri==null||existing.contains(uri.toString()))continue;if(added.size()>=room){overflow++;continue;}try{added.add(inspectClip(uri));}catch(Exception|OutOfMemoryError e){failed++;}}final int bad=failed,extra=overflow;
-            runOnUiThread(()->{if(destroyed||token!=epoch)return;busy=false;for(Clip c:added)selected.put(key(c),c);if(!added.isEmpty())active=added.get(0);if(selected.isEmpty())loadGallery();else showSettings();if(bad>0||extra>0)toast((bad>0?bad+" unreadable. ":"")+(extra>0?extra+" beyond batch limit.":""));});});
+            runOnUiThread(()->{if(destroyed||token!=epoch)return;busy=false;restoringDraft=false;for(Clip c:added)selected.put(key(c),c);
+                if(!added.isEmpty())active=added.get(0);
+                if(selected.containsKey(restoredActive))active=selected.get(restoredActive);restoredActive="";
+                if(!deferredVideoPicks.isEmpty()){LinkedHashSet<Uri> next=new LinkedHashSet<>(deferredVideoPicks);deferredVideoPicks.clear();if(selected.size()<MAX_BATCH)importVideos(next);else showSettings();}
+                else if(selected.isEmpty())loadGallery();else showSettings();if(bad>0||extra>0)toast((bad>0?bad+" unreadable. ":"")+(extra>0?extra+" beyond batch limit.":""));});});
     }
     private void disposeCompact(){stopPlayer();stopCompressFx();compactReady=false;compactPreview=null;compactQuality.clear();stripMarks.clear();}
     private void stopCompressFx(){if(compressFx!=null){compressFx.dispose();compressFx=null;}}
@@ -296,13 +321,13 @@ public final class VideoCompressorActivity extends Activity {
         FrameLayout content=findViewById(android.R.id.content);if(content!=null){compressFx=new PrismCompressOverlay(this,compactPreview);content.addView(compressFx,new FrameLayout.LayoutParams(-1,-1));compressFx.start();}encodeNext(token,preset);
     }
     private void encodeNext(int token,VideoCompressionEngine.Preset chosen){
-        if(destroyed||token!=epoch||!busy)return;if(batchIndex>=batch.size()){finishCompression(token);return;}if(!foreground){cancelCompression();phase=SETTINGS;bindCompact();return;}
+        if(destroyed||token!=epoch||!busy)return;if(batchIndex>=batch.size()){finishCompression(token);return;}
         Clip c=batch.get(batchIndex);active=c;showActive();compressionProgress(-1,false);long available=new StatFs(getCacheDir().getAbsolutePath()).getAvailableBytes();if(!PreviewWork.storageBudget(available,chosen.estimate(c.source),16L*1024*1024)){c.failure=tr("Not enough free space");processed++;batchIndex++;handler.post(()->encodeNext(token,chosen));return;}
         final File target=new File(getCacheDir(),"clenova-compress-"+UUID.randomUUID()+".mp4");temp=target;final int serial=++exportSerial;
         compactAction.setText(tr("Checking source…")+" "+(batchIndex+1)+" / "+batch.size());
         work=io.submit(()->{try{
             byte[] inputHash=VideoCompressionEngine.sourceDigest(this,c.source);
-            runOnUiThread(()->{if(destroyed||token!=epoch||serial!=exportSerial||temp!=target)return;if(!foreground){cancelCompression();phase=SETTINGS;bindCompact();return;}launchEncoder(c,target,token,serial,chosen,inputHash);});
+            runOnUiThread(()->{if(destroyed||token!=epoch||serial!=exportSerial||temp!=target)return;launchEncoder(c,target,token,serial,chosen,inputHash);});
         }catch(Exception|OutOfMemoryError e){runOnUiThread(()->{if(!destroyed&&token==epoch&&temp==target)failClip(c,target,token,chosen,"Source changed or could not be read");});}});
     }
     private void launchEncoder(Clip c,File target,int token,int serial,VideoCompressionEngine.Preset chosen,byte[] inputHash){
@@ -315,7 +340,7 @@ public final class VideoCompressorActivity extends Activity {
     private boolean encoderDiskSafe(){try{return VideoOutputPolicy.diskSafe(new StatFs(getCacheDir().getAbsolutePath()).getAvailableBytes());}catch(RuntimeException e){return false;}}
     private void failClip(Clip c,File target,int token,VideoCompressionEngine.Preset chosen,String message){if(destroyed||token!=epoch||temp!=target)return;exportSerial++;encoding=false;handler.removeCallbacks(progressTick);Transformer previous=transformer;transformer=null;temp=null;if(previous!=null)try{previous.cancel();}catch(RuntimeException ignored){}target.delete();c.failure=tr(message);processed++;batchIndex++;handler.post(()->encodeNext(token,chosen));}
     private void finishCompression(int token){
-        compactCancel.setEnabled(false);Runnable done=()->{if(destroyed||token!=epoch)return;stopCompressFx();busy=false;phase=RESULT;for(Clip c:selected.values())if(c.output!=null){active=c;break;}bindCompact();showActive();toast(outputCount()==0?"No videos compressed":outputCount()==selected.size()?"Compression complete":"Compression partially complete");};if(compressFx!=null&&outputCount()>0)compressFx.finish(done);else done.run();
+        compactCancel.setEnabled(false);Runnable done=()->{if(destroyed||token!=epoch)return;stopCompressFx();busy=false;phase=RESULT;for(Clip c:selected.values())if(c.output!=null){active=c;break;}bindCompact();showActive();toast(outputCount()==0?"No videos compressed":outputCount()==selected.size()?"Compression complete":"Compression partially complete");};if(compressFx!=null&&outputCount()>0&&foreground)compressFx.finish(done);else done.run();
     }
     private void confirmCancel(){if(!busy||phase!=ENCODING)return;dialog().setTitle(tr("Cancel compression?")).setMessage(tr("Unsaved copies will be discarded. Originals stay unchanged.")).setNegativeButton(tr("Continue"),null).setPositiveButton(tr("Cancel compression"),(d,w)->{if(phase==ENCODING&&busy){cancelCompression();phase=SETTINGS;bindCompact();showActive();}}).show();}
     private void cancelCompression(){epoch++;exportSerial++;handler.removeCallbacks(progressTick);stopCompressFx();if(transformer!=null){try{transformer.cancel();}catch(RuntimeException ignored){}transformer=null;}if(work!=null)work.cancel(true);busy=false;encoding=false;clearOutputs();}
@@ -338,7 +363,7 @@ public final class VideoCompressorActivity extends Activity {
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
         if(request==ACCESS){accessReturned();return;}
-        if(request==PICK){picking=false;if(result==RESULT_OK&&data!=null){LinkedHashSet<Uri> uris=new LinkedHashSet<>();if(data.getData()!=null)uris.add(data.getData());ClipData clips=data.getClipData();if(clips!=null)for(int i=0;i<clips.getItemCount()&&uris.size()<MAX_BATCH*2;i++){Uri uri=clips.getItemAt(i).getUri();if(uri!=null)uris.add(uri);}refreshGallery=false;if(!uris.isEmpty()){importVideos(uris);return;}}if(selected.isEmpty())loadGallery();else showSettings();return;}
+        if(request==PICK){picking=false;if(result==RESULT_OK&&data!=null){LinkedHashSet<Uri> uris=new LinkedHashSet<>();if(data.getData()!=null)uris.add(data.getData());ClipData clips=data.getClipData();if(clips!=null)for(int i=0;i<clips.getItemCount()&&uris.size()<MAX_BATCH*2;i++){Uri uri=clips.getItemAt(i).getUri();if(uri!=null)uris.add(uri);}refreshGallery=false;if(!uris.isEmpty()){if(restoringDraft)deferredVideoPicks.addAll(uris);else importVideos(uris);return;}}if(!restoringDraft){if(selected.isEmpty())loadGallery();else showSettings();}return;}
         if(request==SAVE){legacyFolderPending=false;if(result==RESULT_OK&&data!=null&&data.getData()!=null)saveTo(data.getData());return;}
         if(request==TRASH&&trashPending&&!trashVerifying)verifyTrashResult(result==RESULT_OK);
     }
@@ -354,8 +379,8 @@ public final class VideoCompressorActivity extends Activity {
     }
     @Override protected void onResume(){super.onResume();foreground=true;if((refreshGallery||!AccessDecision.sameScope(galleryAccess,ToolAccess.mediaMask(this),ToolAccess.VIDEOS))&&!picking&&!accessPending&&!busy&&!trashPending&&phase==GALLERY&&!loadingGallery){refreshGallery=false;loadGallery();}}
     @Override protected void onPause(){foreground=false;stopPlayer();super.onPause();}
-    @Override protected void onStop(){super.onStop();if(phase==ENCODING&&busy){cancelCompression();if(!isFinishing()){phase=SETTINGS;bindCompact();showActive();toast("Compression cancelled when the app left the foreground");}}if(phase==GALLERY&&!busy&&!accessPending&&!trashPending&&!picking){cancelThumbs();if(galleryJob!=null){galleryJob.cancel();galleryJob=null;}epoch++;loadingGallery=false;videos.clear();galleryVersions.clear();refreshGallery=true;}}
+    @Override protected void onStop(){super.onStop();if(phase==ENCODING&&busy&&isFinishing())cancelCompression();if(phase==GALLERY&&!busy&&!accessPending&&!trashPending&&!picking){cancelThumbs();if(galleryJob!=null){galleryJob.cancel();galleryJob=null;}epoch++;loadingGallery=false;videos.clear();galleryVersions.clear();refreshGallery=true;}}
     private int adaptivePreviewEdge(int requested){Runtime heap=Runtime.getRuntime();return PreviewWork.adaptiveEdge(requested,heap.maxMemory(),PreviewWork.remainingHeap(heap.maxMemory(),heap.totalMemory(),heap.freeMemory()));}
     @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN&&!foreground){galleryThumbSignal.cancel();PreviewWork.clear(thumbs);thumbnailJobs.removeIf(Future::isDone);}}
-    @Override protected void onDestroy(){destroyed=true;epoch++;disposeCompact();cancelThumbs();handler.removeCallbacksAndMessages(null);if(galleryJob!=null)galleryJob.cancel();if(transformer!=null)try{transformer.cancel();}catch(RuntimeException ignored){}if(work!=null)work.cancel(true);io.shutdownNow();thumbs.shutdownNow();posterDecoder.shutdownNow();clearOutputs();super.onDestroy();}
+    @Override protected void onDestroy(){destroyed=true;epoch++;disposeCompact();cancelThumbs();handler.removeCallbacksAndMessages(null);if(galleryJob!=null)galleryJob.cancel();if(transformer!=null)try{transformer.cancel();}catch(RuntimeException ignored){}if(work!=null)work.cancel(true);io.shutdownNow();thumbs.shutdownNow();posterDecoder.shutdownNow();if(!rotationOwnsOutputs)clearOutputs();super.onDestroy();}
 }

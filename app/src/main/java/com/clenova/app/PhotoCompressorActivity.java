@@ -62,6 +62,20 @@ public final class PhotoCompressorActivity extends Activity {
     private TextView compactOriginal,compactOutput,compactOutputLabel,compactReduction,compactEstimateHint,compactAction,compactFormat,compactCancel;
     private ProgressBar compactBar;
     private final List<TextView> compactQuality=new ArrayList<>();
+    private static final class RotationResult {
+        final LinkedHashMap<String,PhotoCompressionEngine.Source> selected;
+        final List<PhotoCompressionEngine.Output> outputs;
+        final List<String> failures;
+        RotationResult(PhotoCompressorActivity owner){
+            selected=new LinkedHashMap<>(owner.selected);outputs=new ArrayList<>(owner.outputs);failures=new ArrayList<>(owner.failures);
+        }
+    }
+    private boolean rotationOwnsOutputs, restoringDraft;
+    private final LinkedHashSet<Uri> deferredPhotoPicks=new LinkedHashSet<>();
+    @Override public Object onRetainNonConfigurationInstance(){
+        if(phase!=RESULT||busy||resultAnimating||trashPending||trashVerifying||outputs.isEmpty())return null;
+        rotationOwnsOutputs=true;return new RotationResult(this);
+    }
     @Override public void onCreate(Bundle state){
         super.onCreate(state);prefs=new AppPreferences(this);history=new ActivityHistory(this);
         verifiedSessionCopies=state==null?0:AgentActionReceipt.validCount(state.getInt(AgentActionReceipt.SAVED_COPIES));
@@ -74,9 +88,34 @@ public final class PhotoCompressorActivity extends Activity {
         if(stale!=null)for(File f:stale)if(System.currentTimeMillis()-f.lastModified()>24L*60*60*1000)f.delete();
         trashPending=state!=null&&state.getBoolean("trash_pending");cleanupReceipt=CleanupReceipt.restore(state==null?null:state.getBundle("cleanup_receipt"));
         if(state!=null&&state.getBoolean("trash_verifying")){verifyTrashResult(state.getBoolean("trash_approved"));return;}
-        if(trashPending){status("Waiting for Android approval");return;}loadGallery();if(state!=null&&state.getBoolean("unsaved_work"))toast("Unsaved compression session reset. Original photos and saved copies are safe.");
+        if(trashPending){status("Waiting for Android approval");return;}
+        if(state!=null){
+            preset=CompressionDraftPolicy.choice(PhotoCompressionEngine.Preset.class,state.getString("photo_preset"),preset);
+            format=CompressionDraftPolicy.choice(PhotoCompressionEngine.Format.class,state.getString("photo_format"),format);
+            previewKey=state.getString("photo_preview","");
+            Object retained=getLastNonConfigurationInstance();
+            if(retained instanceof RotationResult){
+                RotationResult result=(RotationResult)retained;selected.putAll(result.selected);
+                for(PhotoCompressionEngine.Output out:result.outputs)if(out.saved!=null||out.file.isFile())outputs.add(out);
+                failures.addAll(result.failures);batchCount=selected.size();
+                if(!outputs.isEmpty()){showCompact(true);return;}
+                selected.clear();
+            }
+            List<String> draft=CompressionDraftPolicy.sources(state.getStringArrayList("photo_draft"),MAX);
+            if(!draft.isEmpty()){
+                LinkedHashSet<Uri> uris=new LinkedHashSet<>();for(String value:draft)uris.add(Uri.parse(value));
+                importPhotoUris(uris,state.getBoolean("photo_studio"),true);
+            }else loadGallery();
+            if(state.getBoolean("unsaved_work"))toast("Unsaved compression copies were not restored. Original photos and saved copies are safe.");
+        }else loadGallery();
     }
-    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt(AgentActionReceipt.SAVED_COPIES,verifiedSessionCopies);b.putBoolean("trash_pending",trashPending);b.putBoolean("trash_verifying",trashVerifying);b.putBoolean("trash_approved",trashApproved);b.putBoolean("unsaved_work",phase==ENCODING||phase==RESULT&&!unsaved().isEmpty());if(cleanupReceipt!=null)b.putBundle("cleanup_receipt",cleanupReceipt.save());}
+    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt(AgentActionReceipt.SAVED_COPIES,verifiedSessionCopies);b.putBoolean("trash_pending",trashPending);b.putBoolean("trash_verifying",trashVerifying);b.putBoolean("trash_approved",trashApproved);b.putBoolean("unsaved_work",phase==ENCODING||phase==RESULT&&!unsaved().isEmpty());if(cleanupReceipt!=null)b.putBundle("cleanup_receipt",cleanupReceipt.save());
+        if(!selected.isEmpty()){
+            b.putStringArrayList("photo_draft",new ArrayList<>(CompressionDraftPolicy.sources(selected.keySet(),MAX)));
+            b.putString("photo_preset",preset.name());b.putString("photo_format",format.name());
+            b.putString("photo_preview",previewKey);b.putBoolean("photo_studio",phase!=GALLERY);
+        }
+    }
     private void publishAgentReceipt(){
         if(verifiedSessionCopies>0)setResult(RESULT_OK,new Intent().putExtra(AgentActionReceipt.SAVED_COPIES,verifiedSessionCopies));
         else setResult(RESULT_CANCELED);
@@ -151,9 +190,18 @@ public final class PhotoCompressorActivity extends Activity {
     private void pick(){if(busy||pickerPending)return;if(selected.size()>=MAX){toast("Maximum 100 photos");return;}Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("image/*");i.addCategory(Intent.CATEGORY_OPENABLE);i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);try{pickerPending=true;startActivityForResult(i,PICK);}catch(ActivityNotFoundException e){pickerPending=false;toast("No file picker available");}}
     private void importPhotos(Intent data){
         LinkedHashSet<Uri> uris=new LinkedHashSet<>();if(data.getData()!=null)uris.add(data.getData());ClipData clips=data.getClipData();if(clips!=null)for(int i=0;i<clips.getItemCount()&&uris.size()<MAX*2;i++){Uri u=clips.getItemAt(i).getUri();if(u!=null)uris.add(u);}
-        if(uris.isEmpty()){loadGallery();return;}if(scanner!=null){scanner.cancel();scanner=null;loading=false;}busy=true;status("Reading selected photos…");final int token=++epoch;final int room=MAX-selected.size();final Set<String> existing=new HashSet<>(selected.keySet());
+        if(restoringDraft){deferredPhotoPicks.addAll(uris);return;}
+        importPhotoUris(uris,false,false);
+    }
+    private void importPhotoUris(LinkedHashSet<Uri> uris,boolean studio,boolean restoration){
+        if(uris.isEmpty()){loadGallery();return;}if(scanner!=null){scanner.cancel();scanner=null;loading=false;}
+        restoringDraft=restoration;busy=true;status("Reading selected photos…");final int token=++epoch;final int room=MAX-selected.size();final Set<String> existing=new HashSet<>(selected.keySet());
         task=io.submit(()->{List<PhotoCompressionEngine.Source> added=new ArrayList<>();int failed=0,overflow=0;for(Uri u:uris){if(Thread.currentThread().isInterrupted())return;if(existing.contains(u.toString()))continue;if(added.size()>=room){overflow++;continue;}try{added.add(PhotoCompressionEngine.inspect(this,u));}catch(Exception|OutOfMemoryError e){failed++;}}
-            final int bad=failed,extra=overflow;runOnUiThread(()->{if(destroyed||token!=epoch)return;busy=false;for(PhotoCompressionEngine.Source s:added)selected.put(key(s),s);month="All photos";page=0;refreshGallery=false;loadGallery();if(bad>0||extra>0)toast((bad>0?bad+" unreadable. ":"")+(extra>0?"Maximum 100 photos; "+extra+" not added.":""));});});
+            final int bad=failed,extra=overflow;runOnUiThread(()->{if(destroyed||token!=epoch)return;busy=false;restoringDraft=false;for(PhotoCompressionEngine.Source s:added)selected.put(key(s),s);
+                month="All photos";page=0;refreshGallery=false;
+                if(!deferredPhotoPicks.isEmpty()){LinkedHashSet<Uri> next=new LinkedHashSet<>(deferredPhotoPicks);deferredPhotoPicks.clear();importPhotoUris(next,studio,false);}
+                else if(studio&&!selected.isEmpty())showSettings();else loadGallery();
+                if(bad>0||extra>0)toast((bad>0?bad+" unreadable. ":"")+(extra>0?"Maximum 100 photos; "+extra+" not added.":""));});});
     }
     private void showGallery(){
         if(destroyed)return;clearPrism();phase=GALLERY;cancelThumbs();marks.clear();LinearLayout l=root();header(l,"Photo Compressor",true);LinearLayout b=body(l);
@@ -276,7 +324,7 @@ public final class PhotoCompressorActivity extends Activity {
                 if(Thread.currentThread().isInterrupted()){if(result!=null)result.file.delete();return;}
                 runOnUiThread(()->{if(destroyed||token!=epoch){if(result!=null)result.file.delete();return;}if(result!=null)outputs.add(result);else failures.add(s.name+" — "+failure);completedCount=pos+1;compressProgress(completedCount);});
             }
-            runOnUiThread(()->{if(destroyed||token!=epoch)return;busy=false;resultAnimating=true;if(compactCancel!=null)compactCancel.setEnabled(false);Runnable done=()->{if(destroyed||token!=epoch)return;stopCompressFx();resultAnimating=false;phase=RESULT;bindCompact(true);if(!outputs.isEmpty()){if(studioOutput(previewKey)==null)previewKey=key(outputs.get(0).source);showStudioImage(previewKey,true);if(studioBadge!=null&&android.animation.ValueAnimator.areAnimatorsEnabled()){studioBadge.setScaleX(.7f);studioBadge.setScaleY(.7f);studioBadge.animate().scaleX(1).scaleY(1).setDuration(240).setInterpolator(new android.view.animation.OvershootInterpolator(.65f)).start();}}prismNotice(outputs.isEmpty()?"No photos compressed":failures.isEmpty()?"Compression complete":"Compression partially complete");};if(outputs.isEmpty()||compressFx==null)done.run();else compressFx.finish(done);});
+            runOnUiThread(()->{if(destroyed||token!=epoch)return;busy=false;resultAnimating=true;if(compactCancel!=null)compactCancel.setEnabled(false);Runnable done=()->{if(destroyed||token!=epoch)return;stopCompressFx();resultAnimating=false;phase=RESULT;bindCompact(true);if(!outputs.isEmpty()){if(studioOutput(previewKey)==null)previewKey=key(outputs.get(0).source);showStudioImage(previewKey,true);if(studioBadge!=null&&android.animation.ValueAnimator.areAnimatorsEnabled()){studioBadge.setScaleX(.7f);studioBadge.setScaleY(.7f);studioBadge.animate().scaleX(1).scaleY(1).setDuration(240).setInterpolator(new android.view.animation.OvershootInterpolator(.65f)).start();}}prismNotice(outputs.isEmpty()?"No photos compressed":failures.isEmpty()?"Compression complete":"Compression partially complete");};if(outputs.isEmpty()||compressFx==null||!foreground)done.run();else compressFx.finish(done);});
         });
     }
     private void showProgress(){LinearLayout l=root();header(l,"Compressing photos",false);LinearLayout b=body(l);ring=new Ring();add(b,ring,-1,dp(220));gap(b,9);add(b,center("Making memories lighter.",24,ink,true),-1,-2);gap(b,7);progressTitle=center("Preparing photos…",14,gray,false);progressDetail=center("0 of "+batchCount+" photos",12,gray,false);add(b,progressTitle,-1,-2);gap(b,4);add(b,progressDetail,-1,-2);gap(b,12);
@@ -334,8 +382,8 @@ public final class PhotoCompressorActivity extends Activity {
         if((refreshGallery||!AccessDecision.sameScope(galleryAccess,ToolAccess.mediaMask(this),ToolAccess.PHOTOS))&&!pickerPending&&!accessPending&&!busy&&!trashPending&&phase==GALLERY&&!loading){refreshGallery=false;loadGallery();}
     }
     @Override protected void onPause(){foreground=false;super.onPause();}
-    @Override protected void onStop(){super.onStop();if(phase==ENCODING&&(busy||resultAnimating)){cancelBatch();if(!isFinishing()){showSettings();toast("Compression cancelled when the app left the foreground");}}if(phase==GALLERY&&!busy&&!accessPending&&!trashPending&&!pickerPending){cancelThumbs();if(scanner!=null){scanner.cancel();scanner=null;}epoch++;loading=false;gallery.clear();months.clear();currentFilter=Collections.emptyList();selected.entrySet().removeIf(e->e.getValue().original!=null);refreshGallery=true;}}
+    @Override protected void onStop(){super.onStop();if(phase==ENCODING&&isFinishing())cancelBatch();if(phase==GALLERY&&!busy&&!accessPending&&!trashPending&&!pickerPending){cancelThumbs();if(scanner!=null){scanner.cancel();scanner=null;}epoch++;loading=false;gallery.clear();months.clear();currentFilter=Collections.emptyList();refreshGallery=true;}}
     private int adaptivePreviewEdge(int requested){Runtime heap=Runtime.getRuntime();return PreviewWork.adaptiveEdge(requested,heap.maxMemory(),PreviewWork.remainingHeap(heap.maxMemory(),heap.totalMemory(),heap.freeMemory()));}
     @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN&&!foreground){galleryThumbSignal.cancel();PreviewWork.clear(thumbnails);thumbJobs.removeIf(Future::isDone);}}
-    @Override protected void onDestroy(){destroyed=true;clearPrism();epoch++;cancelThumbs();if(scanner!=null)scanner.cancel();if(task!=null)task.cancel(true);io.shutdownNow();thumbnails.shutdownNow();studioDecoder.shutdownNow();clearOutputs();super.onDestroy();}
+    @Override protected void onDestroy(){destroyed=true;clearPrism();epoch++;cancelThumbs();if(scanner!=null)scanner.cancel();if(task!=null)task.cancel(true);io.shutdownNow();thumbnails.shutdownNow();studioDecoder.shutdownNow();if(!rotationOwnsOutputs)clearOutputs();super.onDestroy();}
 }

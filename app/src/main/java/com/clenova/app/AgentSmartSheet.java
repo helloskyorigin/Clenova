@@ -45,7 +45,7 @@ final class AgentSmartSheet extends Dialog {
         handle.setContentDescription(expanded?collapseLabel:expandLabel);handle.setFocusable(true);handle.setOnClickListener(v->{if(canInteract()&&animation==null)snap(!this.expanded,true);});
         header=new LinearLayout(activity);header.setGravity(Gravity.CENTER_VERTICAL);
         heading=new TextView(activity);heading.setText(title);if(android.os.Build.VERSION.SDK_INT>=28)heading.setAccessibilityHeading(true);UiKit.typography(heading,19,colors.ink,700);header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
-        expand=control(activity,"⌃",colors);header.addView(expand,new LinearLayout.LayoutParams(dp(48),dp(48)));expand.setOnClickListener(v->{if(canInteract())snap(!this.expanded,true);});
+        expand=control(activity,"⌃",colors);header.addView(expand,new LinearLayout.LayoutParams(dp(48),dp(48)));expand.setOnClickListener(v->{if(canInteract()&&animation==null&&!touchActive)snap(!this.expanded,true);});
         closeControl=control(activity,"×",colors);closeControl.setContentDescription(closeLabel);closeControl.setOnClickListener(v->close());header.addView(closeControl,new LinearLayout.LayoutParams(dp(48),dp(48)));panel.addView(header,new LinearLayout.LayoutParams(-1,-2));
         scroll=new ScrollView(activity);scroll.setFillViewport(false);scroll.setVerticalScrollBarEnabled(false);body=new LinearLayout(activity);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(0,dp(8),0,dp(12));scroll.addView(body,new ScrollView.LayoutParams(-1,-2));panel.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         handle.setOnTouchListener((v,e)->{
@@ -182,6 +182,11 @@ final class AgentSmartSheet extends Dialog {
         if(blockingOverlay!=null){root.removeView(blockingOverlay);blockingOverlay=null;panel.setDescendantFocusability(workspaceLocked?ViewGroup.FOCUS_BLOCK_DESCENDANTS:ViewGroup.FOCUS_AFTER_DESCENDANTS);panel.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);}
     }
     @Override public void onBackPressed(){close();}
+    void useVisibleExpandControl(){
+        handle.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        handle.setFocusable(false);
+    }
+    void restoreExpanded(boolean full){snap(full,false);}
     void hideExpandControl(){expand.setVisibility(View.GONE);expand.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
     /** Optional non-scrolling approval controls. Never replaces the list or changes approval authority. */
     void setBodyFooter(View footer){

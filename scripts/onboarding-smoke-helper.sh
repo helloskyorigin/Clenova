@@ -34,10 +34,11 @@ for text in ('Meet your personal','One Agent.','On autopilot.','Activate Agent',
     assert not any(text in t for t in texts),'Obsolete onboarding stage: '+text
 if 'Device permissions' in texts:
     assert any(t=='Photos & videos' for t in texts),'Media access option missing'
-    assert any(t=='Continue to CLENOVA' for t in texts),'Continue option missing'
+    assert any(t in ('Not now','Continue to CLENOVA') for t in texts),'Skip or continue option missing'
+    assert not any(t in ('File access','App usage','Notifications') for t in texts),'Deferred permission shown at startup'
 for n in nodes:
     if n.get('enabled')!='true' or n.get('clickable')!='true': continue
-    if n.get('text')=='Continue to CLENOVA' or (n.get('package','').endswith('permissioncontroller') and n.get('text','').lower() in ("don't allow","deny")):
+    if n.get('text') in ('Not now','Continue to CLENOVA') or (n.get('package','').endswith('permissioncontroller') and n.get('text','').lower() in ("don't allow","deny")):
         a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds','')))
         if c>a and d>b: print((a+c)//2,(b+d)//2); raise SystemExit
 if any(n.get('package')=='com.android.settings' for n in nodes): print('BACK'); raise SystemExit
