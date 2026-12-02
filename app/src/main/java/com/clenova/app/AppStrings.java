@@ -5,6 +5,15 @@ import java.util.Map;
 final class AppStrings {
  private static final Map<String,String[]> TEXT=new HashMap<>();
  static {
+  TEXT.put("Checking your phone",new String[]{"आपके फ़ोन की जाँच जारी है","Comprobando tu teléfono","Vérification de votre téléphone","Dein Telefon wird geprüft"});
+  TEXT.put("Analyzing your media",new String[]{"मीडिया की जाँच जारी है","Analizando tus archivos multimedia","Analyse de vos médias","Deine Medien werden analysiert"});
+  TEXT.put("Understanding your request",new String[]{"आपका अनुरोध समझ रहा है","Interpretando tu solicitud","Analyse de votre demande","Deine Anfrage wird verarbeitet"});
+  TEXT.put("Reading your request",new String[]{"आपका अनुरोध पढ़ रहा है","Leyendo tu solicitud","Lecture de votre demande","Deine Anfrage wird gelesen"});
+  TEXT.put("Read-only check · Nothing is removed",new String[]{"सिर्फ जाँच · कुछ हटाया नहीं गया","Solo lectura · No se elimina nada","Lecture seule · Rien n’est supprimé","Nur Prüfung · Nichts wird gelöscht"});
+  TEXT.put("No changes without your approval",new String[]{"आपकी अनुमति के बिना कोई बदलाव नहीं","Sin cambios sin tu aprobación","Aucune modification sans votre accord","Keine Änderungen ohne deine Zustimmung"});
+  TEXT.put("Agent response",new String[]{"एजेंट का जवाब","Respuesta del agente","Réponse de l’agent","Agenten-Antwort"});
+  TEXT.put("Waiting for Android access",new String[]{"Android एक्सेस का इंतज़ार","Esperando acceso de Android","En attente d’accès Android","Warten auf Android-Zugriff"});
+  TEXT.put("Your task continues after you grant access.",new String[]{"एक्सेस देने के बाद काम जारी रहेगा।","La tarea continúa cuando concedas acceso.","La tâche reprend après votre autorisation.","Die Aufgabe wird nach deiner Freigabe fortgesetzt."});
   TEXT.put("Control center",new String[]{"कंट्रोल सेंटर","Centro de control","Centre de contrôle","Kontrollzentrum"});
   TEXT.put("Current task",new String[]{"मौजूदा काम","Tarea actual","Tâche actuelle","Aktuelle Aufgabe"});
   TEXT.put("New task",new String[]{"नया काम","Nueva tarea","Nouvelle tâche","Neue Aufgabe"});
