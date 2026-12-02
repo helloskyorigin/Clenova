@@ -942,7 +942,7 @@ public final class MainActivity extends Activity {
     }
     private void addAgentComposer(LinearLayout root){
         LinearLayout composer=row();GradientDrawable inputShell=round(WHITE,24);inputShell.setStroke(dp(1),UiPolish.palette(dark).border);composer.setBackground(inputShell);pad(composer,11,5);
-        android.widget.EditText input=new android.widget.EditText(this);agentInput=input;input.setSingleLine(false);input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);input.setMinLines(1);input.setMaxLines(UiPolish.agentComposerLines(getResources().getConfiguration().screenHeightDp,getResources().getConfiguration().fontScale));input.setGravity(Gravity.CENTER_VERTICAL);input.setTextSize(15);input.setTextColor(INK);input.setHintTextColor(GRAY);input.setHint(tr(agentBusy()?"Working…":"Tell me what your phone needs..."));input.setContentDescription(tr("Phone task instruction"));input.setSaveEnabled(false);input.setEnabled(!agentBusy());input.setBackgroundColor(Color.TRANSPARENT);input.setPadding(dp(5),0,dp(5),0);input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(600)});input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEND);input.setMinHeight(dp(48));input.setText(agentDraft);input.setSelection(input.length());composer.addView(input,new LinearLayout.LayoutParams(0,-2,1f));gap(composer,6);
+        android.widget.EditText input=new android.widget.EditText(this);agentInput=input;input.setSingleLine(false);input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);input.setMinLines(1);input.setMaxLines(UiPolish.agentComposerLines(getResources().getConfiguration().screenHeightDp,getResources().getConfiguration().fontScale));input.setGravity(Gravity.CENTER_VERTICAL);input.setTextSize(15);input.setTextColor(INK);input.setHintTextColor(GRAY);input.setHint(tr(agentBusy()?"Working…":"Tell me what your phone needs..."));input.setContentDescription(tr("Phone task instruction"));input.setSaveEnabled(false);input.setEnabled(!agentBusy());input.setBackgroundColor(Color.TRANSPARENT);input.setPadding(dp(5),0,dp(5),0);input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(600)});input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEND|android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);input.setMinHeight(dp(48));input.setText(agentDraft);input.setSelection(input.length());composer.addView(input,new LinearLayout.LayoutParams(0,-2,1f));gap(composer,6);
         FrameLayout send=new FrameLayout(this);send.addView(new Glyph(this,"arrow_up",Color.WHITE),new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.CENTER));send.setContentDescription(tr("Send"));tap(send,UiPolish.CTA_BLUE,24,()->submitAgentCommand(input.getText().toString()));send.setEnabled(!agentBusy()&&!agentDraft.trim().isEmpty());send.setAlpha(send.isEnabled()?1f:.45f);
         input.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence q,int st,int c,int a){}public void onTextChanged(CharSequence q,int st,int before,int count){if(agentInput==input)agentDraft=q.toString();boolean enabled=!agentBusy()&&!q.toString().trim().isEmpty();send.setEnabled(enabled);send.setAlpha(enabled?1f:.45f);}public void afterTextChanged(android.text.Editable e){}});
         input.setOnEditorActionListener((v,id,event)->{if(id==android.view.inputmethod.EditorInfo.IME_ACTION_SEND){submitAgentCommand(input.getText().toString());return true;}return false;});add(composer,send,dp(48),dp(48));add(root,composer,-1,-2);if(activeChat==null){space(root,5);add(root,centered("Nothing is removed without your approval.",10,GRAY,400),-1,-2);}
@@ -961,18 +961,15 @@ public final class MainActivity extends Activity {
     private void renderAgentConversation(LinearLayout body){
         int n=activeChat.messages.size();int start=n;
         while(start>0){start--;if(activeChat.messages.get(start).user)break;}
-        // Earlier instructions remain available without rebuilding an entire chat feed by default.
-        if(start>0){
-            LinearLayout context=column();TextView toggle=txt(agentContextExpanded?"Hide earlier requests":"Earlier requests",13,BLUE,600);toggle.setGravity(Gravity.CENTER_VERTICAL);toggle.setMinimumHeight(dp(44));tap(toggle,BG,12,()->{agentContextExpanded=!agentContextExpanded;showAgent();});toggle.setContentDescription(tr(agentContextExpanded?"Hide earlier requests":"Earlier requests"));add(context,toggle,-1,-2);
-            if(agentContextExpanded)for(int i=0;i<start;i++){AgentChatStore.Message m=activeChat.messages.get(i);TextView history=txt(m.text,13,m.user?INK:GRAY,m.user?600:400);history.setTextIsSelectable(true);add(context,history,-1,-2);space(context,9);}
-            add(body,context,-1,-2);space(body,8);
-        }
+        final int earlierCount=start;
+        LinearLayout requestCard=card(),label=row();add(label,new Glyph(this,"sparkles",BLUE),dp(20),dp(20));gap(label,8);weight(label,txt("Current request",12,GRAY,600));add(requestCard,label,-1,-2);space(requestCard,6);
+        AgentChatStore.Message request=latestAgentRequest();
+        if(request!=null){TextView instruction=txt(request.text,UiPolish.agentInstructionSize(getResources().getConfiguration().fontScale),INK,700);instruction.setTextIsSelectable(true);add(requestCard,instruction,-1,-2);}
+        add(body,requestCard,-1,-2);space(body,10);
         LinearLayout task=column();task.setBackground(round(WHITE,UiPolish.CARD_RADIUS));pad(task,15,14);
-        LinearLayout label=row();add(label,new Glyph(this,"sparkles",BLUE),dp(20),dp(20));gap(label,8);weight(label,txt("Current request",12,GRAY,600));add(task,label,-1,-2);space(task,7);
         for(int i=start;i<n;i++){
             AgentChatStore.Message message=activeChat.messages.get(i);
-            if(message.user){TextView instruction=txt(message.text,UiPolish.agentInstructionSize(getResources().getConfiguration().fontScale),INK,700);instruction.setTextIsSelectable(true);add(task,instruction,-1,-2);}
-            else{space(task,12);thinRule(task);space(task,10);TextView reply=txt(message.text,15,INK,400);reply.setLineSpacing(dp(3),1f);reply.setTextIsSelectable(true);add(task,reply,-1,-2);
+            if(!message.user){if(task.getChildCount()>0){space(task,12);thinRule(task);space(task,10);}TextView reply=txt(message.text,15,INK,400);reply.setLineSpacing(dp(3),1f);reply.setTextIsSelectable(true);add(task,reply,-1,-2);
                 if(i==n-1&&message.action>=0&&message.action<AgentActions.TITLES.length&&!agentBusy()){
                     space(task,12);LinearLayout action=column();action.setBackground(round(BG,14));pad(action,12,12);add(action,txt(AgentActions.TITLES[message.action],15,INK,600),-1,-2);space(action,8);
                     scanButton(action,AgentActions.BUTTONS[message.action],true,()->startAgentTask(message.action));add(task,action,-1,-2);
@@ -984,7 +981,19 @@ public final class MainActivity extends Activity {
         if(agentPermissionPending){LinearLayout permission=card(),line=row();add(line,new LivingAgentOrb(this,AgentOrbState.ACCESS,true),dp(64),dp(60));gap(line,10);LinearLayout detail=column();add(detail,txt("Waiting for Android access",15,INK,600),-1,-2);space(detail,4);add(detail,txt("Your task continues after you grant access.",12,GRAY,400),-1,-2);weight(line,detail);add(permission,line,-1,-2);add(body,permission,-1,-2);space(body,10);}
         if(!agentVerifiedSuccess&&agentCanRetry()&&latestAgentProposal()<0){space(body,8);LinearLayout retry=card();add(retry,txt("Continue with a fresh check",14,INK,600),-1,-2);space(retry,5);add(retry,txt("The previous check may have been interrupted. No old selection will be reused.",12,GRAY,400),-1,-2);space(retry,8);scanButton(retry,"Retry check",true,this::retryAgentReadOnly);add(body,retry,-1,-2);space(body,10);}
         if(agentResultCurrent(agentLiveResult)&&!agentBusy()){renderAgentResults(body);space(body,12);}else if(agentVerifiedSuccess&&!agentBusy()){LinearLayout receiptCard=card(),verified=row();add(verified,new LivingAgentOrb(this,AgentOrbState.COMPLETE,true),dp(64),dp(60));gap(verified,8);LinearLayout receiptText=column();add(receiptText,txt("Task complete · Verified",15,GREEN,700),-1,-2);space(receiptText,4);add(receiptText,txt("Result confirmed on this device",12,GRAY,400),-1,-2);weight(verified,receiptText);add(receiptCard,verified,-1,-2);add(body,receiptCard,-1,-2);space(body,10);}
-        add(body,task,-1,-2);
+        if(task.getChildCount()>0){add(body,task,-1,-2);space(body,8);}
+        // Earlier requests expand inline without rebuilding the task, hiding the keyboard or resetting scroll.
+        if(earlierCount>0){
+            final AgentChatStore.Chat chat=activeChat;
+            LinearLayout context=column(),historyHost=column();
+            TextView toggle=txt("",13,BLUE,600);toggle.setGravity(Gravity.CENTER_VERTICAL);toggle.setMinimumHeight(dp(48));
+            Runnable bind=()->{
+                String title=tr(agentContextExpanded?"Hide earlier requests":"Earlier requests");toggle.setText(title);toggle.setContentDescription(title);
+                historyHost.removeAllViews();historyHost.setVisibility(agentContextExpanded?View.VISIBLE:View.GONE);
+                if(agentContextExpanded&&activeChat==chat)for(int i=0;i<Math.min(earlierCount,chat.messages.size());i++){AgentChatStore.Message m=chat.messages.get(i);TextView history=txt(m.text,13,m.user?INK:GRAY,m.user?600:400);history.setTextIsSelectable(true);add(historyHost,history,-1,-2);space(historyHost,9);}
+            };
+            tap(toggle,BG,12,()->{if(activeChat!=chat)return;agentContextExpanded=!agentContextExpanded;agentScrollContext=agentContextExpanded;bind.run();});add(context,toggle,-1,-2);add(context,historyHost,-1,-2);bind.run();add(body,context,-1,-2);
+        }
     }
     private boolean agentResultCurrent(SmartMediaScan.Result result){
         return result!=null&&result==agentLiveResult&&activeChat!=null&&activeChat.id.equals(agentResultChat)
@@ -1014,7 +1023,7 @@ public final class MainActivity extends Activity {
         LinearLayout card=card(),heading=row();long bytes=agentResultBytes;int count=agentResultCount;boolean covered=false;
         for(int i=0;i<4;i++)if(AgentActions.allowsMediaCategory(task,i)&&agentCategoryScanned(result,i))covered=true;
         add(heading,new LivingAgentOrb(this,AgentOrbState.result(covered,count),true),dp(60),dp(56));gap(heading,8);weight(heading,txt(!covered?"Check incomplete":count==0?"No eligible candidates":task==0?"Cleanup plan · Review required":AgentActions.TITLES[task],14,INK,600));add(card,heading,-1,-2);space(card,6);
-        add(card,txt("Candidate file size",12,GRAY,500),-1,-2);space(card,6);add(card,txt(covered?scanBytes(bytes):"Unavailable",30,INK,700),-1,-2);space(card,7);
+        add(card,txt("Candidate file size",12,GRAY,500),-1,-2);space(card,6);add(card,txt(covered?scanBytes(bytes):"Unavailable",30,INK,700),-1,-2);if(covered){space(card,4);add(card,txt(count+" "+tr("review candidates"),13,GRAY,500),-1,-2);}space(card,7);
         add(card,txt(!covered?"Requested category could not be checked":result.partial||result.limited?"Partial scan · Accessible media only":"Accessible media reviewed",12,GRAY,400),-1,-2);space(card,10);
         for(int i=0;i<4;i++){
             final int category=i;if(!AgentActions.allowsMediaCategory(task,i)||!agentCategoryScanned(result,i))continue;
