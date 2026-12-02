@@ -1847,8 +1847,8 @@ public final class MainActivity extends Activity {
         Runnable clamp=()->{float scale=image.getScaleX(),maxX=Math.max(0,(scale-1)*image.getWidth()/2f),maxY=Math.max(0,(scale-1)*image.getHeight()/2f);pan[0]=Math.max(-maxX,Math.min(maxX,pan[0]));pan[1]=Math.max(-maxY,Math.min(maxY,pan[1]));image.setTranslationX(pan[0]);image.setTranslationY(pan[1]);};
         android.view.ScaleGestureDetector detector=new android.view.ScaleGestureDetector(this,new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener(){@Override public boolean onScale(android.view.ScaleGestureDetector d){multi[0]=true;float scale=Math.max(1f,Math.min(3f,image.getScaleX()*d.getScaleFactor()));image.setScaleX(scale);image.setScaleY(scale);clamp.run();return true;}});
         image.setOnTouchListener((v,e)->{detector.onTouchEvent(e);switch(e.getActionMasked()){
-            case android.view.MotionEvent.ACTION_DOWN:start[0]=last[0]=e.getRawX();start[1]=last[1]=e.getRawY();multi[0]=false;v.getParent().requestDisallowInterceptTouchEvent(true);return true;
-            case android.view.MotionEvent.ACTION_POINTER_DOWN:multi[0]=true;return true;
+            case android.view.MotionEvent.ACTION_DOWN:start[0]=last[0]=e.getRawX();start[1]=last[1]=e.getRawY();multi[0]=false;v.getParent().requestDisallowInterceptTouchEvent(image.getScaleX()>1.01f);return true;
+            case android.view.MotionEvent.ACTION_POINTER_DOWN:multi[0]=true;v.getParent().requestDisallowInterceptTouchEvent(true);return true;
             case android.view.MotionEvent.ACTION_POINTER_UP:last[0]=e.getRawX();last[1]=e.getRawY();return true;
             case android.view.MotionEvent.ACTION_MOVE:if(e.getPointerCount()==1&&image.getScaleX()>1.01f&&!detector.isInProgress()){pan[0]+=e.getRawX()-last[0];pan[1]+=e.getRawY()-last[1];clamp.run();}last[0]=e.getRawX();last[1]=e.getRawY();return true;
             case android.view.MotionEvent.ACTION_UP:v.getParent().requestDisallowInterceptTouchEvent(false);float dx=e.getRawX()-start[0],dy=e.getRawY()-start[1];if(!multi[0]&&image.getScaleX()<=1.01f&&Math.abs(dx)>dp(65)&&Math.abs(dx)>Math.abs(dy)*1.5f){int target=index+(dx<0?1:-1);if(target>=0&&target<group.items.size())showManualDuplicatePreview(group,number,target,fromGroup);}else if(!multi[0]&&Math.abs(dx)<dp(8)&&Math.abs(dy)<dp(8))v.performClick();return true;
@@ -2161,7 +2161,7 @@ public final class MainActivity extends Activity {
     }
     private int previewHeightDp(boolean video){
         android.content.res.Configuration c=getResources().getConfiguration();
-        return video?Math.max(144,Math.min(360,Math.min(c.screenHeightDp/2,(int)(c.screenWidthDp*.60f)))):Math.max(160,Math.min(440,(int)(c.screenHeightDp*.48f)));
+        return UiPolish.mediaPreviewHeight(c.screenWidthDp,c.screenHeightDp,c.fontScale,video);
     }
     private void addPreviewActions(LinearLayout root,LinearLayout actions,TextView first,TextView second){
         for(TextView button:new TextView[]{first,second}){button.setMinHeight(dp(48));button.setPadding(dp(8),dp(8),dp(8),dp(8));}
@@ -2186,8 +2186,8 @@ public final class MainActivity extends Activity {
         Runnable clamp=()->{float scale=image.getScaleX(),maxX=Math.max(0,(scale-1)*image.getWidth()/2f),maxY=Math.max(0,(scale-1)*image.getHeight()/2f);pan[0]=Math.max(-maxX,Math.min(maxX,pan[0]));pan[1]=Math.max(-maxY,Math.min(maxY,pan[1]));image.setTranslationX(pan[0]);image.setTranslationY(pan[1]);};
         android.view.ScaleGestureDetector detector=new android.view.ScaleGestureDetector(this,new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener(){@Override public boolean onScale(android.view.ScaleGestureDetector d){multi[0]=true;float scale=Math.max(1f,Math.min(3f,image.getScaleX()*d.getScaleFactor()));image.setScaleX(scale);image.setScaleY(scale);clamp.run();return true;}});
         image.setOnTouchListener((v,e)->{detector.onTouchEvent(e);switch(e.getActionMasked()){
-            case android.view.MotionEvent.ACTION_DOWN:start[0]=last[0]=e.getRawX();start[1]=last[1]=e.getRawY();multi[0]=false;v.getParent().requestDisallowInterceptTouchEvent(true);return true;
-            case android.view.MotionEvent.ACTION_POINTER_DOWN:multi[0]=true;return true;
+            case android.view.MotionEvent.ACTION_DOWN:start[0]=last[0]=e.getRawX();start[1]=last[1]=e.getRawY();multi[0]=false;v.getParent().requestDisallowInterceptTouchEvent(image.getScaleX()>1.01f);return true;
+            case android.view.MotionEvent.ACTION_POINTER_DOWN:multi[0]=true;v.getParent().requestDisallowInterceptTouchEvent(true);return true;
             case android.view.MotionEvent.ACTION_POINTER_UP:last[0]=e.getRawX();last[1]=e.getRawY();return true;
             case android.view.MotionEvent.ACTION_MOVE:if(e.getPointerCount()==1&&image.getScaleX()>1.01f&&!detector.isInProgress()){pan[0]+=e.getRawX()-last[0];pan[1]+=e.getRawY()-last[1];clamp.run();}last[0]=e.getRawX();last[1]=e.getRawY();return true;
             case android.view.MotionEvent.ACTION_UP:v.getParent().requestDisallowInterceptTouchEvent(false);float dx=e.getRawX()-start[0],dy=e.getRawY()-start[1];if(!multi[0]&&image.getScaleX()<=1.01f&&Math.abs(dx)>dp(65)&&Math.abs(dx)>Math.abs(dy)*1.5f){int target=index+(dx<0?1:-1);if(target>=0&&target<group.items.size())showManualSimilarPreview(group,number,target,fromGroup);}else if(!multi[0]&&Math.abs(dx)<dp(8)&&Math.abs(dy)<dp(8))v.performClick();return true;
