@@ -44,8 +44,7 @@ final class AgentChatStore {
     boolean add(Chat c,boolean user,String text,int action){
         long now=System.currentTimeMillis();
         if(c==null||text==null||AgentSessionPolicy.expired(c.lastActivity,now))return false;
-        if(current!=null&&current!=c)return false;
-        if(current==null&&(pending!=c||!user))return false;
+        if(!AgentSessionPolicy.acceptsMessage(current,pending,c,user))return false;
         pending=null;
         c.messages.add(new Message(user,limit(text),action));while(c.messages.size()>MAX_MESSAGES)c.messages.remove(0);
         c.lastActivity=now;current=c;return save();
