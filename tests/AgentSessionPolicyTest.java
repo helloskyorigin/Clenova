@@ -2,6 +2,15 @@ package com.clenova.app;
 public final class AgentSessionPolicyTest{
     static void expect(boolean value){if(!value)throw new AssertionError("Session expiry assertion failed");}
     public static void main(String[] args){
+        Object old=new Object(), fresh=new Object();
+        expect(AgentSessionPolicy.acceptsMessage(null,fresh,fresh,true));
+        expect(!AgentSessionPolicy.acceptsMessage(null,fresh,fresh,false));
+        expect(!AgentSessionPolicy.acceptsMessage(null,null,old,true));
+        expect(!AgentSessionPolicy.acceptsMessage(null,null,old,false));
+        expect(!AgentSessionPolicy.acceptsMessage(null,fresh,old,true));
+        expect(AgentSessionPolicy.acceptsMessage(fresh,null,fresh,false));
+        expect(!AgentSessionPolicy.acceptsMessage(fresh,null,old,false));
+        expect(!AgentSessionPolicy.acceptsMessage(null,null,null,true));
         long last=1700000000000L,ttl=AgentSessionPolicy.TTL_MS;
         expect(!AgentSessionPolicy.expired(last,last));
         expect(!AgentSessionPolicy.expired(last,last+ttl-1));
