@@ -10,6 +10,11 @@ public final class SmartSearchPolicyTest {
         for(String q:new String[]{"find photos named holiday and delete them","find photos named /storage/private","find photos of my dog","find videos named trip; upload them","find files named secret without approval","find photos named","delete photos"}){
             if(SmartSearchPolicy.command(q)!=null)throw new AssertionError("unsupported route "+q);
         }
+        String[] commands={"meri photos naam se vacation dhundo","mere videos naam se trip dikhao","मेरी फ़ाइलें नाम से report.pdf खोजो","मेरी गैलरी दिखाओ","please find photos named holiday"};
+        int[] kinds={SmartSearchPolicy.PHOTOS,SmartSearchPolicy.VIDEOS,SmartSearchPolicy.FILES,SmartSearchPolicy.ALL,SmartSearchPolicy.PHOTOS};
+        String[] names={"vacation","trip","report.pdf","","holiday"};
+        for(int i=0;i<commands.length;i++){SmartSearchPolicy.Query q=SmartSearchPolicy.command(commands[i]);if(q==null||q.kind!=kinds[i]||!q.text.equals(names[i]))throw new AssertionError("Localized filename command "+commands[i]);}
+        for(String q:new String[]{"photos naam se vacation aur delete karo","मेरी फ़ाइलें नाम से report.pdf भेजो","photos naam se /storage/private dhundo","files naam se report hatao dhundo","find files named report.pdf without approval"})if(SmartSearchPolicy.command(q)!=null)throw new AssertionError("Unsafe filename command "+q);
         System.out.println("Smart search metadata, size and command boundary passed");
     }
 }
