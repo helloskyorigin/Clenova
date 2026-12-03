@@ -1047,8 +1047,8 @@ public final class MainActivity extends Activity {
         boolean hasSession=activeChat!=null;
         agentHeaderStatus.setText(tr(agentBusy()?(agentPermissionPending?"Waiting for access":"Task in progress"):agentVerifiedSuccess?"Task verified":agentResultCurrent(agentLiveResult)?"Review available":agentCanRetry()?"Fresh check available":"Your phone, in your control"));
         agentHeaderStatus.setVisibility(hasSession?View.VISIBLE:View.GONE);
-        if(agentHeader.getChildCount()>2)agentHeader.removeViewAt(2);
-        if(hasSession)add(agentHeader,agentHeaderButton("new_chat","New conversation",this::newAgentChat),dp(48),dp(48));
+        if(hasSession&&agentHeader.getChildCount()==2)add(agentHeader,agentHeaderButton("new_chat","New conversation",this::newAgentChat),dp(48),dp(48));
+        else if(!hasSession&&agentHeader.getChildCount()>2)agentHeader.removeViewAt(2);
         agentHeaderHasSession=hasSession;
         body.removeAllViews();body.setGravity(hasSession?Gravity.TOP:Gravity.CENTER_VERTICAL);
         agentScrollChat=hasSession?activeChat.id:"";agentScrollRequest=latestAgentRequest();agentScrollContext=agentContextExpanded;
@@ -1406,7 +1406,15 @@ public final class MainActivity extends Activity {
     }
     private void submitAgentCommand(String text){
         if(!agentForeground||!agentVisible||settingsVisible||isFinishing()||isDestroyed())return;
-        expireAgentSession();if(agentBusy())return;String request=text.trim();if(request.isEmpty()||request.length()>600)return;agentDraft="";clearAgentRecovery();
+        expireAgentSession();if(agentBusy())return;String request=text.trim();if(request.isEmpty()||request.length()>600)return;
+        // Reused task surface does not rebuild the window. Dismiss IME explicitly on a valid submission.
+        if(agentInput!=null){
+            android.view.inputmethod.InputMethodManager ime=(android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
+            if(ime!=null)ime.hideSoftInputFromWindow(agentInput.getWindowToken(),0);
+            if(agentRoot!=null){agentRoot.setFocusableInTouchMode(true);agentRoot.requestFocus();}
+            agentInput.clearFocus();
+        }
+        agentDraft="";clearAgentRecovery();
         final String language=prefs.resolvedAgentLanguage();final int contextual=AgentIntelligence.contextQuestion(request);
         SmartSearchPolicy.Query search=SmartSearchPolicy.command(request);
         if(search!=null){
