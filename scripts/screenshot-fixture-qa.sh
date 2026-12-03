@@ -72,6 +72,21 @@ wait_label(){
   for attempt in $(seq 1 30); do
     dump "$1"
     if grep -Fq "$2" "build/tools-final-evidence/screenshot-fixture/$1.xml"; then return; fi
+    # Expanded gallery may still scroll; UIAutomator omits off-screen nodes.
+    # Search only for the exact disposable fixture, never a substitute image.
+    if [[ "$1" =~ ^shot_(gallery|cancelled)$ && "$2" == clenova-screenshot-qa-* && "$attempt" -gt 3 && "$attempt" -le 17 ]]; then
+      xy=$(python3 - "build/tools-final-evidence/screenshot-fixture/$1.xml" "$attempt" <<'PY'
+import sys,re,xml.etree.ElementTree as E
+for n in E.parse(sys.argv[1]).iter('node'):
+    if n.get('class')!='android.widget.ScrollView' or n.get('scrollable')!='true': continue
+    a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds')))
+    if c-a<40 or d-b<120: continue
+    x=(a+c)//2; top=b+(d-b)//4; bottom=b+(d-b)*3//4
+    print(x, bottom if int(sys.argv[2])<=10 else top, x, top if int(sys.argv[2])<=10 else bottom);break
+PY
+)
+      if [[ -n "$xy" ]]; then adb shell input swipe $xy 350; fi
+    fi
     sleep 1
   done
   echo "Missing $2 in $1" >&2
@@ -98,6 +113,7 @@ wait_label shot_gallery 'clenova-screenshot-qa-b.png, Not selected'
 if grep -Fq 'clenova-screenshot-qa-control.png' build/tools-final-evidence/screenshot-fixture/shot_gallery.xml; then echo 'Outside-folder image listed' >&2; exit 1; fi
 keep=clenova-screenshot-qa-a.png
 remove=clenova-screenshot-qa-b.png
+wait_label shot_gallery "$keep, Screenshot preview"
 tap shot_gallery "$keep, Screenshot preview"
 wait_label shot_preview 'Screenshot preview'
 wait_label shot_preview 'Keep'
@@ -107,6 +123,7 @@ adb shell input keyevent 4
 wait_label shot_gallery "$keep, Protected"
 # Unlike a photo preview, the gallery returns to the last adjustable detent.
 grep -Fq 'content-desc="Collapse sheet"' build/tools-final-evidence/screenshot-fixture/shot_gallery.xml
+wait_label shot_gallery "$remove, Not selected"
 tap shot_gallery "$remove, Not selected"
 wait_label shot_selected '1 selected'
 tap shot_selected Clean
