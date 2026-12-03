@@ -265,11 +265,11 @@ public final class MainActivity extends Activity {
         if(preparingPhone==null||!preparationReady||isFinishing()||isDestroyed())return;
         if(!prefs.finishOnboarding()){preparationReady=false;preparingPhone.error("Could not save setup. Try again.");return;}
         preparingPhone=null;preparationReady=false;applyPalette();
-        renderingOverview=true;try{showHome();}finally{renderingOverview=false;}
+        showAgent();
     };
     private final android.os.Handler splashHandler=new android.os.Handler(android.os.Looper.getMainLooper());
     private long splashDeadline;
-    private final Runnable finishSplash=()->{if(launchSplash==null||isFinishing()||isDestroyed())return;launchSplash=null;if(prefs.onboardingComplete())showHome();else showOnboardingAccess(null);};
+    private final Runnable finishSplash=()->{if(launchSplash==null||isFinishing()||isDestroyed())return;launchSplash=null;if(prefs.onboardingComplete())showAgent();else showOnboardingAccess(null);};
 
     private void showOnboardingIntro(){
         applyPalette();
@@ -303,7 +303,7 @@ public final class MainActivity extends Activity {
         onboardingAccess=new PermissionSetup(this,state,dark,()->{
             if(onboardingAccess==null||isFinishing()||isDestroyed())return;
             if(!prefs.finishOnboarding()){folderToast("Could not save setup. Please try again.");return;}
-            onboardingAccess=null;cancelOverview();deviceOverview=null;applyPalette();showHome();
+            onboardingAccess=null;cancelOverview();deviceOverview=null;applyPalette();showAgent();
         });
         setContentView(onboardingAccess.view());
     }
@@ -1606,6 +1606,7 @@ public final class MainActivity extends Activity {
         refresh.run();tap(auto,WHITE,14,()->{if(agentBusy()){folderToast("Cancel the current task first");return;}dialog.dismiss();openAgentSchedule();});auto.setContentDescription(tr("Autopilot"));markNavigationRole(auto);add(layout,auto,-1,-2);space(layout,10);
         LinearLayout newTask=agentDrawerRow("plus","New task",true,false,()->{dialog.dismiss();newAgentChat();});newTask.setContentDescription(tr("New conversation"));add(layout,newTask,-1,-2);space(layout,12);
         add(layout,txt("WORKSPACE",11,GRAY,600),-1,-2);space(layout,5);
+        add(layout,agentDrawerRow("storage_drive","Phone overview",false,false,()->{dialog.dismiss();showHome();}),-1,-2);space(layout,5);
         add(layout,agentDrawerRow("shield","Pending decisions",false,false,()->{dialog.dismiss();showAgentDecisions();}),-1,-2);space(layout,5);
         add(layout,agentDrawerRow("history","Activity history",false,false,()->{dialog.dismiss();restoreAgentWindow();agentShortcut=true;historyFilter=0;historyScrollY=0;openHistory();}),-1,-2);space(layout,5);
         add(layout,agentDrawerRow("clock","Scheduled tasks",false,false,()->{dialog.dismiss();openAgentSchedule();}),-1,-2);space(layout,5);
@@ -5884,10 +5885,9 @@ public final class MainActivity extends Activity {
         if(agentSettingsVisible&&settingsVisible&&agentVisible){showAgent();return;}
         if(settingsVisible || storageVisible){returnToDashboard();return;}
         if(completionVisible){if(homeCleanupSummary!=null){if(manualDuplicates)showTools();else returnFromHomeCleanup();return;}if(manualDuplicates||manualSimilar||manualVideos||manualShots||manualLargeFiles||manualUnused)showTools();else leaveCleanupOutcome();return;}
-        if(toolsVisible){showHome();return;}
+        if(toolsVisible){showAgent();return;}
         if(agentVisible&&agentBusy()){cancelAgentWork();return;}
-        if(agentTaskVisible||agentVisible&&activeChat!=null){showHome();return;}
-        if(agentVisible){showHome();return;}
+        if(agentVisible){super.onBackPressed();return;}
         if(cleanVisible){if(agentTaskOrigin)showAgent();else if(homeReviewOrigin)returnFromHomeReview();else showTools();return;}
         super.onBackPressed();
     }
@@ -5921,8 +5921,8 @@ public final class MainActivity extends Activity {
         if((target==currentDashboard()&&!(target==NavigationPresentation.TOOLS&&cleanVisible))||requestingScan||agentPermissionPending||downloadsBusy||downloadsPicking||unusedUninstallPending||dupTrashPending||verifyingCleanup)return;
         // Do not silently cancel an active Agent request when selecting another tab.
         if(agentBusy()){folderToast("Cancel the current task first");return;}
-        if(target==NavigationPresentation.HOME)showHome();
-        else if(target==NavigationPresentation.AGENT){agentTransition=false;showAgent();}
+        navFrom=currentDashboard();
+        if(target==NavigationPresentation.AGENT){agentTransition=false;showAgent();}
         else if(target==NavigationPresentation.TOOLS)showTools();
         animateTabContent();
     }
@@ -5933,26 +5933,44 @@ public final class MainActivity extends Activity {
             }
         });
     }
+    private int navFrom=-1;
     private LinearLayout navigation() {
-        LinearLayout outer=row();LinearLayout pill=row();int height=navHeight();
-        GradientDrawable shell=round(WHITE,UiPolish.NAV_RADIUS);shell.setStroke(dp(1),UiPolish.palette(dark).border);pill.setBackground(shell);
-        pill.setPadding(dp(4),dp(4),dp(4),dp(4));outer.addView(pill,new LinearLayout.LayoutParams(0,height,1f));
-        int selected=currentDashboard();
-        pill.addView(navItem("Home","home",NavigationPresentation.HOME,selected==NavigationPresentation.HOME,false),new LinearLayout.LayoutParams(0,-1,1f));
-        pill.addView(navItem("Tools","tools",NavigationPresentation.TOOLS,selected==NavigationPresentation.TOOLS,false),new LinearLayout.LayoutParams(0,-1,1f));
-        gap(outer,8);
-        LinearLayout agent=navItem("Agent","sparkles",NavigationPresentation.AGENT,selected==NavigationPresentation.AGENT,true);
-        add(outer,agent,dp(NavigationPresentation.agentWidth(getResources().getConfiguration().screenWidthDp,getResources().getConfiguration().fontScale)),height);
+        LinearLayout outer=row();outer.setGravity(Gravity.CENTER);
+        FrameLayout capsule=new FrameLayout(this);
+        int height=navHeight(), width=dp(NavigationPresentation.capsuleWidth(getResources().getConfiguration().screenWidthDp,getResources().getConfiguration().fontScale));
+        GradientDrawable shell=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            dark?new int[]{0xff24262d,0xff14151b}:new int[]{0xfffefeff,0xffedf0f7});
+        shell.setCornerRadius(height/2f);shell.setStroke(dp(1),dark?0xff434752:0xffdce3ee);
+        capsule.setBackground(shell);capsule.setElevation(dp(3));capsule.setPadding(dp(4),dp(4),dp(4),dp(4));
+        add(outer,capsule,width,height);
+        int selected=currentDashboard(), previous=navFrom;navFrom=-1;
+        LinearLayout track=row();track.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        View indicator=new View(this);GradientDrawable active=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            dark?new int[]{0xff304662,0xff25344a}:new int[]{0xffdeebff,0xffeff5ff});
+        active.setCornerRadius(height/2f);active.setStroke(dp(1),dark?0xff475e80:0xffd2e2ff);indicator.setBackground(active);
+        for(int target:new int[]{NavigationPresentation.AGENT,NavigationPresentation.TOOLS}){
+            View cell=selected==target?indicator:new View(this);track.addView(cell,new LinearLayout.LayoutParams(0,-1,1f));
+        }
+        capsule.addView(track,new FrameLayout.LayoutParams(-1,-1));
+        LinearLayout tabs=row();
+        tabs.addView(navItem("Agent","sparkles",NavigationPresentation.AGENT,selected==NavigationPresentation.AGENT),new LinearLayout.LayoutParams(0,-1,1f));
+        tabs.addView(navItem("Tools","tools",NavigationPresentation.TOOLS,selected==NavigationPresentation.TOOLS),new LinearLayout.LayoutParams(0,-1,1f));
+        capsule.addView(tabs,new FrameLayout.LayoutParams(-1,-1));
+        if(indicator.getParent()!=null&&NavigationPresentation.isTab(previous)&&previous!=selected&&navigationMotion()){
+            indicator.post(()->{if(!indicator.isAttachedToWindow()||indicator.getWidth()==0)return;
+                float sign=(selected==NavigationPresentation.AGENT?1f:-1f)*(tabs.getLayoutDirection()==View.LAYOUT_DIRECTION_RTL?-1f:1f);
+                indicator.setTranslationX(sign*indicator.getWidth());indicator.animate().translationX(0f).setDuration(220).setInterpolator(UiKit.enterMotion()).start();
+            });
+        }
         return outer;
     }
-    private LinearLayout navItem(String label,String icon,int target,boolean active,boolean primary) {
+    private LinearLayout navItem(String label,String icon,int target,boolean active) {
         LinearLayout l=column();l.setGravity(Gravity.CENTER);l.setMinimumHeight(dp(NavigationPresentation.TOUCH_TARGET));
-        int tint=primary?Color.WHITE:active?BLUE:INK;
-        add(l,new Glyph(this,icon,tint),dp(23),dp(23));add(l,new View(this),1,dp(3));
-        TextView name=centered(label,11,tint,active||primary?700:500);name.setMaxLines(2);name.setEllipsize(android.text.TextUtils.TruncateAt.END);name.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);add(l,name,-1,-2);
-        tap(l,primary?UiPolish.CTA_BLUE:active?PALE:WHITE,UiPolish.NAV_RADIUS,()->switchDashboard(target));if(primary)l.setBackground(UiKit.agentNavSurface(this,active));l.setSelected(active);
-        // A nested cleanup screen belongs to Tools, but tapping Tools returns to its landing.
-        if(active&&!(target==NavigationPresentation.TOOLS&&cleanVisible))l.setOnClickListener(w->{});
+        int tint=active?(dark?0xff82b4ff:0xff0759d7):INK;
+        add(l,new Glyph(this,icon,tint),dp(22),dp(22));add(l,new View(this),1,dp(2));
+        TextView name=centered(label,11,tint,active?700:500);name.setMaxLines(2);name.setEllipsize(android.text.TextUtils.TruncateAt.END);name.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);add(l,name,-1,-2);
+        l.setBackground(UiKit.ripple(this,Color.TRANSPARENT,32,dark));l.setClickable(true);l.setFocusable(true);l.setSelected(active);
+        l.setOnClickListener(w->{if(active&&!(target==NavigationPresentation.TOOLS&&cleanVisible))return;w.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);switchDashboard(target);});
         l.setContentDescription(tr(label)+(active?", selected":""));markNavigationRole(l);return l;
     }
 
