@@ -23,6 +23,14 @@ public final class LargeFilePolicyTest {
         check(LargeFilePolicy.identity(ext,"primary:Documents/A.ZIP").equals(LargeFilePolicy.identity(ext,"PRIMARY:documents/a.zip")),"conservative alias-safe Keep");
         check(!LargeFilePolicy.identity(ext,"primary:Documents/a.zip").equals(LargeFilePolicy.identity(dl,"primary:Documents/a.zip")),"provider boundaries");
         check(!LargeFilePolicy.identity(dl,"ABC").equals(LargeFilePolicy.identity(dl,"abc")),"opaque IDs not normalized");
+        check(LargeFilePolicy.directChild("primary:Documents/QA","primary:Documents/QA/a.zip"),"direct provider child");
+        check(!LargeFilePolicy.directChild("primary:Documents/QA","primary:Documents/QA/nested/a.zip"),"grandchild cannot masquerade as direct child");
+        check(!LargeFilePolicy.directChild("primary:Documents/QA","primary:Documents/QA2/a.zip"),"outside folder blocked");
+        check(LargeFilePolicy.matchingName("primary:Documents/QA/मेरा archive.zip","मेरा archive.zip"),"Unicode filename accepted");
+        check(!LargeFilePolicy.matchingName("primary:Documents/QA/a.zip","b.zip"),"metadata and document ID must agree");
+        check(!LargeFilePolicy.matchingName("primary:Documents/QA/a.zip",null),"unknown filename blocked");
+        check(!LargeFilePolicy.validFile("bad/volume:Documents/a.zip"),"malformed volume blocked");
+        check(!LargeFilePolicy.validFile("primary:Documents/a\n.zip"),"control characters blocked");
         System.out.println("Large file SAF path and identity policy passed");
     }
 }
