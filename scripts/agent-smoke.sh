@@ -30,18 +30,18 @@ PY
 dump home
 tap build/agent-evidence/home.xml Agent
 dump welcome
-grep -F 'How can I help your phone?' build/agent-evidence/welcome.xml
-for label in 'Ready for you' 'Check my storage' 'Free up storage' 'Organize my photos' 'Find unused apps' 'Tell me what your phone needs...'; do
+grep -F 'Your Phone Agent' build/agent-evidence/welcome.xml
+for label in 'Agent ready' 'Analyze my phone' 'Free up space' 'Review my gallery' 'Activate Autopilot' 'Tell your Agent...'; do
   grep -F "$label" build/agent-evidence/welcome.xml >/dev/null
 done
-tap build/agent-evidence/welcome.xml 'Organize my photos'
+tap build/agent-evidence/welcome.xml 'Review my gallery'
 dump access_prompt
 grep -F 'Media access needed' build/agent-evidence/access_prompt.xml
 adb shell input keyevent 4
 sleep 1
 dump chat
 grep -F 'Review similar photos' build/agent-evidence/chat.xml
-grep -F 'Tell me what your phone needs...' build/agent-evidence/chat.xml
+grep -F 'Tell your Agent...' build/agent-evidence/chat.xml
 grep -F 'content-desc="Tools"' build/agent-evidence/chat.xml
 grep -F 'Current request' build/agent-evidence/chat.xml
 tap build/agent-evidence/chat.xml 'Agent menu'
@@ -186,15 +186,15 @@ dump resumed
 grep -F 'Review similar photos' build/agent-evidence/resumed.xml
 tap build/agent-evidence/resumed.xml 'New conversation'
 dump new
-grep -F 'How can I help your phone?' build/agent-evidence/new.xml
+grep -F 'Your Phone Agent' build/agent-evidence/new.xml
 adb shell am force-stop com.clenova.app
 onboarding_start agent-3
 dump cleared_home
 tap build/agent-evidence/cleared_home.xml Agent
 dump cleared
-grep -F 'How can I help your phone?' build/agent-evidence/cleared.xml
+grep -F 'Your Phone Agent' build/agent-evidence/cleared.xml
 if grep -F 'Review similar photos' build/agent-evidence/cleared.xml; then exit 1; fi
-tap build/agent-evidence/cleared.xml 'Organize my photos'
+tap build/agent-evidence/cleared.xml 'Review my gallery'
 dump clear_access_prompt
 grep -F 'Media access needed' build/agent-evidence/clear_access_prompt.xml
 adb shell input keyevent 4
@@ -215,14 +215,14 @@ PY
 adb shell input tap $xy
 sleep 1
 dump clear_done
-grep -F 'How can I help your phone?' build/agent-evidence/clear_done.xml
+grep -F 'Your Phone Agent' build/agent-evidence/clear_done.xml
 if grep -F 'Review similar photos' build/agent-evidence/clear_done.xml; then exit 1; fi
 adb shell am force-stop com.clenova.app
 onboarding_start agent-4
 dump clear_restart_home
 tap build/agent-evidence/clear_restart_home.xml Agent
 dump clear_restart
-grep -F 'How can I help your phone?' build/agent-evidence/clear_restart.xml
+grep -F 'Your Phone Agent' build/agent-evidence/clear_restart.xml
 if grep -F 'Review similar photos' build/agent-evidence/clear_restart.xml; then exit 1; fi
 adb logcat -d -s AndroidRuntime:E > build/agent-evidence/runtime.log
 if grep -F 'FATAL EXCEPTION' build/agent-evidence/runtime.log; then exit 1; fi
