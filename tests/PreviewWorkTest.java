@@ -67,6 +67,15 @@ public final class PreviewWorkTest {
         check(PreviewWork.progressDue(1,1,99,100,110,10));
         check(PreviewWork.progressDue(1,1,100,100,11,10));
         check(PreviewWork.progressDue(1,1,1,100,9,10));
+        // Fast scanning bursts may publish at most one nonterminal update per 100 ms.
+        int published=0;long last=-100;int stage=-1;
+        for(int done=0;done<=1000;done++){
+            if(PreviewWork.progressDue(1,stage,done,1000,done/10,last)){
+                published++;last=done/10;stage=1;
+            }
+        }
+        check(published==2); // Initial + terminal update, even when the worker is very fast.
+        check(PreviewWork.progressDue(3,1,0,1000,100,last));
         check(!PreviewWork.canDecode(8*mb-1));
         check(PreviewWork.canDecode(8*mb));
         System.out.println("Adaptive preview, queue and background workload policy passed");
