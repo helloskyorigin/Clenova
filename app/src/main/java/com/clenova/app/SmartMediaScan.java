@@ -59,6 +59,7 @@ final class SmartMediaScan {
         return c.checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE)==android.content.pm.PackageManager.PERMISSION_GRANTED;
     }
     Result runVideos(Progress progress){
+        progress=boundedProgress(progress);
         Result r=new Result();List<Item> all=new ArrayList<>();r.videosScanned=hasVideoAccess(context);r.limited=!r.videosScanned||(Build.VERSION.SDK_INT>=33&&!granted(android.Manifest.permission.READ_MEDIA_VIDEO));
         progress.update(0,0,0);if(r.videosScanned)read(false,all,r,false,LARGE_VIDEO);r.examined=all.size();int done=0;
         for(Item i:all){check();i.protectedItem=explicitlyProtected(i)||(favorite&&!Boolean.FALSE.equals(i.favorite))||(recent&&(i.modified<=0||i.modified>=now-ProtectionPolicy.RECENT_WINDOW_MS));
@@ -73,7 +74,17 @@ final class SmartMediaScan {
     Result runScheduled(Progress progress,boolean photos,boolean videos,boolean exact,boolean similar)throws Exception{
         return run(progress,photos,videos,exact,similar,false);
     }
+    /** Coalesce progress at the source, before any UI/Handler callbacks are queued. */
+    private static Progress boundedProgress(Progress downstream){
+        final int[] previousStage={-1};final long[] previousTime={0};
+        return (stage,done,total)->{
+            long now=android.os.SystemClock.elapsedRealtime();
+            if(!PreviewWork.progressDue(stage,previousStage[0],done,total,now,previousTime[0]))return;
+            previousStage[0]=stage;previousTime[0]=now;downstream.update(stage,done,total);
+        };
+    }
     private Result run(Progress progress,boolean includePhotos,boolean includeVideos,boolean exactEnabled,boolean similarEnabled,boolean foreground)throws Exception{
+        progress=boundedProgress(progress);
         Result r=new Result();List<Item> all=new ArrayList<>();
         boolean selected=Build.VERSION.SDK_INT>=34&&granted(android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED);
         boolean photos=Build.VERSION.SDK_INT>=33?granted(android.Manifest.permission.READ_MEDIA_IMAGES):hasAccess(context);
