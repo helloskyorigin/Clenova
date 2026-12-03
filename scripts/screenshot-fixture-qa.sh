@@ -77,6 +77,9 @@ wait_label home_after_cancel 'content-desc="Tools"'
 tap home_after_cancel Tools
 wait_label tools 'Screenshots'
 tap tools Screenshots
+wait_label shot_gallery 'Expand sheet'
+tap shot_gallery 'Expand sheet'
+wait_label shot_gallery 'Collapse sheet'
 wait_label shot_gallery 'clenova-screenshot-qa-a.png, Not selected'
 wait_label shot_gallery 'clenova-screenshot-qa-b.png, Not selected'
 if grep -Fq 'clenova-screenshot-qa-control.png' build/tools-final-evidence/screenshot-fixture/shot_gallery.xml; then echo 'Outside-folder image listed' >&2; exit 1; fi
@@ -89,10 +92,8 @@ tap shot_preview Keep
 wait_label shot_preview 'Remove keep mark'
 adb shell input keyevent 4
 wait_label shot_gallery "$keep, Protected"
-# Gallery is a fixed full-screen workspace after preview dismissal.
-if grep -Eq 'content-desc="(Expand|Collapse) sheet"' build/tools-final-evidence/screenshot-fixture/shot_gallery.xml; then
-  echo 'Unexpected gallery detent' >&2; exit 1
-fi
+# Unlike a photo preview, the gallery returns to the last adjustable detent.
+grep -Fq 'content-desc="Collapse sheet"' build/tools-final-evidence/screenshot-fixture/shot_gallery.xml
 tap shot_gallery "$remove, Not selected"
 wait_label shot_selected '1 selected'
 tap shot_selected Clean
@@ -128,7 +129,7 @@ PY
 done
 [[ -n "$consent" ]] || { echo 'Native Trash consent button not found; no deletion authorized' >&2; cat build/tools-final-evidence/screenshot-fixture/shot_android_consent.xml >&2; exit 1; }
 # Cancel once, verify both originals, then repeat the exact reviewed operation.
-adb shell input keyevent 4
+qa_deny_native_trash "build/tools-final-evidence/screenshot-fixture/shot_android_consent.xml"
 wait_label shot_cancelled "$remove, Not selected"
 adb shell test -f "$fixture/$keep"
 adb shell test -f "$fixture/$remove"

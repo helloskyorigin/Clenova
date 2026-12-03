@@ -61,7 +61,11 @@ wait_label workspace 'Swipe Photos'
 for i in $(seq 1 25); do
  dump workspace
  if grep -Fq 'Current photo, clenova-optimize-qa.png' "$dir/workspace.xml"; then break; fi
- tap workspace Keep
+ if python3 - "$dir/workspace.xml" <<'PY_KEEP'
+import sys,xml.etree.ElementTree as E
+assert any(n.get('content-desc')=='Keep' and n.get('clickable')=='true' and n.get('enabled')=='true' for n in E.parse(sys.argv[1]).iter('node'))
+PY_KEEP
+ then tap workspace Keep; else sleep 1; fi
 done
 grep -Fq 'Current photo, clenova-optimize-qa.png' "$dir/workspace.xml"
 for i in $(seq 1 15); do
@@ -93,7 +97,7 @@ PY
   sleep 1
 done
 [[ "$consent_seen" == true ]] || { echo 'Native Trash approval not observed' >&2; exit 1; }
-adb shell input keyevent 4
+qa_deny_native_trash "$dir/consent.xml"
 wait_label cancelled 'Continue reviewing'
 adb shell test -f "$fixture/clenova-optimize-qa.png"
 tap cancelled 'Continue reviewing'

@@ -31,7 +31,7 @@ final class AgentSmartSheet extends Dialog {
     private int startHeight;
     private final int touchSlop;
     private ViewTreeObserver.OnPreDrawListener entry;
-    private boolean entering,dispatchingBack;
+    private boolean entering,dispatchingBack,manualToolPeek;
     AgentSmartSheet(Activity activity,int kind,String title,boolean dark,boolean motion,boolean expanded,String expandLabel,String collapseLabel,String closeLabel){
         super(activity);this.expandLabel=expandLabel;this.collapseLabel=collapseLabel;this.activity=activity;this.kind=kind;this.motion=motion;this.expanded=expanded;density=activity.getResources().getDisplayMetrics().density;touchSlop=ViewConfiguration.get(activity).getScaledTouchSlop();
         requestWindowFeature(Window.FEATURE_NO_TITLE);setCancelable(true);setCanceledOnTouchOutside(false);
@@ -114,7 +114,12 @@ final class AgentSmartSheet extends Dialog {
     private int targetHeight(boolean full){
         int minimum=dp(300);
         if(bodyFooter!=null){bodyFooter.measure(View.MeasureSpec.makeMeasureSpec(Math.max(0,root.getWidth()-panel.getPaddingLeft()-panel.getPaddingRight()),View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));minimum=Math.max(minimum,bodyFooter.getMeasuredHeight()+dp(220));}
-        return full?fullHeight():SmartSheetPolicy.initial(kind,root.getHeight(),minimum);
+        if(full)return fullHeight();
+        if(manualToolPeek){
+            float font=activity.getResources().getConfiguration().fontScale;
+            return SmartSheetPolicy.manualToolPeek(root.getHeight(),dp(font>=1.3f?458:410),font>=1.3f);
+        }
+        return SmartSheetPolicy.initial(kind,root.getHeight(),minimum);
     }
     private void removeEntry(){if(entry!=null){if(root.getViewTreeObserver().isAlive())root.getViewTreeObserver().removeOnPreDrawListener(entry);entry=null;}}
     private void settleEntry(){if(entering){cancelAnimation();entering=false;panel.setTranslationY(0);shade.setAlpha(1f);}}
@@ -145,7 +150,10 @@ final class AgentSmartSheet extends Dialog {
         header.addView(UiKit.headerIcon(activity,icon,label,colors.accent,UiKit.dark(activity,new AppPreferences(activity).appearance()),()->{if(canInteract()&&isShowing())action.run();}),1,new LinearLayout.LayoutParams(dp(48),dp(48)));
     }
     void setWorkspaceLocked(boolean locked){workspaceLocked=locked;panel.setDescendantFocusability(locked||blockingOverlay!=null?ViewGroup.FOCUS_BLOCK_DESCENDANTS:ViewGroup.FOCUS_AFTER_DESCENDANTS);if(locked){touchActive=false;dragging=false;settleEntry();cancelAnimation();panel.setTranslationY(0);snap(expanded,false);panel.clearFocus();}closeControl.setVisibility(locked?View.GONE:View.VISIBLE);panel.getChildAt(0).setEnabled(!locked);expand.setEnabled(!locked);if(workspace!=null)workspace.setImportantForAccessibility(locked?View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS:View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);else scroll.setImportantForAccessibility(locked?View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS:View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);if(bodyFooter!=null)bodyFooter.setImportantForAccessibility(locked?View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS:View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);}
-    void setWorkspaceBackLabel(String label){closeControl.setText("‹");closeControl.setContentDescription(label);}
+    void setWorkspaceBackLabel(String label){
+        closeControl.setText("‹");closeControl.setContentDescription(label);
+        header.removeView(closeControl);header.addView(closeControl,0,new LinearLayout.LayoutParams(dp(48),dp(48)));
+    }
     void setWorkspace(String title,View content,Runnable back,boolean full){
         setWorkspaceLocked(false);
         clearBlockingOverlay();
@@ -182,6 +190,7 @@ final class AgentSmartSheet extends Dialog {
         if(blockingOverlay!=null){root.removeView(blockingOverlay);blockingOverlay=null;panel.setDescendantFocusability(workspaceLocked?ViewGroup.FOCUS_BLOCK_DESCENDANTS:ViewGroup.FOCUS_AFTER_DESCENDANTS);panel.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);}
     }
     @Override public void onBackPressed(){close();}
+    void useManualToolPeek(){manualToolPeek=true;}
     void useVisibleExpandControl(){
         handle.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         handle.setFocusable(false);

@@ -55,7 +55,11 @@ wait_label(){
   for attempt in $(seq 1 30); do
     dump "$1"
     if grep -Fq "$2" "build/home-plan-evidence/$1.xml"; then return; fi
-    if [[ "$2" == "Review plan" ]]; then adb shell input swipe 540 1700 540 800 350; fi
+    if [[ "$2" == "Review plan" && "$attempt" -le 5 ]]; then
+      local width height
+      read -r width height < <(adb shell wm size | tr -d '\r' | tail -1 | sed -E 's/.* ([0-9]+)x([0-9]+)$/\1 \2/')
+      adb shell input swipe "$((width/2))" "$((height*3/4))" "$((width/2))" "$((height/3))" 350
+    fi
     sleep 1
   done
   echo "Missing $2" >&2; return 1
@@ -109,7 +113,7 @@ PY
   sleep 1
 done
 [[ "$consent_seen" == true ]] || { echo 'Real native Trash consent not observed'; exit 1; }
-adb shell input keyevent 4
+qa_deny_native_trash "build/home-plan-evidence/plan_native_consent.xml"
 wait_label returned_approval 'Final review'
 tap returned_approval 'Back to cleanup plan'
 wait_label cancelled 'Review &amp; approve'

@@ -132,12 +132,7 @@ jobs:
       - name: Test private relay (mock provider)
         run: node server/relay.test.mjs
       - name: Install required SDK packages
-        run: |
-          set -e
-          SDKMANAGER="$(command -v sdkmanager || true)"
-          if [ -z "$SDKMANAGER" ]; then SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"; fi
-          "$SDKMANAGER" --version
-          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
+        run: bash scripts/install-ci-android-sdk.sh
       - uses: gradle/actions/setup-gradle@v4
       - name: Verify release safety policy
         run: |
@@ -184,14 +179,14 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Home, Agent and Clean smoke test and screenshots
+      - name: Home, Agent, every Clean suite and visual QA
         if: ${{ !cancelled() && steps.apk.outcome == 'success' }}
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
           arch: x86_64
           disable-animations: true
-          script: bash scripts/final-tools-qa.sh && bash scripts/frontend-visual-qa.sh
+          script: bash scripts/final-tools-qa.sh --with-visual
       - uses: actions/upload-artifact@v4
         if: always()
         with:

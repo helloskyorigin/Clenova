@@ -93,7 +93,9 @@ public final class VideoCompressorActivity extends Activity {
     private String restoredActive="";
     private final LinkedHashSet<Uri> deferredVideoPicks=new LinkedHashSet<>();
     @Override public Object onRetainNonConfigurationInstance(){
-        if(phase!=RESULT||busy||legacyFolderPending||trashPending||trashVerifying||outputCount()==0)return null;
+        // The folder picker has not started a write. Keep the verified, private
+        // results if Android recreates this activity while DocumentsUI is open.
+        if(phase!=RESULT||busy||trashPending||trashVerifying||outputCount()==0)return null;
         rotationOwnsOutputs=true;return new RotationResult(this);
     }
     @Override public void onCreate(Bundle state){
@@ -111,6 +113,7 @@ public final class VideoCompressorActivity extends Activity {
         if(state!=null&&state.getBoolean("trash_verifying")){verifyTrashResult(state.getBoolean("trash_approved"));return;}
         if(trashPending){status("Waiting for Android approval");return;}
         if(state!=null){
+            picking=state.getBoolean("input_picker_pending");
             preset=CompressionDraftPolicy.choice(VideoCompressionEngine.Preset.class,state.getString("video_preset"),preset);
             muted=state.getBoolean("video_muted");
             Object retained=getLastNonConfigurationInstance();
@@ -118,7 +121,7 @@ public final class VideoCompressorActivity extends Activity {
                 RotationResult result=(RotationResult)retained;selected.putAll(result.clips);
                 for(Clip clip:selected.values())if(clip.output!=null&&clip.saved==null&&!clip.output.file.isFile())clip.output=null;
                 active=selected.get(result.active);
-                if(outputCount()>0){if(active==null)active=selected.values().iterator().next();showStudio(true);return;}
+                if(outputCount()>0){legacyFolderPending=state.getBoolean("save_folder_pending");if(active==null)active=selected.values().iterator().next();showStudio(true);return;}
                 selected.clear();
             }
         }
@@ -129,7 +132,7 @@ public final class VideoCompressorActivity extends Activity {
         }else loadGallery();
         if(state!=null&&state.getBoolean("unsaved_work"))toast("Unsaved compression copies were not restored. Originals and saved copies are safe.");
     }
-    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt(AgentActionReceipt.SAVED_COPIES,verifiedSessionCopies);b.putBoolean("trash_pending",trashPending);b.putBoolean("trash_verifying",trashVerifying);b.putBoolean("trash_approved",trashApproved);b.putBoolean("unsaved_work",phase==ENCODING||phase==RESULT&&unsavedCount()>0);if(cleanupReceipt!=null)b.putBundle("cleanup_receipt",cleanupReceipt.save());
+    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putBoolean("save_folder_pending",legacyFolderPending);b.putBoolean("input_picker_pending",picking);b.putInt(AgentActionReceipt.SAVED_COPIES,verifiedSessionCopies);b.putBoolean("trash_pending",trashPending);b.putBoolean("trash_verifying",trashVerifying);b.putBoolean("trash_approved",trashApproved);b.putBoolean("unsaved_work",phase==ENCODING||phase==RESULT&&unsavedCount()>0);if(cleanupReceipt!=null)b.putBundle("cleanup_receipt",cleanupReceipt.save());
         if(!selected.isEmpty()){
             b.putStringArrayList("video_draft",new ArrayList<>(CompressionDraftPolicy.sources(selected.keySet(),MAX_BATCH)));
             b.putString("video_preset",preset.name());b.putBoolean("video_muted",muted);
@@ -177,15 +180,16 @@ public final class VideoCompressorActivity extends Activity {
         thumbnailJobs.add(thumbs.submit(()->{Bitmap b=null;try{if("file".equals(uri.getScheme())){android.media.MediaMetadataRetriever m=new android.media.MediaMetadataRetriever();try{m.setDataSource(uri.getPath());if(Build.VERSION.SDK_INT>=27)b=m.getScaledFrameAtTime(0,android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC,max,max);else b=null;}finally{try{m.release();}catch(Exception ignored){}}}else if(Build.VERSION.SDK_INT>=29)b=getContentResolver().loadThumbnail(uri,new android.util.Size(max,max),thumbCancel);else b=VideoCompressionEngine.thumb(this,uri,max).bitmap;}catch(Exception|OutOfMemoryError ignored){}
             final Bitmap result=b;runOnUiThread(()->{if(thumbCancel.isCanceled()||destroyed||token!=thumbEpoch||!view.isAttachedToWindow()){if(result!=null)result.recycle();return;}if(result!=null)view.setImageBitmap(result);});}));
     }
-    private void loadGallery(){
-        if(destroyed||busy)return;epoch++;cancelThumbs();if(galleryJob!=null)galleryJob.cancel();videos.clear();galleryVersions.clear();page=0;phase=GALLERY;error="";
+    private void loadGallery(){loadGallery(false);}
+    private void loadGallery(boolean keepPage){
+        if(destroyed||busy)return;epoch++;cancelThumbs();if(galleryJob!=null)galleryJob.cancel();videos.clear();galleryVersions.clear();if(!keepPage)page=0;phase=GALLERY;error="";
         if(!SmartMediaScan.hasVideoAccess(this)){galleryAccess=ToolAccess.mediaMask(this);limited=false;loadingGallery=false;showGallery();return;}
         loadingGallery=true;showGallery();final int token=++epoch,access=ToolAccess.mediaMask(this);galleryJob=new SmartMediaScan(this,prefs,new ProtectedFiles(this),new ProtectedFolders(this));final SmartMediaScan scan=galleryJob;
         work=io.submit(()->{try{
             Map<String,String> versions=new HashMap<>();if(Build.VERSION.SDK_INT>=30)for(String volume:MediaStore.getExternalVolumeNames(this))try{versions.put(volume,MediaStore.getVersion(this,volume));}catch(RuntimeException ignored){}
             SmartMediaScan.Gallery result=scan.videoGallery();
             if(Build.VERSION.SDK_INT>=30)for(String volume:new ArrayList<>(versions.keySet()))if(!versions.get(volume).equals(MediaStore.getVersion(this,volume)))versions.remove(volume);
-            runOnUiThread(()->{if(destroyed||token!=epoch)return;galleryJob=null;loadingGallery=false;if(!AccessDecision.sameScope(access,ToolAccess.mediaMask(this),ToolAccess.VIDEOS)||!SmartMediaScan.hasVideoAccess(this)){loadGallery();return;}videos.addAll(result.items);galleryAccess=access;galleryVersions.putAll(versions);limited=result.partial;sortVideos();if(phase==GALLERY)showGallery();});
+            runOnUiThread(()->{if(destroyed||token!=epoch)return;galleryJob=null;loadingGallery=false;if(!AccessDecision.sameScope(access,ToolAccess.mediaMask(this),ToolAccess.VIDEOS)||!SmartMediaScan.hasVideoAccess(this)){loadGallery();return;}videos.addAll(result.items);galleryAccess=access;galleryVersions.putAll(versions);limited=result.partial;sortVideos();page=Math.max(0,Math.min(page,Math.max(0,(videos.size()-1)/PAGE)));if(phase==GALLERY)showGallery();});
         }catch(Exception e){runOnUiThread(()->{if(destroyed||token!=epoch)return;galleryJob=null;loadingGallery=false;error="Could not load videos. Browse files or refresh.";if(phase==GALLERY)showGallery();});}});
     }
     private void sortVideos(){Comparator<SmartMediaScan.Item> comparator=sort==0?Comparator.comparingLong((SmartMediaScan.Item i)->i.bytes).reversed():sort==1?Comparator.comparingLong((SmartMediaScan.Item i)->i.modified).reversed():Comparator.comparingLong((SmartMediaScan.Item i)->i.duration).reversed();videos.sort(comparator.thenComparing(i->i.uri.toString()));}
@@ -208,8 +212,8 @@ public final class VideoCompressorActivity extends Activity {
             LinearLayout list=block();list.setPadding(dp(12),dp(4),dp(12),dp(4));int start=page*PAGE,end=Math.min(videos.size(),start+PAGE);
             for(int n=start;n<end;n++){SmartMediaScan.Item item=videos.get(n);if(n>start)rule(list);LinearLayout line=row();line.setPadding(0,dp(10),0,dp(10));
                 ImageView image=new ImageView(this);image.setBackground(shape(pale,12));image.setClipToOutline(true);image.setScaleType(ImageView.ScaleType.CENTER_CROP);image.setContentDescription(null);add(line,image,dp(86),dp(65));gap(line,12);
-                LinearLayout info=col();TextView name=text(item.name,14,ink,true);name.setMaxLines(2);name.setEllipsize(android.text.TextUtils.TruncateAt.END);add(info,name,-1,-2);gap(info,5);add(info,text((item.height>0?item.height+"p · ":"")+duration(item.duration),12,gray,false),-1,-2);gap(info,4);add(info,text(size(item.bytes),14,blue,true),-1,-2);weight(line,info);gap(line,8);add(line,text("›",23,gray,false),-2,-2);
-                line.setFocusable(true);line.setClickable(true);line.setOnClickListener(v->select(item.uri,item));add(list,line,-1,-2);thumb(image,item.uri,240);
+                LinearLayout info=col();TextView name=text(item.name,14,ink,true);name.setMaxLines(2);name.setEllipsize(android.text.TextUtils.TruncateAt.END);add(info,name,-1,-2);gap(info,5);add(info,text((item.height>0?item.height+"p · ":"")+duration(item.duration),12,gray,false),-1,-2);gap(info,4);add(info,text(size(item.bytes),14,blue,true),-1,-2);weight(line,info);gap(line,8);boolean chosen=selected.containsKey(item.uri.toString());add(line,text(chosen?"✓":"›",23,chosen?blue:gray,false),-2,-2);
+                line.setSelected(chosen);line.setContentDescription(item.name+" · "+size(item.bytes)+(chosen?" · "+tr("Selected"):""));line.setFocusable(true);line.setClickable(true);line.setOnClickListener(v->select(item.uri));add(list,line,-1,-2);thumb(image,item.uri,240);
             }add(b,list,-1,-2);
             if(videos.size()>PAGE){gap(b,12);LinearLayout pages=row();TextView prev=button("Previous",blue,card,()->{if(page>0){page--;showGallery();}});prev.setEnabled(page>0);add(pages,prev,-2,dp(44));weight(pages,centered((page+1)+" / "+((videos.size()+PAGE-1)/PAGE),13,gray,false));TextView next=button("Next",blue,card,()->{if((page+1)*PAGE<videos.size()){page++;showGallery();}});next.setEnabled((page+1)*PAGE<videos.size());add(pages,next,-2,dp(44));add(b,pages,-1,-2);}
             gap(b,10);add(b,button("Refresh gallery",blue,card,this::loadGallery),-1,dp(44));
@@ -229,7 +233,12 @@ public final class VideoCompressorActivity extends Activity {
         android.media.MediaMetadataRetriever reader=new android.media.MediaMetadataRetriever();try{reader.setDataSource(this,uri);if(Build.VERSION.SDK_INT>=23){String rate=reader.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_CAPTURE_FRAMERATE);if(rate!=null)fps=Math.max(0,Math.round(Float.parseFloat(rate)));}}catch(Exception ignored){}finally{try{reader.release();}catch(Exception ignored){}}
         return new Clip(v,fps,mime==null?"":mime.replace("video/","").toUpperCase(Locale.ROOT));
     }
-    private void select(Uri uri,SmartMediaScan.Item item){importVideos(Collections.singletonList(uri));}
+    private void select(Uri uri){
+        if(busy||destroyed)return;
+        Clip existing=selected.get(uri.toString());
+        if(existing!=null){active=existing;showSettings();return;}
+        importVideos(Collections.singletonList(uri));
+    }
     private void importVideos(Collection<Uri> uris){
         if(busy||destroyed||uris.isEmpty())return;stopPlayer();cancelThumbs();if(galleryJob!=null){galleryJob.cancel();galleryJob=null;loadingGallery=false;}
         final Set<String> existing=new HashSet<>(selected.keySet());final int room=MAX_BATCH-selected.size();if(room<=0){toast("Maximum 10 videos per batch");return;}
@@ -296,7 +305,7 @@ public final class VideoCompressorActivity extends Activity {
         if(player!=null){VideoView v=player;player=null;v.stopPlayback();if(v.getParent() instanceof ViewGroup)((ViewGroup)v.getParent()).removeView(v);}if(poster!=null)poster.setVisibility(View.VISIBLE);if(seek!=null)seek.setEnabled(false);if(compactPlay!=null)setPlaybackState(false);if(verifiedBadge!=null)verifiedBadge.setVisibility(phase==RESULT&&active!=null&&active.output!=null?View.VISIBLE:View.GONE);
     }
     private void changeVideo(){
-        if(busy)return;Runnable go=()->{if(phase==RESULT)clearOutputs();loadGallery();};
+        if(busy)return;Runnable go=()->{if(phase==RESULT)clearOutputs();loadGallery(true);};
         if(phase==RESULT&&unsavedCount()>0)dialog().setTitle(tr("Discard unsaved copies?")).setMessage(tr("Originals and saved copies stay unchanged.")).setNegativeButton(tr("Stay"),null).setPositiveButton(tr("Discard"),(d,w)->go.run()).show();else go.run();
     }
     private void compactAction(){if(busy)return;if(phase==SETTINGS)startCompression();else if(phase==RESULT){if(unsavedCount()>0)save();else if(outputCount()==0){clearOutputs();showSettings();}else{clearOutputs();selected.clear();active=null;loadGallery();}}}
@@ -306,7 +315,7 @@ public final class VideoCompressorActivity extends Activity {
         compactReduction.setText(result&&outputCount()==0?tr("No verified output"):after<before?Math.round(100d*(before-after)/Math.max(1,before))+"% "+tr(result?"smaller":"estimated smaller"):tr(result?"Output not smaller":"May not reduce file size"));compactReduction.setTextColor(after<before?blue:gray);
         compactHint.setText(tr(result?unsavedCount()>0?"Verified output · Not saved yet":outputCount()>0?"Saved copies verified":"Originals kept":"Estimate only · actual size varies"));
         for(TextView chip:compactQuality){boolean chosen=chip.getTag()==preset;chip.setBackground(UiKit.ripple(this,chosen?UiPolish.CTA_BLUE:card,12,dark));chip.setTextColor(chosen?Color.WHITE:ink);chip.setSelected(chosen);chip.setEnabled(!result&&!busy);}
-        compactChange.setEnabled(!busy);compactPlay.setEnabled(!busy);muteButton.setEnabled(!busy);expandButton.setEnabled(!busy);compactCancel.setVisibility(View.GONE);compactAction.setEnabled(!busy);compactAction.setAlpha(busy?.65f:1f);compactAction.setText(tr(!result?"Compress videos":unsavedCount()>0?"Save videos":outputCount()==0?"Try again":"Compress more"));
+        compactChange.setEnabled(!busy);compactPlay.setEnabled(!busy);muteButton.setEnabled(!busy);expandButton.setEnabled(!busy);compactCancel.setVisibility(View.GONE);compactAction.setEnabled(!busy&&!legacyFolderPending);compactAction.setAlpha(busy?.65f:1f);compactAction.setText(tr(!result?"Compress videos":unsavedCount()>0?"Save videos":outputCount()==0?"Try again":"Compress more"));
         compactExtras.setVisibility(View.VISIBLE);compactExtras.removeAllViews();if(result){gap(compactExtras,6);add(compactExtras,text(outputCount()+" / "+selected.size()+" "+tr("compressed")+" · "+savedCount()+" "+tr("saved"),12,gray,false),-1,-2);List<String> failures=new ArrayList<>();for(Clip c:selected.values())if(!c.failure.isEmpty())failures.add(c.source.name+" — "+c.failure);if(!failures.isEmpty()){gap(compactExtras,5);add(compactExtras,button(failures.size()+" "+tr("failed · Details"),red,card,()->dialog().setTitle(tr("Compression failures")).setItems(failures.toArray(new String[0]),null).setPositiveButton(tr("Done"),null).show()),-1,dp(44));}if(savedCount()>0){gap(compactExtras,5);add(compactExtras,button("Share saved videos",blue,card,this::share),-1,dp(44));}}
     }
     private void compressionProgress(int value,boolean verifying){
@@ -345,12 +354,12 @@ public final class VideoCompressorActivity extends Activity {
     private void confirmCancel(){if(!busy||phase!=ENCODING)return;dialog().setTitle(tr("Cancel compression?")).setMessage(tr("Unsaved copies will be discarded. Originals stay unchanged.")).setNegativeButton(tr("Continue"),null).setPositiveButton(tr("Cancel compression"),(d,w)->{if(phase==ENCODING&&busy){cancelCompression();phase=SETTINGS;bindCompact();showActive();}}).show();}
     private void cancelCompression(){epoch++;exportSerial++;handler.removeCallbacks(progressTick);stopCompressFx();if(transformer!=null){try{transformer.cancel();}catch(RuntimeException ignored){}transformer=null;}if(work!=null)work.cancel(true);busy=false;encoding=false;clearOutputs();}
     private void clearOutputs(){stopPlayer();if(temp!=null){temp.delete();temp=null;}for(Clip c:selected.values()){if(c.output!=null)c.output.file.delete();c.output=null;c.saved=null;c.failure="";}batch.clear();batchIndex=processed=0;}
-    private void save(){if(busy||legacyFolderPending||unsavedCount()==0)return;if(Build.VERSION.SDK_INT>=29){saveTo(null);return;}Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);try{legacyFolderPending=true;startActivityForResult(i,SAVE);}catch(ActivityNotFoundException e){legacyFolderPending=false;toast("No save folder available");}}
+    private void save(){if(busy||legacyFolderPending||unsavedCount()==0)return;if(Build.VERSION.SDK_INT>=29){saveTo(null);return;}Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);try{legacyFolderPending=true;compactAction.setEnabled(false);startActivityForResult(i,SAVE);}catch(ActivityNotFoundException|SecurityException e){legacyFolderPending=false;bindCompact();toast("No save folder available");}}
     private Uri saveInFolder(Clip c,Uri tree)throws Exception{
         VideoCompressionEngine.verifyTemporary(c.output);Uri parent=android.provider.DocumentsContract.buildDocumentUriUsingTree(tree,android.provider.DocumentsContract.getTreeDocumentId(tree));Uri dest=android.provider.DocumentsContract.createDocument(getContentResolver(),parent,"video/mp4",VideoCompressionEngine.filename(c.source));boolean created=false,verified=false;try{VideoCompressionEngine.verifyNewDestination(this,c.source.uri,dest);created=true;VideoCompressionEngine.copy(this,c.output,dest);verified=true;return dest;}finally{if(created&&!verified&&dest!=null)try{android.provider.DocumentsContract.deleteDocument(getContentResolver(),dest);}catch(Exception ignored){}}
     }
     private void saveTo(Uri tree){
-        if(busy||destroyed||unsavedCount()==0)return;stopPlayer();List<Clip> pending=new ArrayList<>();for(Clip c:selected.values())if(c.output!=null&&c.saved==null)pending.add(c);busy=true;final int token=++epoch;compactAction.setEnabled(false);compactChange.setEnabled(false);compactPlay.setEnabled(false);muteButton.setEnabled(false);expandButton.setEnabled(false);compactExtras.setVisibility(View.GONE);compactBar.setIndeterminate(true);compactAction.setText(tr("Saving videos…"));
+        if(busy||destroyed||phase!=RESULT||unsavedCount()==0)return;stopPlayer();List<Clip> pending=new ArrayList<>();for(Clip c:selected.values())if(c.output!=null&&c.saved==null)pending.add(c);busy=true;final int token=++epoch;compactAction.setEnabled(false);compactChange.setEnabled(false);compactPlay.setEnabled(false);muteButton.setEnabled(false);expandButton.setEnabled(false);compactExtras.setVisibility(View.GONE);compactBar.setIndeterminate(true);compactAction.setText(tr("Saving videos…"));
         work=io.submit(()->{int ok=0,bad=0;long before=0,after=0;Map<String,Uri> copies=new LinkedHashMap<>();for(Clip c:pending){if(Thread.currentThread().isInterrupted())break;try{Uri uri=tree==null?VideoCompressionEngine.saveGallery(this,c.output,VideoCompressionEngine.filename(c.source)):saveInFolder(c,tree);copies.put(key(c),uri);ok++;before+=c.source.bytes;after+=c.output.meta.bytes;}catch(Exception|OutOfMemoryError e){bad++;}final int count=ok+bad;runOnUiThread(()->{if(!destroyed&&token==epoch){compactAction.setText(tr("Saving videos…")+" "+count+" / "+pending.size());compactBar.setIndeterminate(false);compactBar.setProgress((int)(1000L*count/pending.size()));}});}
             boolean logged=ok==0||history.add(null,"compression","Videos compressed","Saved "+ok+" copies · "+size(before)+" → "+size(after),0,ok,false);final int success=ok,failed=bad;runOnUiThread(()->{if(destroyed||token!=epoch)return;for(Clip c:pending)if(copies.containsKey(key(c)))c.saved=copies.get(key(c));verifiedSessionCopies=AgentActionReceipt.add(verifiedSessionCopies,success);publishAgentReceipt();busy=false;phase=RESULT;bindCompact();showActive();toast(success+" "+tr("saved")+(failed>0?" · "+failed+" "+tr("not saved"):"")+(!logged?" · "+tr("History unavailable"):""));});});
     }
@@ -364,7 +373,14 @@ public final class VideoCompressorActivity extends Activity {
         super.onActivityResult(request,result,data);
         if(request==ACCESS){accessReturned();return;}
         if(request==PICK){picking=false;if(result==RESULT_OK&&data!=null){LinkedHashSet<Uri> uris=new LinkedHashSet<>();if(data.getData()!=null)uris.add(data.getData());ClipData clips=data.getClipData();if(clips!=null)for(int i=0;i<clips.getItemCount()&&uris.size()<MAX_BATCH*2;i++){Uri uri=clips.getItemAt(i).getUri();if(uri!=null)uris.add(uri);}refreshGallery=false;if(!uris.isEmpty()){if(restoringDraft)deferredVideoPicks.addAll(uris);else importVideos(uris);return;}}if(!restoringDraft){if(selected.isEmpty())loadGallery();else showSettings();}return;}
-        if(request==SAVE){legacyFolderPending=false;if(result==RESULT_OK&&data!=null&&data.getData()!=null)saveTo(data.getData());return;}
+        if(request==SAVE){
+            boolean expected=legacyFolderPending;legacyFolderPending=false;
+            if(expected&&phase==RESULT){
+                if(result==RESULT_OK&&data!=null&&data.getData()!=null)saveTo(data.getData());
+                else bindCompact();
+            }
+            return;
+        }
         if(request==TRASH&&trashPending&&!trashVerifying)verifyTrashResult(result==RESULT_OK);
     }
     private void verifyTrashResult(boolean approved){
@@ -373,7 +389,7 @@ public final class VideoCompressorActivity extends Activity {
     }
     @Override public void onBackPressed(){
         if(trashPending||picking||legacyFolderPending)return;if(busy){if(phase==ENCODING)confirmCancel();else toast("Current operation is finishing");return;}
-        if(phase==HISTORY){showGallery();return;}if(phase==SETTINGS){stopPlayer();loadGallery();return;}
+        if(phase==HISTORY){showGallery();return;}if(phase==SETTINGS){stopPlayer();loadGallery(true);return;}
         if(phase==RESULT){Runnable leave=()->{clearOutputs();showSettings();};if(unsavedCount()>0)dialog().setTitle(tr("Discard unsaved copies?")).setMessage(tr("Originals and saved copies stay unchanged.")).setNegativeButton(tr("Stay"),null).setPositiveButton(tr("Discard"),(d,w)->leave.run()).show();else{clearOutputs();selected.clear();active=null;loadGallery();}return;}
         if(!selected.isEmpty()){dialog().setTitle(tr("Leave video compressor?")).setMessage(tr("Your selected videos will be cleared. Original files remain safe.")).setNegativeButton(tr("Stay"),null).setPositiveButton(tr("Leave"),(d,w)->finish()).show();return;}finish();
     }

@@ -75,6 +75,9 @@ wait_label home_after_cancel 'content-desc="Tools"'
 tap home_after_cancel Tools
 wait_label tools 'Similar photos'
 tap tools 'Similar photos'
+wait_label similar_gallery 'Expand sheet'
+tap similar_gallery 'Expand sheet'
+wait_label similar_gallery 'Collapse sheet'
 wait_label similar_gallery 'clenova-similar-qa-b.png'
 # Both different test photos must form a group; unrelated control must stay out.
 mapfile -t fixture_roles < <(python3 - build/tools-final-evidence/similar-fixture/similar_gallery.xml <<'PY'

@@ -5,6 +5,8 @@ import java.util.Map;
 final class AppStrings {
  private static final Map<String,String[]> TEXT=new HashMap<>();
  static {
+  TEXT.put("photo",new String[]{"फ़ोटो","foto","photo","Foto"});
+  TEXT.put("video",new String[]{"वीडियो","vídeo","vidéo","Video"});
   TEXT.put("Browse",new String[]{"ब्राउज़ करें","Explorar","Parcourir","Durchsuchen"});
   TEXT.put("Allow photos and videos to find files you may want to clean up.",new String[]{"सफ़ाई के लिए फ़ाइलें ढूँढने हेतु फ़ोटो और वीडियो की अनुमति दें।","Permite el acceso a fotos y vídeos para encontrar archivos que quieras limpiar.","Autorisez les photos et vidéos pour trouver les fichiers à nettoyer.","Erlaube den Zugriff auf Fotos und Videos, um Dateien zum Aufräumen zu finden."});
   TEXT.put("Nothing is deleted or uploaded during setup. File removal always requires your approval.",new String[]{"सेटअप में कुछ भी मिटाया या अपलोड नहीं किया जाता। फ़ाइल हटाने के लिए हमेशा आपकी मंज़ूरी चाहिए।","Durante la configuración no se elimina ni se sube nada. Para eliminar archivos siempre hace falta tu aprobación.","Rien n’est supprimé ni envoyé pendant la configuration. Votre accord est toujours nécessaire pour supprimer un fichier.","Bei der Einrichtung wird nichts gelöscht oder hochgeladen. Zum Löschen von Dateien ist immer deine Zustimmung nötig."});

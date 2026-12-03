@@ -41,7 +41,7 @@ grep -F 'Browse files +' build/clean-evidence/manage-files.xml
 if grep -Fq 'text="Delete selected"' build/clean-evidence/manage-files.xml; then echo 'Unexpected destructive action outside selection mode'; exit 1; fi
 tap_text build/clean-evidence/manage-files.xml 'File options'
 dump manage-menu
-tap_text build/clean-evidence/manage-menu 'Select files'
+tap_text build/clean-evidence/manage-menu.xml 'Select files'
 dump manage-selection
 python3 - build/clean-evidence/manage-selection.xml <<'PY'
 import sys,xml.etree.ElementTree as E

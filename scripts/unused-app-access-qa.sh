@@ -54,6 +54,9 @@ done
 has tools 'Unused apps'
 tap tools 'Unused apps'
 wait_label denied 'Usage access required'
+wait_label denied 'Expand sheet'
+tap denied 'Expand sheet'
+wait_label denied 'Collapse sheet'
 wait_label denied 'Open Usage Access settings'
 # Grant only via emulator AppOps; real device access still requires user consent.
 adb shell appops set "$pkg" GET_USAGE_STATS allow

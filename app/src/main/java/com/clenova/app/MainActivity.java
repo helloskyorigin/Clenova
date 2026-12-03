@@ -785,9 +785,11 @@ public final class MainActivity extends Activity {
                 sizes[i]=txt("",13,INK,700);sizes[i].setGravity(Gravity.END);add(line,sizes[i],-2,-2);
                 line.setBackground(round(BG,12));add(plan,line,-1,-2);
             }
-            space(plan,8);action=homeAction(plan,"Review cleanup plan",true,MainActivity.this::openReview);action.setContentDescription(tr("Review plan"));add(body,plan,-1,-2);
+            add(body,plan,-1,-2);
             space(body,9);LinearLayout privacy=row();privacy.setGravity(Gravity.CENTER);add(privacy,new Glyph(MainActivity.this,"shield",GRAY),dp(14),dp(14));gap(privacy,5);
             TextView assurance=txt("Nothing removed without your approval.",11,GRAY,400);assurance.setGravity(Gravity.CENTER);add(privacy,assurance,-2,-2);add(body,privacy,-1,-2);
+            space(this,6);action=homeAction(this,"Review cleanup plan",true,MainActivity.this::openReview);
+            action.setContentDescription(tr("Review plan"));
             space(this,6);add(this,navigation(),-1,navHeight());refresh();
         }
         @Override protected void onAttachedToWindow(){super.onAttachedToWindow();AutopilotScheduler.state(MainActivity.this).registerOnSharedPreferenceChangeListener(autoListener);post(()->{if(isAttachedToWindow())refresh();});}
@@ -848,7 +850,8 @@ public final class MainActivity extends Activity {
             for(int i=0;i<3;i++){
                 boolean checked=candidates!=null&&(i==2?candidates.videosScanned:i==1?candidates.similarScanned:candidates.imagesScanned);
                 boolean access=i==2?SmartMediaScan.hasVideoAccess(MainActivity.this):SmartMediaScan.hasPhotoAccess(MainActivity.this);
-                counts[i].setText(checked&&!candidates.groups.get(categories[i]).isEmpty()?candidates.groups.get(categories[i]).size()+" "+tr(i==2?"videos":"photos"):tr(HomePresentation.candidateStatus(access,candidates!=null,checked,checked&&(candidates.partial||candidates.limited),liveFailed)));
+                int count=checked?candidates.groups.get(categories[i]).size():0;
+                counts[i].setText(count>0?count+" "+tr(i==2?(count==1?"video":"videos"):(count==1?"photo":"photos")):tr(HomePresentation.candidateStatus(access,candidates!=null,checked,checked&&(candidates.partial||candidates.limited),liveFailed)));
                 sizes[i].setText(checked?scanBytes(candidates.bytes(categories[i])):"—");
             }
 
@@ -1943,7 +1946,7 @@ public final class MainActivity extends Activity {
         if(duplicateSheet==null){
             if(!toolsVisible||toolsScroll==null||!toolsScroll.isAttachedToWindow()){toolsVisible=true;cleanVisible=false;agentVisible=false;setContentView(toolsScreen());final ScrollView scroll=toolsScroll;scroll.post(()->scroll.scrollTo(0,toolsScrollY));}
             AgentSmartSheet sheet=new AgentSmartSheet(this,7,tr(title),dark,navigationMotion(),full,tr("Expand sheet"),tr("Collapse sheet"),tr("Close sheet"));
-            duplicateSheet=sheet;sheet.setWorkspaceBackLabel(tr("Back"));sheet.useVisibleExpandControl();
+            duplicateSheet=sheet;sheet.setWorkspaceBackLabel(tr("Back"));sheet.useVisibleExpandControl();sheet.useManualToolPeek();
         }
         if(oldHeader&&root.getChildCount()>0)root.removeViewAt(0);
         final boolean list=scrollKey!=null&&!scrollKey.startsWith("duplicate-group:")&&!scrollKey.startsWith("similar-group:");
@@ -2021,7 +2024,7 @@ public final class MainActivity extends Activity {
     private void showManualDuplicates(int generation){
         pruneManualDuplicateSelection();final int available=manualDuplicateCount();
         LinearLayout root=column(),body=scanBody(root);body.setPadding(0,dp(4),0,dp(8));LinearLayout hero=column();hero.setBackground(round(BG,UiPolish.CARD_RADIUS));pad(hero,14,13);
-        LinearLayout top=row(),copy=column();add(copy,txt(scanBytes(manualDuplicateBytes()),32,INK,700),-1,-2);space(copy,4);add(copy,txt(available+" "+tr("removable duplicates"),12,GRAY,500),-1,-2);weight(top,copy);add(top,toolsBadge("copy",0,42),dp(50),dp(50));add(hero,top,-1,-2);add(body,hero,-1,-2);space(body,10);
+        LinearLayout top=row(),copy=column();add(copy,txt(scanBytes(manualDuplicateBytes()),manualSummarySize(),INK,700),-1,-2);space(copy,4);add(copy,txt(available+" "+tr("removable duplicates"),12,GRAY,500),-1,-2);weight(top,copy);add(top,toolsBadge("copy",0,42),dp(50),dp(50));add(hero,top,-1,-2);add(body,hero,-1,-2);space(body,10);
         LinearLayout controls=row();weight(controls,txt(scanResult.duplicates.size()+" "+tr("groups"),15,INK,600));
         add(controls,UiKit.headerIcon(this,"refresh",tr("Refresh duplicates"),BLUE,dark,this::refreshDuplicates),dp(48),dp(48));gap(controls,4);
         java.util.List<Runnable> visibleMarks=new java.util.ArrayList<>();
@@ -2045,10 +2048,14 @@ public final class MainActivity extends Activity {
         tap(clean,BLUE,UiPolish.BUTTON_RADIUS,this::recheckDuplicateTrash);FluidCleanOverlay.markAction(clean);clean.setContentDescription(tr("Clean"));footer.addView(clean,new LinearLayout.LayoutParams(0,dp(52),1));addManualActionFooter(root,footer,metric,clean);space(root,5);add(root,centered("Selected copies move to Android Trash.",11,GRAY,400),-1,-2);
         visibleMarks.add(update);update.run();presentManualWorkspace(root,"Duplicates",false,false,this::closeDuplicateTool,"duplicates:"+dupPage);
     }
+    private int manualSummarySize(){
+        android.content.res.Configuration cfg=getResources().getConfiguration();
+        return cfg.screenHeightDp<720||cfg.fontScale>=1.3f?26:32;
+    }
     private void addManualActionFooter(LinearLayout root,LinearLayout footer,LinearLayout metric,TextView action){
         android.content.res.Configuration cfg=getResources().getConfiguration();
         action.setMinHeight(dp(52));action.setPadding(dp(12),dp(8),dp(12),dp(8));
-        if((cfg.screenWidthDp<340||cfg.fontScale>=1.4f)&&cfg.screenHeightDp>=460){
+        if((cfg.screenWidthDp<300||cfg.fontScale>=1.4f)&&cfg.screenHeightDp>=460){
             footer.removeAllViews();footer.setOrientation(LinearLayout.VERTICAL);
             add(footer,metric,-1,-2);space(footer,6);add(footer,action,-1,-2);
         }else{action.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1f));footer.setGravity(Gravity.CENTER_VERTICAL);}
@@ -2359,7 +2366,7 @@ public final class MainActivity extends Activity {
     private void refreshSimilarPhotos(){if(runningScan!=null||dupTrashPending||verifyingCleanup)return;scanResult=null;realSimilarVisible=false;openRealSimilar(false);}
     private void showManualSimilar(int generation){
         pruneManualSimilarSelection();final int available=manualSimilarCount();LinearLayout root=column(),body=scanBody(root);body.setPadding(0,dp(4),0,dp(8));LinearLayout hero=column();hero.setBackground(round(BG,UiPolish.CARD_RADIUS));pad(hero,14,13);
-        LinearLayout top=row(),copy=column();add(copy,txt(scanBytes(manualSimilarBytes()),32,INK,700),-1,-2);space(copy,4);add(copy,txt(available+" "+tr("similar photos"),12,GRAY,500),-1,-2);weight(top,copy);add(top,toolsBadge("images",1,42),dp(50),dp(50));add(hero,top,-1,-2);add(body,hero,-1,-2);space(body,10);
+        LinearLayout top=row(),copy=column();add(copy,txt(scanBytes(manualSimilarBytes()),manualSummarySize(),INK,700),-1,-2);space(copy,4);add(copy,txt(available+" "+tr("similar photos"),12,GRAY,500),-1,-2);weight(top,copy);add(top,toolsBadge("images",1,42),dp(50),dp(50));add(hero,top,-1,-2);add(body,hero,-1,-2);space(body,10);
         LinearLayout controls=row();weight(controls,txt(scanResult.similarGroups.size()+" "+tr("groups"),15,INK,600));
         add(controls,UiKit.headerIcon(this,"refresh",tr("Refresh similar photos"),BLUE,dark,this::refreshSimilarPhotos),dp(48),dp(48));gap(controls,4);
         java.util.List<Runnable> visibleMarks=new java.util.ArrayList<>();
@@ -2594,7 +2601,7 @@ public final class MainActivity extends Activity {
     private void showManualVideos(int generation){
         pruneManualVideoSelection();final int eligible=manualVideoCount();LinearLayout root=column(),body=scanBody(root);body.setPadding(0,dp(4),0,dp(8));
         LinearLayout hero=column();hero.setBackground(round(BG,UiPolish.CARD_RADIUS));pad(hero,14,13);LinearLayout top=row(),copy=column();
-        add(copy,txt(scanBytes(manualVideoBytes()),32,INK,700),-1,-2);space(copy,4);add(copy,txt(eligible+" "+tr("large videos"),12,GRAY,500),-1,-2);weight(top,copy);add(top,toolsBadge("video",2,42),dp(50),dp(50));add(hero,top,-1,-2);add(body,hero,-1,-2);space(body,10);
+        add(copy,txt(scanBytes(manualVideoBytes()),manualSummarySize(),INK,700),-1,-2);space(copy,4);add(copy,txt(eligible+" "+tr("large videos"),12,GRAY,500),-1,-2);weight(top,copy);add(top,toolsBadge("video",2,42),dp(50),dp(50));add(hero,top,-1,-2);add(body,hero,-1,-2);space(body,10);
         java.util.List<SmartMediaScan.Item> videos=new java.util.ArrayList<>(scanResult.groups.get(1));
         java.util.Comparator<SmartMediaScan.Item> comparator=realVideoSort==0?java.util.Comparator.comparingLong((SmartMediaScan.Item i)->i.bytes):java.util.Comparator.comparingLong((SmartMediaScan.Item i)->i.modified);
         if(realVideoSort!=2)comparator=comparator.reversed();videos.sort(comparator.thenComparing(i->i.uri.toString()));
@@ -2808,7 +2815,7 @@ public final class MainActivity extends Activity {
     private void showManualScreenshots(int generation){
         pruneManualShotSelection();
         LinearLayout root=column(),body=scanBody(root);body.setPadding(0,dp(4),0,dp(8));LinearLayout hero=column();hero.setBackground(round(BG,UiPolish.CARD_RADIUS));pad(hero,14,13);
-        LinearLayout top=row(),copy=column();long eligibleBytes=0;int eligibleCount=0;for(SmartMediaScan.Item item:scanResult.groups.get(2))if(manualShotEligible(item)){eligibleBytes+=item.bytes;eligibleCount++;}add(copy,txt(scanBytes(eligibleBytes),32,INK,700),-1,-2);space(copy,4);add(copy,txt(eligibleCount+" "+tr("screenshots"),12,GRAY,500),-1,-2);weight(top,copy);add(top,toolsBadge("screenshot",3,42),dp(50),dp(50));add(hero,top,-1,-2);add(body,hero,-1,-2);space(body,10);
+        LinearLayout top=row(),copy=column();long eligibleBytes=0;int eligibleCount=0;for(SmartMediaScan.Item item:scanResult.groups.get(2))if(manualShotEligible(item)){eligibleBytes+=item.bytes;eligibleCount++;}add(copy,txt(scanBytes(eligibleBytes),manualSummarySize(),INK,700),-1,-2);space(copy,4);add(copy,txt(eligibleCount+" "+tr("screenshots"),12,GRAY,500),-1,-2);weight(top,copy);add(top,toolsBadge("screenshot",3,42),dp(50),dp(50));add(hero,top,-1,-2);add(body,hero,-1,-2);space(body,10);
         java.util.Calendar midnight=java.util.Calendar.getInstance();midnight.set(java.util.Calendar.HOUR_OF_DAY,0);midnight.set(java.util.Calendar.MINUTE,0);midnight.set(java.util.Calendar.SECOND,0);midnight.set(java.util.Calendar.MILLISECOND,0);long today=midnight.getTimeInMillis();midnight.add(java.util.Calendar.DAY_OF_YEAR,-1);long yesterday=midnight.getTimeInMillis();
         java.util.List<SmartMediaScan.Item> visible=manualShotOrder();
         java.util.Map<String,java.util.List<SmartMediaScan.Item>> dateBuckets=new java.util.HashMap<>();java.util.Map<String,String> dateKeys=new java.util.HashMap<>();if(shotSort!=2){java.text.SimpleDateFormat dayFormat=new java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.ROOT);for(SmartMediaScan.Item item:visible){String key=item.modified<=0?"unknown":dayFormat.format(new java.util.Date(item.modified));dateKeys.put(item.uri.toString(),key);dateBuckets.computeIfAbsent(key,k->new java.util.ArrayList<>()).add(item);}}
@@ -3130,7 +3137,7 @@ public final class MainActivity extends Activity {
         pruneLargeSelection();
         LinearLayout root=column(),body=scanBody(root);body.setPadding(0,dp(4),0,dp(8));
         java.util.List<DownloadFiles.Item> visible=new java.util.ArrayList<>();long visibleBytes=0;for(DownloadFiles.Item item:downloadItems)if(downloadsFilter<0||largeCategory(item)==downloadsFilter){visible.add(item);visibleBytes+=Math.max(0,item.bytes);}
-        add(body,txt(manualLargeScanned||!downloadItems.isEmpty()?scanBytes(visibleBytes):"—",32,INK,700),-1,-2);space(body,4);add(body,txt(visible.size()+" "+tr("large files"),13,GRAY,400),-1,-2);space(body,4);if(manualLargePartial)add(body,txt("Partial scan results · Only accessible files are listed.",11,GRAY,500),-1,-2);space(body,6);
+        add(body,txt(manualLargeScanned||!downloadItems.isEmpty()?scanBytes(visibleBytes):"—",manualSummarySize(),INK,700),-1,-2);space(body,4);add(body,txt(visible.size()+" "+tr("large files"),13,GRAY,400),-1,-2);space(body,4);if(manualLargePartial)add(body,txt("Partial scan results · Only accessible files are listed.",11,GRAY,500),-1,-2);space(body,6);
         LinearLayout access=row();TextView folder=centered("Scan folder",13,BLUE,600),files=centered("Choose files",13,BLUE,600);
         tap(folder,WHITE,14,this::pickLargeFolder);tap(files,WHITE,14,this::pickDownloads);access.addView(folder,new LinearLayout.LayoutParams(0,dp(44),1f));gap(access,8);access.addView(files,new LinearLayout.LayoutParams(0,dp(44),1f));add(body,access,-1,-2);space(body,5);
         add(body,txt("100 MiB+ · Folder results are read-only. Choose files to enable removal where supported.",11,GRAY,400),-1,-2);space(body,10);
@@ -3271,10 +3278,18 @@ public final class MainActivity extends Activity {
     private void showUnusedPermission(){
         unusedVisible=true;unusedReview=false;
         LinearLayout root=scanShell("Unused apps",this::leaveAgentTool),body=scanBody(root),hero=card();hero.setGravity(Gravity.CENTER_HORIZONTAL);
-        FrameLayout icon=new FrameLayout(this);icon.setBackground(round(PALE,24));icon.addView(new Glyph(this,"apps",BLUE),new FrameLayout.LayoutParams(dp(40),dp(40),Gravity.CENTER));add(hero,icon,dp(84),dp(84));space(hero,18);
+        int badge=manualUnused?54:84,glyph=manualUnused?28:40;
+        FrameLayout icon=new FrameLayout(this);icon.setBackground(round(PALE,manualUnused?18:24));icon.addView(new Glyph(this,"apps",BLUE),new FrameLayout.LayoutParams(dp(glyph),dp(glyph),Gravity.CENTER));add(hero,icon,dp(badge),dp(badge));space(hero,manualUnused?10:18);
         add(hero,centered("Usage access required",23,INK,700),-1,-2);space(hero,9);add(hero,centered("Android Usage Access lets Clenova review when apps were last used and their available storage statistics.",14,GRAY,400),-1,-2);space(hero,14);
         add(hero,centered("Only checked locally when you request a scan. No automatic uninstall.",13,GREEN,500),-1,-2);add(body,hero,-1,-2);space(body,15);
-        scanButton(body,"Open Usage Access settings",true,this::openUsageSettings);space(body,8);scanButton(body,"Check again",false,this::refreshUnusedApps);if(manualUnused)presentDuplicateWorkspace(root,"Unused apps",false,true,this::leaveAgentTool);else setContentView(root);
+        if(manualUnused){
+            scanButton(body,"Check again",false,this::refreshUnusedApps);
+            space(root,6);scanButton(root,"Open Usage Access settings",true,this::openUsageSettings);
+            presentDuplicateWorkspace(root,"Unused apps",false,true,this::leaveAgentTool);
+        }else{
+            scanButton(body,"Open Usage Access settings",true,this::openUsageSettings);
+            space(body,8);scanButton(body,"Check again",false,this::refreshUnusedApps);setContentView(root);
+        }
     }
     private java.util.List<UnusedAppScan.Item> visibleUnused(){
         java.util.List<UnusedAppScan.Item> list=new java.util.ArrayList<>();if(unusedResult==null)return list;long now=System.currentTimeMillis();
@@ -3325,7 +3340,7 @@ public final class MainActivity extends Activity {
     private void toggleManualUnused(UnusedAppScan.Item item){if(item==null||unusedKeep.contains(item.pkg)||unusedSignal!=null||manualUninstallActive||unusedUninstallPending||verifyingCleanup||!UnusedAppScan.allowed(this))return;if(!unusedSelected.remove(item.pkg)){if(unusedSelected.size()>=UnusedAppPolicy.MAX_BATCH){folderToast("Select up to 20 apps at a time");return;}unusedSelected.add(item.pkg);}}
     private void showManualUnusedApps(java.util.List<UnusedAppScan.Item> list){
         LinearLayout root=column(),body=scanBody(root);body.setPadding(0,dp(4),0,dp(8));long total=0;int unknown=0,eligibleCount=0;for(UnusedAppScan.Item item:list)if(!unusedKeep.contains(item.pkg)){eligibleCount++;if(item.bytes()<0||total>Long.MAX_VALUE-item.bytes())unknown++;else total+=item.bytes();}
-        LinearLayout hero=column();hero.setBackground(round(BG,UiPolish.CARD_RADIUS));pad(hero,14,13);LinearLayout top=row(),copy=column();add(copy,txt(unknown==eligibleCount&&unknown>0?tr("Unknown"):scanBytes(total)+(unknown>0?" +":""),32,INK,700),-1,-2);space(copy,4);add(copy,txt(eligibleCount+" "+tr("unused apps"),12,GRAY,500),-1,-2);if(unknown>0)add(copy,txt(unknown+" "+tr("sizes unavailable"),11,GRAY,400),-1,-2);weight(top,copy);FrameLayout mark=new FrameLayout(this);mark.setBackground(round(PALE,14));mark.addView(new Glyph(this,"apps",BLUE),new FrameLayout.LayoutParams(dp(28),dp(28),Gravity.CENTER));add(top,mark,dp(50),dp(50));add(hero,top,-1,-2);add(body,hero,-1,-2);space(body,10);
+        LinearLayout hero=column();hero.setBackground(round(BG,UiPolish.CARD_RADIUS));pad(hero,14,13);LinearLayout top=row(),copy=column();add(copy,txt(unknown==eligibleCount&&unknown>0?tr("Unknown"):scanBytes(total)+(unknown>0?" +":""),manualSummarySize(),INK,700),-1,-2);space(copy,4);add(copy,txt(eligibleCount+" "+tr("unused apps"),12,GRAY,500),-1,-2);if(unknown>0)add(copy,txt(unknown+" "+tr("sizes unavailable"),11,GRAY,400),-1,-2);weight(top,copy);FrameLayout mark=new FrameLayout(this);mark.setBackground(round(PALE,14));mark.addView(new Glyph(this,"apps",BLUE),new FrameLayout.LayoutParams(dp(28),dp(28),Gravity.CENTER));add(top,mark,dp(50),dp(50));add(hero,top,-1,-2);add(body,hero,-1,-2);space(body,10);
         LinearLayout filters=row();for(int day:new int[]{30,60,90}){if(day!=30)gap(filters,7);boolean chosen=unusedDays==day;TextView chip=centered(day+"+ "+tr("days"),12,chosen?Color.WHITE:INK,600);tap(chip,chosen?BLUE:BG,12,()->{if(unusedDays==day)return;unusedDays=day;unusedSelected.retainAll(visibleUnused().stream().map(i->i.pkg).collect(java.util.stream.Collectors.toSet()));unusedPage=0;showUnusedApps();});chip.setSelected(chosen);markNavigationRole(chip);filters.addView(chip,new LinearLayout.LayoutParams(0,dp(40),1f));}add(body,filters,-1,-2);space(body,8);
         String[] sorts={"Largest first","Least recently used","Name"};LinearLayout toolbar=row();TextView sort=centered(tr(sorts[unusedSort])+"  ▾",13,INK,500);sort.setPadding(dp(9),0,dp(9),0);sort.setContentDescription(tr("Sort apps")+", "+tr(sorts[unusedSort]));
         tap(sort,WHITE,18,()->privacyDialog().setTitle(tr("Sort apps")).setSingleChoiceItems(new String[]{tr(sorts[0]),tr(sorts[1]),tr(sorts[2])},unusedSort,(dialog,which)->{unusedSort=which;unusedPage=0;dialog.dismiss();showUnusedApps();}).setNegativeButton(tr("Cancel"),null).show());add(toolbar,sort,-2,dp(44));stretch(toolbar);add(toolbar,UiKit.headerIcon(this,"refresh",tr("Refresh unused apps"),BLUE,dark,()->{if(!manualUninstallActive&&!unusedUninstallPending&&!verifyingCleanup)refreshUnusedApps();}),dp(44),dp(44));

@@ -90,6 +90,7 @@ public final class PhotoCompressorActivity extends Activity {
         if(state!=null&&state.getBoolean("trash_verifying")){verifyTrashResult(state.getBoolean("trash_approved"));return;}
         if(trashPending){status("Waiting for Android approval");return;}
         if(state!=null){
+            pickerPending=state.getBoolean("input_picker_pending");
             preset=CompressionDraftPolicy.choice(PhotoCompressionEngine.Preset.class,state.getString("photo_preset"),preset);
             format=CompressionDraftPolicy.choice(PhotoCompressionEngine.Format.class,state.getString("photo_format"),format);
             previewKey=state.getString("photo_preview","");
@@ -98,7 +99,7 @@ public final class PhotoCompressorActivity extends Activity {
                 RotationResult result=(RotationResult)retained;selected.putAll(result.selected);
                 for(PhotoCompressionEngine.Output out:result.outputs)if(out.saved!=null||out.file.isFile())outputs.add(out);
                 failures.addAll(result.failures);batchCount=selected.size();
-                if(!outputs.isEmpty()){showCompact(true);return;}
+                if(!outputs.isEmpty()){folderPending=state.getBoolean("save_folder_pending");showCompact(true);return;}
                 selected.clear();
             }
             List<String> draft=CompressionDraftPolicy.sources(state.getStringArrayList("photo_draft"),MAX);
@@ -109,7 +110,7 @@ public final class PhotoCompressorActivity extends Activity {
             if(state.getBoolean("unsaved_work"))toast("Unsaved compression copies were not restored. Original photos and saved copies are safe.");
         }else loadGallery();
     }
-    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt(AgentActionReceipt.SAVED_COPIES,verifiedSessionCopies);b.putBoolean("trash_pending",trashPending);b.putBoolean("trash_verifying",trashVerifying);b.putBoolean("trash_approved",trashApproved);b.putBoolean("unsaved_work",phase==ENCODING||phase==RESULT&&!unsaved().isEmpty());if(cleanupReceipt!=null)b.putBundle("cleanup_receipt",cleanupReceipt.save());
+    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putBoolean("save_folder_pending",folderPending);b.putBoolean("input_picker_pending",pickerPending);b.putInt(AgentActionReceipt.SAVED_COPIES,verifiedSessionCopies);b.putBoolean("trash_pending",trashPending);b.putBoolean("trash_verifying",trashVerifying);b.putBoolean("trash_approved",trashApproved);b.putBoolean("unsaved_work",phase==ENCODING||phase==RESULT&&!unsaved().isEmpty());if(cleanupReceipt!=null)b.putBundle("cleanup_receipt",cleanupReceipt.save());
         if(!selected.isEmpty()){
             b.putStringArrayList("photo_draft",new ArrayList<>(CompressionDraftPolicy.sources(selected.keySet(),MAX)));
             b.putString("photo_preset",preset.name());b.putString("photo_format",format.name());
@@ -306,7 +307,7 @@ public final class PhotoCompressorActivity extends Activity {
             if(!failures.isEmpty()){gap(compactExtras,4);add(compactExtras,button(failures.size()+" failed · Details",red,card,()->dialog().setTitle("Compression failures").setItems(failures.toArray(new String[0]),null).setPositiveButton("Done",null).show()),-1,dp(40));}
             if(savedCount()>0){gap(compactExtras,5);add(compactExtras,button("Share saved photos",blue,card,this::share),-1,dp(40));}
         }else{gap(compactExtras,6);add(compactExtras,text("Copies re-encoded without original metadata. Animated images unsupported.",11,gray,false),-1,-2);if(format==PhotoCompressionEngine.Format.JPEG)add(compactExtras,text("Transparent areas become white.",11,gray,false),-1,-2);}
-        compactAction.setText(tr(!result?"Compress photos":!unsaved().isEmpty()?unsaved().size()==1?"Save Photo":"Save "+unsaved().size()+" Photos":outputs.isEmpty()?"Try again":"Compress more"));compactAction.setEnabled(!busy&&!resultAnimating);compactAction.setAlpha(busy?.65f:1f);if(studioAdd!=null)studioAdd.setEnabled(!busy&&!resultAnimating);if(compactCancel!=null)compactCancel.setVisibility(View.GONE);
+        compactAction.setText(tr(!result?"Compress photos":!unsaved().isEmpty()?unsaved().size()==1?"Save Photo":"Save "+unsaved().size()+" Photos":outputs.isEmpty()?"Try again":"Compress more"));compactAction.setEnabled(!busy&&!resultAnimating&&!folderPending);compactAction.setAlpha(busy?.65f:1f);if(studioAdd!=null)studioAdd.setEnabled(!busy&&!resultAnimating);if(compactCancel!=null)compactCancel.setVisibility(View.GONE);
     }
     private void compressProgress(int done){
         if(compactAction==null)return;if(studioAdd!=null)studioAdd.setEnabled(false);for(TextView chip:compactQuality)chip.setEnabled(false);if(compactFormat!=null)compactFormat.setEnabled(false);if(compactCancel!=null){compactCancel.setVisibility(View.VISIBLE);compactCancel.setEnabled(true);}compactAction.setEnabled(false);compactAction.setText(tr("Compressing…")+(batchCount>1?" "+done+" / "+batchCount:""));compactOutputLabel.setText(tr("Compressing"));compactOutput.setText("—");compactBar.setIndeterminate(done==0);if(done>0)compactBar.setProgress((int)(1000L*done/Math.max(1,batchCount)));
@@ -340,9 +341,9 @@ public final class PhotoCompressorActivity extends Activity {
     private int savedCount(){int n=0;for(PhotoCompressionEngine.Output o:outputs)if(o.saved!=null)n++;return n;}
     private void showResult(){showCompact(true);}
     private void sizeRow(LinearLayout l,String s,long value,long max,int tint){LinearLayout r=row();weight(r,text(s,13,gray,false));add(r,text(size(value),15,ink,true),-2,-2);add(l,r,-1,-2);gap(l,6);bar(l,value,max,tint);}
-    private void save(){if(busy||folderPending||unsaved().isEmpty())return;if(Build.VERSION.SDK_INT>=29){saveTo(null);return;}Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);try{folderPending=true;startActivityForResult(i,FOLDER);}catch(ActivityNotFoundException e){folderPending=false;toast("No save folder available");}}
+    private void save(){if(busy||folderPending||unsaved().isEmpty())return;if(Build.VERSION.SDK_INT>=29){saveTo(null);return;}Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);try{folderPending=true;compactAction.setEnabled(false);startActivityForResult(i,FOLDER);}catch(ActivityNotFoundException|SecurityException e){folderPending=false;bindCompact(true);toast("No save folder available");}}
     private void saveTo(Uri tree){
-        if(busy||destroyed)return;List<PhotoCompressionEngine.Output> batch=unsaved();if(batch.isEmpty())return;busy=true;final int token=++epoch;if(compactAction!=null){compactAction.setText(tr("Saving photos…"));compactAction.setEnabled(false);}if(studioAdd!=null)studioAdd.setEnabled(false);if(compactBar!=null)compactBar.setIndeterminate(true);
+        if(busy||destroyed||phase!=RESULT)return;List<PhotoCompressionEngine.Output> batch=unsaved();if(batch.isEmpty())return;busy=true;final int token=++epoch;if(compactAction!=null){compactAction.setText(tr("Saving photos…"));compactAction.setEnabled(false);}if(studioAdd!=null)studioAdd.setEnabled(false);if(compactBar!=null)compactBar.setIndeterminate(true);
         task=io.submit(()->{int success=0,failed=0;long before=0,after=0;Map<PhotoCompressionEngine.Output,Uri> copies=new LinkedHashMap<>();
             for(PhotoCompressionEngine.Output o:batch){if(Thread.currentThread().isInterrupted())break;try{Uri uri=PhotoCompressionEngine.save(this,o,tree);copies.put(o,uri);success++;before+=o.source.bytes;after+=o.bytes;}catch(Exception|OutOfMemoryError e){failed++;}final int processed=success+failed;runOnUiThread(()->{if(!destroyed&&token==epoch&&compactAction!=null){compactAction.setText(tr("Saving photos…")+" "+processed+" / "+batch.size());if(compactBar!=null){compactBar.setIndeterminate(false);compactBar.setProgress((int)(1000L*processed/batch.size()));}}});}
             boolean logged=success==0||history.add(null,"photo_compression","Photos compressed","Saved "+success+" copies · "+size(before)+" → "+size(after),0,success,false);final int ok=success,bad=failed;runOnUiThread(()->{if(destroyed||token!=epoch)return;for(Map.Entry<PhotoCompressionEngine.Output,Uri> copy:copies.entrySet()){copy.getKey().saved=copy.getValue();copy.getKey().gallerySaved=tree==null;}verifiedSessionCopies=AgentActionReceipt.add(verifiedSessionCopies,ok);publishAgentReceipt();busy=false;clearPrism();phase=RESULT;bindCompact(true);if(!previewKey.isEmpty())showStudioImage(previewKey,true);prismNotice(ok+" saved"+(bad>0?" · "+bad+" not saved":"")+(!logged?" · History unavailable":""));});
@@ -364,13 +365,20 @@ public final class PhotoCompressorActivity extends Activity {
         final List<Uri> verified=approved;runOnUiThread(()->{if(destroyed||token!=epoch)return;busy=false;if(!foreground||verified.size()!=chosen.size()||!SmartMediaScan.hasPhotoAccess(this)){showResult();toast("Originals kept: a copy, source or protection changed.");return;}try{PendingIntent request=MediaStore.createTrashRequest(getContentResolver(),verified,true);pendingTrash.clear();pendingTrash.addAll(verified);List<SmartMediaScan.Item> originals=new ArrayList<>();for(PhotoCompressionEngine.Output o:chosen)originals.add(o.source.original);cleanupReceipt=CleanupReceipt.capture(this,"Compressed photo originals",verified,originals);trashPending=true;startIntentSenderForResult(request.getIntentSender(),TRASH,null,0,0,0);}catch(Exception e){trashPending=false;cleanupReceipt=null;pendingTrash.clear();showResult();toast("Android Trash approval unavailable");}});
         });
     }
-    private void share(){ArrayList<Uri> uris=new ArrayList<>();for(PhotoCompressionEngine.Output o:outputs)if(o.saved!=null)uris.add(o.saved);if(uris.isEmpty())return;Intent i=new Intent(uris.size()==1?Intent.ACTION_SEND:Intent.ACTION_SEND_MULTIPLE);i.setType("image/*");if(uris.size()==1)i.putExtra(Intent.EXTRA_STREAM,uris.get(0));else i.putParcelableArrayListExtra(Intent.EXTRA_STREAM,uris);ClipData clip=ClipData.newRawUri("Compressed photo",uris.get(0));for(int n=1;n<uris.size();n++)clip.addItem(new ClipData.Item(uris.get(n)));i.setClipData(clip);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);try{startActivity(Intent.createChooser(i,"Share compressed photos"));}catch(ActivityNotFoundException e){toast("No sharing app available");}}
+    private void share(){if(busy||folderPending||resultAnimating)return;ArrayList<Uri> uris=new ArrayList<>();for(PhotoCompressionEngine.Output o:outputs)if(o.saved!=null)uris.add(o.saved);if(uris.isEmpty())return;Intent i=new Intent(uris.size()==1?Intent.ACTION_SEND:Intent.ACTION_SEND_MULTIPLE);i.setType("image/*");if(uris.size()==1)i.putExtra(Intent.EXTRA_STREAM,uris.get(0));else i.putParcelableArrayListExtra(Intent.EXTRA_STREAM,uris);ClipData clip=ClipData.newRawUri("Compressed photo",uris.get(0));for(int n=1;n<uris.size();n++)clip.addItem(new ClipData.Item(uris.get(n)));i.setClipData(clip);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);try{startActivity(Intent.createChooser(i,"Share compressed photos"));}catch(ActivityNotFoundException e){toast("No sharing app available");}}
     private void showHistory(){if(busy)return;phase=HISTORY;cancelThumbs();LinearLayout l=root();header(l,"Compression history",false);LinearLayout b=body(l);int n=0;for(ActivityHistory.Entry e:history.entries())if("photo_compression".equals(e.category)){LinearLayout box=block();add(box,text(e.title,15,ink,true),-1,-2);gap(box,6);add(box,text(e.detail,12,gray,false),-1,-2);gap(box,5);add(box,text(android.text.format.DateFormat.getMediumDateFormat(this).format(new Date(e.timestamp)),12,gray,false),-1,-2);add(b,box,-1,-2);gap(b,9);n++;}if(n==0){LinearLayout box=block();add(box,center("No compressed photos yet",17,ink,true),-1,dp(46));add(box,center("Successful saves appear here.",13,gray,false),-1,dp(40));add(b,box,-1,-2);}foot(l,"History records saved copies, not reclaimed storage.");setContentView(l);}
     private void newBatch(){clearOutputs();selected.clear();previewKey="";month="All photos";preset=PhotoCompressionEngine.Preset.BALANCED;format=PhotoCompressionEngine.Format.ORIGINAL;loadGallery();}
     @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);
         if(request==ACCESS){accessReturned();return;}
         if(request==PICK){pickerPending=false;if(result==RESULT_OK&&data!=null){importPhotos(data);}else if(phase==GALLERY){refreshGallery=false;loadGallery();}return;}
-        if(request==FOLDER){folderPending=false;if(result==RESULT_OK&&data!=null&&data.getData()!=null)saveTo(data.getData());return;}
+        if(request==FOLDER){
+            boolean expected=folderPending;folderPending=false;
+            if(expected&&phase==RESULT){
+                if(result==RESULT_OK&&data!=null&&data.getData()!=null)saveTo(data.getData());
+                else bindCompact(true);
+            }
+            return;
+        }
         if(request==TRASH&&trashPending&&!trashVerifying)verifyTrashResult(result==RESULT_OK);
     }
     private void verifyTrashResult(boolean approved){

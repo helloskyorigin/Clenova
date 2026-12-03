@@ -29,7 +29,8 @@ for i in $(seq 1 25); do
   sleep 1
 done
 grep -Fq 'clenova-permissions-a.png' <<<"$rows"; grep -Fq 'clenova-permissions-b.png' <<<"$rows"
-dump(){ adb shell uiautomator dump /sdcard/permissions-live.xml >/dev/null; adb pull /sdcard/permissions-live.xml "$dir/$1.xml" >/dev/null; adb exec-out screencap -p > "$dir/$1.png"; }
+source "$(dirname "${BASH_SOURCE[0]}")/onboarding-smoke-helper.sh"
+dump(){ qa_dump /sdcard/permissions-live.xml "$dir/$1.xml"; adb exec-out screencap -p > "$dir/$1.png"; }
 wait_label(){ for i in $(seq 1 25); do dump "$1"; if grep -Fq "$2" "$dir/$1.xml"; then return; fi; sleep 1; done; echo "Missing $2" >&2; return 1; }
 tap(){
   local xy
@@ -71,21 +72,33 @@ adb shell input tap $native
 wait_label granted 'Allowed Photos &amp; videos'
 tap granted 'Continue to CLENOVA'
 wait_label home 'Reclaim your space.'
+duplicate_count_present(){
+  python3 - "$dir/inventory.xml" <<'PY_CHECK'
+import re, sys, xml.etree.ElementTree as E
+root=E.parse(sys.argv[1]).getroot()
+parents={child: parent for parent in root.iter() for child in parent}
+labels=('Duplicates','Similar photos','Large videos')
+for node in root.iter('node'):
+    if 'Duplicates' not in (node.get('text',''),node.get('content-desc','')):
+        continue
+    for subtree in (node, parents.get(node)):
+        if subtree is None:
+            continue
+        texts=[n.get('text','') for n in subtree.iter('node')]
+        # Inspect just the accessible row/label group, never adjacent categories.
+        if any(label in texts for label in labels[1:]):
+            continue
+        if any(re.fullmatch(r'[1-9][0-9]* photos?', t.strip()) for t in texts):
+            raise SystemExit(0)
+raise SystemExit('Real duplicate count not rendered in the Duplicates row')
+PY_CHECK
+}
 for i in $(seq 1 35); do
   dump inventory
-  if python3 - "$dir/inventory.xml" <<'PY'
-import sys,xml.etree.ElementTree as E
-rows=[r for r in E.parse(sys.argv[1]).iter('node') if r.get('content-desc')=='Duplicates']
-assert any(n.get('text','').endswith(' photos') and n.get('text','').split()[0].isdigit() and int(n.get('text','').split()[0])>=1 for r in rows for n in r.iter('node')), 'Real duplicate counts not rendered'
-PY
-  then break; fi
+  if duplicate_count_present 2>/dev/null; then break; fi
   sleep 1
 done
-python3 - "$dir/inventory.xml" <<'PY'
-import sys,xml.etree.ElementTree as E
-rows=[r for r in E.parse(sys.argv[1]).iter('node') if r.get('content-desc')=='Duplicates']
-assert any(n.get('text','').endswith(' photos') and n.get('text','').split()[0].isdigit() and int(n.get('text','').split()[0])>=1 for r in rows for n in r.iter('node')), 'Real duplicate counts not rendered'
-PY
+duplicate_count_present
 adb shell test -f "$fixture/clenova-permissions-a.png"
 adb shell test -f "$fixture/clenova-permissions-b.png"
 adb shell am force-stop "$pkg"

@@ -6,6 +6,11 @@ public final class ManageFilePolicyTest {
     private static void check(boolean ok,String label){if(!ok)throw new AssertionError(label);}
     public static void main(String[] args)throws Exception{
         String parent="primary:Documents/QA";
+        check(ManageFilePolicy.insideTree(parent,parent),"restore exact granted root");
+        check(ManageFilePolicy.insideTree(parent,parent+"/nested/leaf"),"restore nested folder");
+        check(!ManageFilePolicy.insideTree(parent,parent+"2/nested"),"do not restore a prefix sibling");
+        check(!ManageFilePolicy.insideTree(parent,parent+"/../elsewhere"),"do not restore a traversal");
+        check(!ManageFilePolicy.insideTree(parent,null),"missing folder is not restorable");
         check(ManageFilePolicy.directChild(parent,parent+"/file.zip"),"direct file");
         check(ManageFilePolicy.directChild(parent,parent+"/nested"),"direct folder");
         check(!ManageFilePolicy.directChild(parent,parent+"/nested/file.zip"),"grandchild excluded");

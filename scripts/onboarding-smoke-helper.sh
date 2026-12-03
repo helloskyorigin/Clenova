@@ -69,3 +69,32 @@ PY
   done
   echo "Could not capture fresh hierarchy: $localfile" >&2; return 1
 }
+
+# Trash permission activities are not necessarily Back-cancelable. Target only
+# Android's verified negative button, never a similarly labeled app action.
+qa_deny_native_trash(){
+  local xy
+  xy=$(python3 - "$1" <<'PY'
+import re, sys, xml.etree.ElementTree as E
+native=('com.android.providers.media','com.android.providers.media.module',
+        'com.google.android.providers.media','com.google.android.providers.media.module',
+        'com.android.permissioncontroller','com.google.android.permissioncontroller')
+nodes=list(E.parse(sys.argv[1]).iter('node'))
+if not any(n.get('package') in native and any(s in n.get('text','').casefold()
+           for s in ('trash','bin')) for n in nodes):
+    raise SystemExit('Native Trash dialog not found; no input sent')
+for n in nodes:
+    if n.get('package') not in native or n.get('clickable')!='true' or n.get('enabled')!='true':
+        continue
+    if n.get('resource-id')!='android:id/button2' or n.get('text','').strip().casefold() not in ('deny','cancel',"don't allow"):
+        continue
+    x1,y1,x2,y2=map(int,re.findall(r'\d+',n.get('bounds','')))
+    if x2>x1 and y2>y1:
+        print((x1+x2)//2,(y1+y2)//2)
+        break
+else:
+    raise SystemExit('Native negative Trash button not found; no input sent')
+PY
+) || return 1
+  adb shell input tap $xy
+}

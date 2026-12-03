@@ -40,7 +40,7 @@ jobs:
       - name: Agent JVM regression tests
         run: bash scripts/agent-release-check.sh
       - name: Android SDK
-        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+        run: bash scripts/install-ci-android-sdk.sh
       - name: Source manifest and release gate regression
         run: |
           python3 tests/release_gate_test.py

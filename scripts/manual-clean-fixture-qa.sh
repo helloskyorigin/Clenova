@@ -64,6 +64,9 @@ wait_label home_after_cancel 'content-desc="Tools"'
 tap home_after_cancel Tools
 wait_label tools 'Duplicates'
 tap tools 'Duplicates'
+wait_label manual_duplicates 'Expand sheet'
+tap manual_duplicates 'Expand sheet'
+wait_label manual_duplicates 'Collapse sheet'
 wait_label manual_duplicates 'clenova-manual-qa-b.png'
 # Read the exact locked and selectable fixture identities, regardless of MediaStore ordering.
 mapfile -t fixture_roles < <(python3 - build/tools-final-evidence/manual-fixture/manual_duplicates.xml <<'PY'
@@ -133,7 +136,7 @@ python3 - build/tools-final-evidence/manual-fixture/manual_cancel_consent.xml <<
 import sys,xml.etree.ElementTree as E
 assert any(('providers.media' in n.get('package','') or 'permissioncontroller' in n.get('package','')) and ('trash' in n.get('text','').lower() or 'bin' in n.get('text','').lower()) for n in E.parse(sys.argv[1]).iter('node'))
 PY
-adb shell input keyevent 4
+qa_deny_native_trash "build/tools-final-evidence/manual-fixture/manual_cancel_consent.xml"
 wait_label manual_cancelled '1 selected'
 adb shell test -f "$fixture/$keep"
 adb shell test -f "$fixture/$remove"

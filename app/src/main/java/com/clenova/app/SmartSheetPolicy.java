@@ -8,6 +8,12 @@ final class SmartSheetPolicy {
     static int initial(int kind,int available,int minimum){
         return Math.min(full(available),Math.max(initial(kind,available),Math.max(0,minimum)));
     }
+    /** Give tool lists room for a first result plus the action footer, without starting full. */
+    static int manualToolPeek(int available,int readableMinimum,boolean largeText){
+        int height=Math.max(0,available);
+        int defaultHeight=initial(7,height), upper=Math.round(height*(largeText?.76f:.72f));
+        return Math.min(full(height),Math.min(upper,Math.max(defaultHeight,Math.max(0,readableMinimum))));
+    }
     static int dragHeight(int start,float delta,int minimum,int maximum){
         int max=Math.max(0,maximum),min=Math.min(max,Math.max(0,minimum));
         if(!Float.isFinite(delta))return Math.max(min,Math.min(max,start));

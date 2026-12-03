@@ -151,9 +151,21 @@ final class PhotoCompressionEngine {
             }else{
                 Uri parent=DocumentsContract.buildDocumentUriUsingTree(tree,DocumentsContract.getTreeDocumentId(tree));uri=DocumentsContract.createDocument(r,parent,out.mime,name(out));
             }
-            if(uri==null||uri.equals(out.source.uri))throw new IOException("Cannot create new photo");
+            if(uri==null||uri.equals(out.source.uri)||!"content".equals(uri.getScheme()))throw new IOException("Cannot create new photo");
             if(tree==null)created=true;
-            if(tree!=null){long bytes=-1;try(Cursor cur=r.query(uri,new String[]{OpenableColumns.SIZE},null,null,null)){if(cur!=null&&cur.moveToFirst()&&!cur.isNull(0))bytes=cur.getLong(0);}if(bytes!=0)throw new IOException("Destination must be a new empty document");created=true;}
+            if(tree!=null){
+                long bytes=-1;
+                try(Cursor cur=r.query(uri,new String[]{OpenableColumns.SIZE},null,null,null)){
+                    if(cur!=null&&cur.moveToFirst()&&!cur.isNull(0))bytes=cur.getLong(0);
+                }catch(RuntimeException ignored){/* Some document providers do not expose SIZE. */}
+                if(bytes<0){
+                    try(android.os.ParcelFileDescriptor descriptor=r.openFileDescriptor(uri,"r")){
+                        if(descriptor!=null)bytes=descriptor.getStatSize();
+                    }
+                }
+                if(bytes!=0)throw new IOException("Destination must be a new empty document");
+                created=true;
+            }
             copy(c,out,uri);check();
             if(tree==null){ContentValues done=new ContentValues();done.put(MediaStore.MediaColumns.IS_PENDING,0);if(r.update(uri,done,null,null)!=1)throw new IOException("Cannot publish photo");}
             check();if(!matchesUri(c,out,uri))throw new IOException("Published copy did not verify");
