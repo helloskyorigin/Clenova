@@ -54,9 +54,8 @@ PY
 }
 start_tools(){
   adb shell am force-stop "$pkg"
-  onboarding_start "$1"
-  # Home's recommendation may be off-screen or absent before a fresh review.
-  # The stable, visible Tools navigation is the route's prerequisite.
+  onboarding_start "$1" agent
+  # Verify all manual tools directly from the real Agent-first entry.
   wait_for "$1-home" Tools
   tap "$1-home" Tools
   wait_for "$1-tools" 'Tools, selected'
@@ -140,6 +139,7 @@ route swipe 'Swipe photos' 'Swipe Photos' 'No photos available' ''
 route photo 'Photo compressor' 'Photo Compressor' 'Choose photos' 'Continue →'
 route video 'Video compressor' 'Video Compressor' 'Browse files' ''
 route manage 'Manage files' 'Manage Files' 'Search files' ''
+route gallery 'Smart gallery' 'Smart gallery' 'Search filename' ''
 # Denial path: no scan should begin; cancel returns to Tools.
 adb shell am force-stop "$pkg"
 adb shell pm revoke "$pkg" android.permission.READ_MEDIA_IMAGES
