@@ -72,6 +72,7 @@ for profile in standard-light compact-dark; do
   for key in animator_duration_scale transition_animation_scale window_animation_scale; do adb shell settings put global "$key" 1; done
   adb logcat -c
   adb shell am start -W -n "$pkg/.MainActivity"
+  qa_phone_overview "$profile"
   adb shell dumpsys gfxinfo "$pkg" reset > /dev/null
   wait_action "$profile-home" 'Storage details'
   tap "$profile-home" 'Storage details'
