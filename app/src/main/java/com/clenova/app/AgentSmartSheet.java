@@ -76,7 +76,7 @@ final class AgentSmartSheet extends Dialog {
             }
         });
         root.addOnLayoutChangeListener((v,l,t,r,bottom,ol,ot,or,ob)->{
-            if(!fullScreen&&opened&&!closing&&bottom-t!=ob-ot&&bottom>t){
+            if(!fullScreen&&opened&&!closing&&(bottom-t!=ob-ot||r-l!=or-ol)&&bottom>t&&r>l){
                 touchActive=false;dragging=false;settleEntry();snap(expanded,false);
             }
         });
@@ -116,7 +116,7 @@ final class AgentSmartSheet extends Dialog {
         if(full)return fullHeight();
         if(manualToolPeek){
             float font=activity.getResources().getConfiguration().fontScale;
-            return SmartSheetPolicy.manualToolPeek(root.getHeight(),dp(font>=1.3f?458:410),font>=1.3f);
+            return SmartSheetPolicy.manualToolPeek(root.getHeight(),Math.max(minimum,dp(font>=1.3f?458:410)),font>=1.3f);
         }
         return SmartSheetPolicy.initial(kind,root.getHeight(),minimum);
     }
@@ -174,6 +174,8 @@ final class AgentSmartSheet extends Dialog {
     }
     void showBlockingOverlay(View content){
         clearBlockingOverlay();
+        touchActive=false;dragging=false;settleEntry();cancelAnimation();
+        if(opened&&!fullScreen)snap(expanded,false);
         FrameLayout layer=new FrameLayout(activity);layer.setBackgroundColor(0x990d1724);layer.setClickable(true);layer.setFocusable(true);
         ScrollView scrollBox=new ScrollView(activity);scrollBox.setVerticalScrollBarEnabled(false);scrollBox.setFillViewport(false);
         scrollBox.addView(content,new ScrollView.LayoutParams(-1,-2));
@@ -200,7 +202,8 @@ final class AgentSmartSheet extends Dialog {
     void setBodyFooter(View footer){
         if(workspace!=null)return;
         if(bodyFooter!=null)panel.removeView(bodyFooter);bodyFooter=footer;
-        if(footer!=null){panel.addView(footer,new LinearLayout.LayoutParams(-1,-2));footer.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);}
+        if(footer!=null){panel.addView(footer,new LinearLayout.LayoutParams(-1,-2));footer.setImportantForAccessibility(workspaceLocked?View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS:View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);}
+        if(opened&&!fullScreen&&!closing&&!entering&&!touchActive&&animation==null)snap(expanded,false);
     }
     LinearLayout body(){return body;}
     boolean expanded(){return expanded;}
@@ -222,10 +225,10 @@ final class AgentSmartSheet extends Dialog {
         next.start();
     }
     void close(){
-        if(closing||workspaceLocked||dispatchingBack)return;
+        if(closing||workspaceLocked||dispatchingBack||blockingOverlay!=null||!isShowing())return;
         // Back stays within the existing workspace unless its owner closes it.
         if(workspaceBack!=null){
-            touchActive=false;dragging=false;dispatchingBack=true;
+            touchActive=false;dragging=false;settleEntry();cancelAnimation();dispatchingBack=true;
             try{workspaceBack.run();}finally{dispatchingBack=false;}
             if(!closing&&!fullScreen&&isShowing()&&!entering&&animation==null)snap(expanded,true);
             return;
