@@ -68,7 +68,7 @@ final class AppPreferences {
         if(enabled&&!AgentPersonalizationPolicy.current(start,now)&&(store.contains(PERSONAL_START)||store.contains(PERSONAL_COUNTS)))resetPersonalizedSuggestions();
         return AgentPersonalizationPolicy.suggestions(enabled,AgentPersonalizationPolicy.decode(store.getString(PERSONAL_COUNTS,""),start,now));
     }
-    String appearance(){String value=store.getString("appearance","System");return value.equals("Dark")||value.equals("Light")?value:"System";}
+    String appearance(){String value=store.getString("appearance","Dark");return value.equals("Dark")||value.equals("Light")?value:"System";}
     void setAppearance(String value){if(!value.equals("Light")&&!value.equals("Dark")&&!value.equals("System"))throw new IllegalArgumentException();store.edit().putString("appearance",value).apply();}
     String language(){String value=store.getString("language","en");for(String code:LANG_CODES)if(code.equals(value))return value;return "en";}
     String agentLanguage(){return AgentReplyLanguage.validPreference(store.getString("agent_response_language","system"));}
