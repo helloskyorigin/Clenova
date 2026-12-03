@@ -35,6 +35,24 @@ def validate_runtime_logs(directory):
         if "FATAL EXCEPTION" in path.read_text(errors="replace"):
             raise ValueError("Fatal runtime exception: " + name)
 
+PRIVACY_DOMAINS = frozenset("root file database sharedpref external device_root device_file device_database device_sharedpref".split())
+
+def validate_extraction_rules(raw):
+    root = ET.fromstring(raw)
+    if root.tag != "data-extraction-rules" or sorted(child.tag for child in root) != ["cloud-backup", "device-transfer"]:
+        raise ValueError("Both backup and migration rules are required")
+    for section in root:
+        exclusions = set()
+        for rule in section:
+            if rule.tag != "exclude" or rule.attrib != {"domain": rule.get("domain"), "path": "."}:
+                raise ValueError("Unexpected extraction rule in " + section.tag)
+            domain = rule.get("domain")
+            if domain not in PRIVACY_DOMAINS or domain in exclusions:
+                raise ValueError("Unknown or duplicate privacy domain: " + str(domain))
+            exclusions.add(domain)
+        if exclusions != PRIVACY_DOMAINS:
+            raise ValueError("Incomplete extraction exclusions in " + section.tag)
+
 def validate_manifest(raw):
     root = ET.fromstring(raw)
     app = root.find("application")
@@ -46,6 +64,8 @@ def validate_manifest(raw):
             raise ValueError("Unsafe application default: " + attr)
         if attr in ("debuggable", "testOnly") and value not in (None, "false"):
             raise ValueError("Unsafe release flag: " + attr)
+    if app.get(ANDROID + "fullBackupContent") != "false" or app.get(ANDROID + "dataExtractionRules") != "@xml/privacy_data_extraction_rules":
+        raise ValueError("Missing backup or device migration privacy policy")
     allowed = {"android.permission." + name for name in """
         INTERNET RECEIVE_BOOT_COMPLETED ACCESS_NETWORK_STATE READ_CONTACTS WRITE_CONTACTS
         POST_NOTIFICATIONS READ_EXTERNAL_STORAGE READ_MEDIA_IMAGES READ_MEDIA_VIDEO
@@ -86,6 +106,7 @@ if __name__ == "__main__":
     if bool(args.results) != bool(args.runtime_logs):
         parser.error("--results and --runtime-logs must be supplied together")
     validate_manifest(args.manifest.read_text())
+    validate_extraction_rules((args.manifest.parent / "res/xml/privacy_data_extraction_rules.xml").read_text())
     if args.results:
         validate_results(args.results.read_text())
         validate_runtime_logs(args.runtime_logs)
