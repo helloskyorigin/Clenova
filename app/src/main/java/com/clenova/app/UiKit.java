@@ -57,6 +57,21 @@ final class UiKit {
         },new int[]{0,focused,feedback,p.ripple});
         return new RippleDrawable(states,shape(c,fill,radius),shape(c,0xffffffff,radius));
     }
+    /** Keep a real outlined surface under native press/focus feedback. */
+    static RippleDrawable cardRipple(Context c,boolean dark){
+        return new RippleDrawable(new ColorStateList(new int[][]{
+            new int[]{-android.R.attr.state_enabled},new int[]{android.R.attr.state_focused},new int[]{android.R.attr.state_pressed},new int[]{}},
+            new int[]{0,dark?0x40ffffff:0x260055ff,dark?0x30ffffff:0x180055ff,0}),
+            card(c,dark),shape(c,0xffffffff,UiPolish.CARD_RADIUS));
+    }
+    static RippleDrawable agentNavSurface(Context c,boolean selected){
+        GradientDrawable gradient=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            new int[]{UiPolish.agentNavStart(selected),UiPolish.agentNavEnd(selected)});
+        gradient.setCornerRadius(dp(c,UiPolish.NAV_RADIUS));
+        return new RippleDrawable(new ColorStateList(new int[][]{
+            new int[]{-android.R.attr.state_enabled},new int[]{android.R.attr.state_focused},new int[]{android.R.attr.state_pressed},new int[]{}},
+            new int[]{0,0x40ffffff,0x30ffffff,0}),gradient,shape(c,0xffffffff,UiPolish.NAV_RADIUS));
+    }
     static Typeface font(int weight){
         int w=UiPolish.fontWeight(weight);
         if(Build.VERSION.SDK_INT>=28)return Typeface.create(Typeface.DEFAULT,w,false);

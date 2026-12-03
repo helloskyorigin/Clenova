@@ -70,7 +70,15 @@ public final class UiPolishTest {
         check(UiPolish.contrast(UiPolish.CTA_BLUE,0xffffffff)>=4.5);
         check(UiPolish.contrast(0xff526078,0xffffffff)>=4.5);
         System.out.println("Media viewport policy passed");
-        System.out.println("Agent responsive layout policy passed");
+        check(UiPolish.stackMetric(320,1f));check(!UiPolish.stackMetric(393,1f));check(UiPolish.stackMetric(393,1.5f));
+        check(UiPolish.suggestionHeight(1.3f)>UiPolish.suggestionHeight(1f));
+        check(UiPolish.suggestionIcon(1.3f)<UiPolish.suggestionIcon(1f));
+        for(boolean selected:new boolean[]{false,true}){
+            check(UiPolish.contrast(0xffffffff,UiPolish.agentNavStart(selected))>=4.5);
+            check(UiPolish.contrast(0xffffffff,UiPolish.agentNavEnd(selected))>=4.5);
+        }
+        for(boolean dark:new boolean[]{false,true})check(UiPolish.contrast(UiPolish.palette(dark).success,UiPolish.safetyTint(dark))>=4.5);
+        System.out.println("Agent responsive layout and free premium surface policy passed");
 
     }
 }

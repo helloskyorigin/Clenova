@@ -78,5 +78,12 @@ final class UiPolish {
     /** A narrow or scaled tool workspace needs a stacked action row. */
     static boolean stackToolActions(int widthDp,float fontScale){return widthDp<340||fontScale>=1.3f;}
     static boolean stackToolFooter(int widthDp,int heightDp,float fontScale){return heightDp>=460&&stackToolActions(widthDp,fontScale);}
+    // Compact layouts keep secondary decoration from competing with enlarged text.
+    static boolean stackMetric(int widthDp,float fontScale){return widthDp<340||fontScale>=1.5f;}
+    static int suggestionHeight(float fontScale){return fontScale>=1.3f?64:58;}
+    static int suggestionIcon(float fontScale){return fontScale>=1.3f?32:38;}
+    static int agentNavStart(boolean selected){return selected?0xff2345b5:0xff244ac6;}
+    static int agentNavEnd(boolean selected){return selected?0xff0038bc:CTA_BLUE;}
+    static int safetyTint(boolean dark){return dark?0xff18372b:0xffe8f6ec;}
     private UiPolish(){}
 }

@@ -230,3 +230,7 @@ Phase 53 follow-up: Home and Storage observe photo/video collection changes whil
 
 ## Phase 54 — Cleanup receipts and real activity
 Four media categories, Swipe Photos and compressor original-trash actions record bounded approval receipts in Activity saved state and verify explicit MediaStore trashed state, source size, row ID, generation and volume version after Android returns. Missing/inaccessible rows remain unverified. Native cleanup result shows observed counts and original file size, never recovered bytes. Document-provider reported removals and Android-approved unused-app outcomes with visibility recheck enter history; Home refreshes on return. Central history uses real events, excludes legacy previews and provides a Tools filter. A process-wide journal lock serializes local writers. Existing combined review stays read-only and category-specific approval gates remain. Android provider/device behavior and rotation during post-approval verification still require testing.
+
+### Free product decision — Ultimate Upgrade Phase 16
+
+CLENOVA's current release direction is free access to all implemented capabilities. Phase 16 replaces the planned Pro/subscription work with premium UI and accessibility polish. No billing SDK, paywall, premium entitlement, or paid feature lock is introduced. Optional private cloud AI and experimental on-device model availability remain subject to configuration, consent, compatibility and existing safety gates—not a paid tier. Production cloud availability is not promised.

@@ -39,3 +39,7 @@ A native, read-only search workspace with iOS-inspired large title, signature re
 ## Ultimate Upgrade Phase 13 — Personalized welcome
 
 Preserve red-blue Living Orb, simple vertical suggestions and existing composer. Optional local ranking reorders three action cards; Smart Gallery remains fixed. Small local-personalization disclosure and existing themed Agent settings row with explicit opt-in/reset controls. No simulated insights or extra visual clutter.
+
+## Ultimate Upgrade Phase 16 — Free premium experience (replaces Pro phase)
+
+No paywall, billing SDK, subscription, entitlement or feature lock. Preserve existing Home/Tools/Agent destinations and all currently accessible capabilities. Home uses a consistent theme background with outlined review card, larger Autopilot touch target and wrapping assurance. Tool cards use native bordered ripple surfaces and equal-height paired grid rows. Agent suggestions use the same surface and scale-aware geometry; results show vertically stacked metrics on narrow or enlarged-text displays. Agent tab uses a restrained blue gradient with verified white-label contrast; Living Orb red/blue identity remains unchanged. Agent settings safety panel uses the theme-appropriate green tint. Native interaction, accessibility semantics and cleanup consent stay intact. Real device visual QA still required; no claim that all screens or runtime defects have been resolved.

@@ -744,16 +744,16 @@ public final class MainActivity extends Activity {
         private String liveRevision="";
         private final android.content.SharedPreferences.OnSharedPreferenceChangeListener autoListener=(store,key)->post(()->{if(isAttachedToWindow())refresh();});
         HomeDashboard(){
-            super(MainActivity.this);setOrientation(VERTICAL);setBackgroundColor(WHITE);
-            UiKit.systemBars(getWindow(),WHITE,dark);
+            super(MainActivity.this);setOrientation(VERTICAL);setBackgroundColor(BG);
+            UiKit.systemBars(getWindow(),BG,dark);
             int gutter=dp(UiKit.gutter(MainActivity.this));
             setPadding(gutter,v(8),gutter,v(8));
             LinearLayout top=row(),identity=column();top.setMinimumHeight(dp(64));
             add(identity,txt("Clenova",UiPolish.TITLE_SP,INK,700),-1,-2);
-            LinearLayout auto=row();auto.setMinimumHeight(dp(30));
+            LinearLayout auto=row();auto.setMinimumHeight(dp(UiPolish.ICON_TARGET));
             dot=new View(MainActivity.this);dot.setBackground(round(GRAY,5));add(auto,dot,dp(7),dp(7));gap(auto,5);
-            mode=txt("",12,GRAY,600);add(auto,mode,-2,-2);gap(auto,3);add(auto,new Glyph(MainActivity.this,"chevron",GRAY),dp(12),dp(12));
-            tap(auto,WHITE,10,()->openHomeAutopilot(false));auto.setContentDescription(tr("Autopilot settings"));add(identity,auto,-2,-2);
+            mode=txt("",12,GRAY,600);mode.setMaxLines(2);add(auto,mode,0,-2);((LinearLayout.LayoutParams)mode.getLayoutParams()).weight=1f;gap(auto,3);add(auto,new Glyph(MainActivity.this,"chevron",GRAY),dp(12),dp(12));
+            tap(auto,BG,10,()->openHomeAutopilot(false));auto.setContentDescription(tr("Autopilot settings"));markNavigationRole(auto);add(identity,auto,-1,-2);
             weight(top,identity);add(top,headerControl("settings",tr("Settings"),INK,MainActivity.this::openSettings),dp(48),dp(48));add(this,top,-1,-2);space(this,6);
             ScrollView scroll=new ScrollView(MainActivity.this);scroll.setVerticalScrollBarEnabled(false);scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
             LinearLayout body=column();body.setPadding(0,v(4),0,v(8));scroll.addView(body,new ScrollView.LayoutParams(-1,-2));addView(scroll,new LinearLayout.LayoutParams(-1,0,1f));
@@ -773,7 +773,7 @@ public final class MainActivity extends Activity {
             LinearLayout heading=row(),headingCopy=column();add(headingCopy,txt("Reclaim your space.",21,INK,700),-1,-2);space(headingCopy,3);
             recommendation=txt("Recommended by your Agent",12,GRAY,500);add(headingCopy,recommendation,-1,-2);weight(heading,headingCopy);
             add(heading,new LivingAgentOrb(MainActivity.this,AgentOrbState.IDLE,true),dp(46),dp(46));add(body,heading,-1,-2);space(body,10);
-            LinearLayout plan=column();plan.setBackground(round(BG,UiPolish.CARD_RADIUS));pad(plan,13,12);
+            LinearLayout plan=card();pad(plan,13,12);
             LinearLayout summary=row(),summaryCopy=column();amount=txt("",30,INK,700);add(summaryCopy,amount,-1,-2);space(summaryCopy,3);
             detail=txt("",12,GRAY,400);add(summaryCopy,detail,-1,-2);weight(summary,summaryCopy);add(summary,new Glyph(MainActivity.this,"sparkles",UiPolish.palette(dark).signature),dp(24),dp(24));add(plan,summary,-1,-2);space(plan,8);
             String[] names={"Duplicates","Similar photos","Large videos"};
@@ -786,15 +786,15 @@ public final class MainActivity extends Activity {
                 LinearLayout copy=column();add(copy,txt(names[i],14,INK,600),-1,-2);space(copy,3);
                 counts[i]=txt("",12,GRAY,400);add(copy,counts[i],-1,-2);weight(line,copy);gap(line,5);
                 sizes[i]=txt("",13,INK,700);sizes[i].setGravity(Gravity.END);add(line,sizes[i],-2,-2);
-                line.setBackground(round(BG,12));add(plan,line,-1,-2);
+                line.setBackground(round(WHITE,12));add(plan,line,-1,-2);
             }
             space(plan,8);LinearLayout agentLink=row();agentLink.setMinimumHeight(dp(UiPolish.ICON_TARGET));agentLink.setPadding(dp(10),dp(7),dp(10),dp(7));
             add(agentLink,new Glyph(MainActivity.this,"sparkles",BLUE),dp(21),dp(21));gap(agentLink,9);
             agentShortcutLabel=txt("Ask Agent",14,BLUE,600);weight(agentLink,agentShortcutLabel);add(agentLink,new Glyph(MainActivity.this,"chevron",BLUE),dp(17),dp(17));
-            tap(agentLink,WHITE,UiPolish.CARD_RADIUS,this::openRecommendedAgent);markNavigationRole(agentLink);add(plan,agentLink,-1,-2);
+            tap(agentLink,PALE,UiPolish.CARD_RADIUS,this::openRecommendedAgent);markNavigationRole(agentLink);add(plan,agentLink,-1,-2);
             add(body,plan,-1,-2);
             space(body,9);LinearLayout privacy=row();privacy.setGravity(Gravity.CENTER);add(privacy,new Glyph(MainActivity.this,"shield",GRAY),dp(14),dp(14));gap(privacy,5);
-            TextView assurance=txt("Nothing removed without your approval.",11,GRAY,400);assurance.setGravity(Gravity.CENTER);add(privacy,assurance,-2,-2);add(body,privacy,-1,-2);
+            TextView assurance=txt("Nothing removed without your approval.",12,GRAY,400);assurance.setGravity(Gravity.CENTER);weight(privacy,assurance);add(body,privacy,-1,-2);
             space(this,6);action=homeAction(this,"Review cleanup plan",true,MainActivity.this::openReview);
             action.setContentDescription(tr("Review plan"));
             space(this,6);add(this,navigation(),-1,navHeight());refresh();
@@ -936,7 +936,7 @@ public final class MainActivity extends Activity {
         LinearLayout tile=row();tile.setMinimumHeight(dp(66));tile.setPadding(dp(10),dp(10),dp(10),dp(10));
         FrameLayout icon=new FrameLayout(this);icon.setBackground(round(PALE,10));icon.addView(new Glyph(this,glyph,BLUE),new FrameLayout.LayoutParams(dp(21),dp(21),Gravity.CENTER));
         add(tile,icon,dp(32),dp(32));gap(tile,8);weight(tile,txt(label,13,INK,600));
-        tap(tile,WHITE,UiPolish.CARD_RADIUS,action);tile.setContentDescription(tr(label));return tile;
+        tap(tile,WHITE,UiPolish.CARD_RADIUS,action);tile.setBackground(UiKit.cardRipple(this,dark));tile.setContentDescription(tr(label));return tile;
     }
     private void returnToDashboard(){
         if(toolsVisible)showTools();else if(agentVisible)showAgent();else if(cleanVisible)showClean();else{restoreHomeScroll=settingsVisible||storageVisible;showHome();}
@@ -1123,10 +1123,10 @@ public final class MainActivity extends Activity {
     }
     private FrameLayout agentHeaderButton(String glyph,String label,Runnable action){return headerControl(glyph,tr(label),INK,action);}
     private LinearLayout agentSuggestion(String icon,String title,int task){
-        LinearLayout line=row();line.setMinimumHeight(dp(58));pad(line,13,9);
-        FrameLayout badge=new FrameLayout(this);badge.setBackground(round(PALE,12));badge.addView(new Glyph(this,icon,BLUE),new FrameLayout.LayoutParams(dp(21),dp(21),Gravity.CENTER));add(line,badge,dp(36),dp(36));gap(line,11);
+        LinearLayout line=row();float scale=getResources().getConfiguration().fontScale;line.setMinimumHeight(dp(UiPolish.suggestionHeight(scale)));pad(line,13,9);
+        int badgeSize=UiPolish.suggestionIcon(scale);FrameLayout badge=new FrameLayout(this);badge.setBackground(round(PALE,12));badge.addView(new Glyph(this,icon,BLUE),new FrameLayout.LayoutParams(dp(21),dp(21),Gravity.CENTER));add(line,badge,dp(badgeSize),dp(badgeSize));gap(line,11);
         TextView label=txt(title,15,INK,600);weight(line,label);gap(line,6);add(line,new Glyph(this,"chevron",GRAY),dp(15),dp(15));
-        tap(line,WHITE,UiPolish.CARD_RADIUS,()->{if(task==-2)submitAgentCommand("Search my gallery");else if(task<0)submitAgentCommand("Check my storage");else{openAgentTask(task,title);startAgentTask(task);}});line.setContentDescription(tr(title));markNavigationRole(line);return line;
+        tap(line,WHITE,UiPolish.CARD_RADIUS,()->{if(task==-2)submitAgentCommand("Search my gallery");else if(task<0)submitAgentCommand("Check my storage");else{openAgentTask(task,title);startAgentTask(task);}});line.setBackground(UiKit.cardRipple(this,dark));line.setContentDescription(tr(title));markNavigationRole(line);return line;
     }
     private AgentChatStore.Message latestAgentRequest(){
         if(activeChat!=null)for(int i=activeChat.messages.size()-1;i>=0;i--)if(activeChat.messages.get(i).user)return activeChat.messages.get(i);
@@ -1267,7 +1267,7 @@ public final class MainActivity extends Activity {
     }
     private void renderAgentResults(LinearLayout body){
         final SmartMediaScan.Result result=agentLiveResult;final int task=agentResultTask;
-        LinearLayout card=column();long bytes=agentResultBytes;int count=agentResultCount;boolean covered=false;
+        LinearLayout card=card();long bytes=agentResultBytes;int count=agentResultCount;boolean covered=false;
         for(int i=0;i<4;i++)if(AgentActions.allowsMediaCategory(task,i)&&agentCategoryScanned(result,i))covered=true;
         android.content.res.Configuration cfg=getResources().getConfiguration();
         boolean compact=UiPolish.compactHeight(cfg.screenHeightDp,cfg.fontScale);
@@ -1283,7 +1283,8 @@ public final class MainActivity extends Activity {
         add(card,hero,-1,-2);space(card,16);
         for(int i=0;i<4;i++){
             final int category=i;if(!AgentActions.allowsMediaCategory(task,i)||!agentCategoryScanned(result,i))continue;
-            thinRule(card);LinearLayout line=row();line.setMinimumHeight(dp(53));add(line,new Glyph(this,new String[]{"copy","video","screenshot","images"}[i],BLUE),dp(22),dp(22));gap(line,10);weight(line,txt(SmartMediaScan.LABELS[i],14,INK,500));add(line,txt(scanBytes(result.bytes(i)),12,GRAY,600),-2,-2);gap(line,7);
+            thinRule(card);LinearLayout line=row();line.setMinimumHeight(dp(53));add(line,new Glyph(this,new String[]{"copy","video","screenshot","images"}[i],BLUE),dp(22),dp(22));gap(line,10);
+            if(UiPolish.stackMetric(cfg.screenWidthDp,cfg.fontScale)){LinearLayout metric=column();add(metric,txt(SmartMediaScan.LABELS[i],14,INK,500),-1,-2);space(metric,3);add(metric,txt(scanBytes(result.bytes(i)),12,GRAY,600),-1,-2);weight(line,metric);}else{weight(line,txt(SmartMediaScan.LABELS[i],14,INK,500));add(line,txt(scanBytes(result.bytes(i)),12,GRAY,600),-2,-2);}gap(line,7);
             if(!result.groups.get(i).isEmpty()){add(line,new Glyph(this,"chevron",GRAY),dp(14),dp(14));tap(line,WHITE,10,()->openAgentMediaReview(result,category));}
             add(card,line,-1,-2);
         }
@@ -1698,7 +1699,7 @@ public final class MainActivity extends Activity {
                 final int category=n;LinearLayout tile=column();tile.setPadding(dp(13),dp(12),dp(13),dp(12));tile.setMinimumHeight(dp(98));
                 LinearLayout head=row();add(head,toolsBadge(clean[n][0],cleanTones[n],42),dp(42),dp(42));head.addView(new View(this),new LinearLayout.LayoutParams(0,1,1f));add(head,new Glyph(this,"chevron",GRAY),dp(16),dp(16));add(tile,head,-1,-2);space(tile,9);
                 add(tile,txt(clean[n][1],14,INK,600),-1,-2);space(tile,3);add(tile,txt(clean[n][2],12,GRAY,400),-1,-2);styleToolsAction(tile,clean[n][1],()->openExistingCleanTool(category));
-                line.addView(tile,new LinearLayout.LayoutParams(0,-2,1f));
+                line.addView(tile,new LinearLayout.LayoutParams(0,columns>1?-1:-2,1f));
             }add(body,line,-1,-2);
         }
         space(body,17);add(body,txt("Optimize",UiPolish.SECTION_SP,INK,700),-1,-2);space(body,8);
@@ -3714,7 +3715,7 @@ public final class MainActivity extends Activity {
         add(body,agentSettingsRow("shield","Cleanup protection","Keep important files safe"),-1,-2);space(body,7);
         add(body,agentSettingsRow("lock","Agent permissions","Manage device access"),-1,-2);space(body,7);
         add(body,agentSettingsRow("message","Conversation privacy","Temporary local conversations"),-1,-2);space(body,20);
-        LinearLayout safety=row();safety.setBackground(round(0xffe8f6ec,15));safety.setPadding(dp(14),dp(12),dp(14),dp(12));
+        LinearLayout safety=row();safety.setBackground(round(UiPolish.safetyTint(dark),15));safety.setPadding(dp(14),dp(12),dp(14),dp(12));
         add(safety,new Glyph(this,"shield",GREEN),dp(26),dp(26));gap(safety,12);
         LinearLayout copy=column();add(copy,txt("You're always in control.",13,GREEN,600),-1,-2);space(copy,4);
         add(copy,txt("Nothing is removed without approval.",11,INK,400),-1,-2);weight(safety,copy);add(body,safety,-1,-2);
@@ -5944,7 +5945,7 @@ public final class MainActivity extends Activity {
         int tint=primary?Color.WHITE:active?BLUE:INK;
         add(l,new Glyph(this,icon,tint),dp(23),dp(23));add(l,new View(this),1,dp(3));
         TextView name=centered(label,11,tint,active||primary?700:500);name.setMaxLines(2);name.setEllipsize(android.text.TextUtils.TruncateAt.END);name.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);add(l,name,-1,-2);
-        tap(l,primary?UiPolish.CTA_BLUE:active?PALE:WHITE,UiPolish.NAV_RADIUS,()->switchDashboard(target));l.setSelected(active);
+        tap(l,primary?UiPolish.CTA_BLUE:active?PALE:WHITE,UiPolish.NAV_RADIUS,()->switchDashboard(target));if(primary)l.setBackground(UiKit.agentNavSurface(this,active));l.setSelected(active);
         // A nested cleanup screen belongs to Tools, but tapping Tools returns to its landing.
         if(active&&!(target==NavigationPresentation.TOOLS&&cleanVisible))l.setOnClickListener(w->{});
         l.setContentDescription(tr(label)+(active?", selected":""));markNavigationRole(l);return l;
