@@ -7,7 +7,7 @@ import xml.etree.ElementTree as ET
 EXPECTED = frozenset("""
 home-smoke tools-route-qa manual-clean-fixture-qa similar-photo-fixture-qa
 large-video-fixture-qa screenshot-fixture-qa unused-app-access-qa
-optimize-swipe-fixture-qa compression-qa agent-device-qa autopilot-smoke
+optimize-swipe-fixture-qa file-operations-fixture-qa compression-qa agent-device-qa autopilot-smoke
 agent-smoke clean-smoke home-plan-smoke permissions-live-data-qa
 """.split())
 ANDROID = "{http://schemas.android.com/apk/res/android}"
