@@ -13,7 +13,8 @@ final class AgentDeviceAwareness {
     private final DeviceOverview overview;
     private final CancellationSignal signal=new CancellationSignal();
     AgentDeviceAwareness(Context c,AppPreferences p){context=c.getApplicationContext();prefs=p;overview=new DeviceOverview(context,p);}
-    void cancel(){signal.cancel();overview.cancel();}
+    private volatile SmartMediaScan planScan;
+    void cancel(){signal.cancel();overview.cancel();SmartMediaScan scan=planScan;if(scan!=null)scan.cancel();}
     private void check(){signal.throwIfCanceled();}
     private static String tr(String lang,String en,String hi,String es,String fr,String de){
         switch(lang){case "hi":return hi;case "es":return es;case "fr":return fr;case "de":return de;default:return en;}
@@ -23,6 +24,57 @@ final class AgentDeviceAwareness {
     private static String timestamp(long when){return DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT).format(new Date(when));}
     private static String checked(String lang,long when){return "\n"+tr(lang,"Checked: ","जाँच का समय: ","Consultado: ","Vérifié : ","Geprüft: ")+timestamp(when);}
     static String failure(String lang){return tr(lang,"I couldn't read reliable device information. Please try again. Nothing was changed.","विश्वसनीय डिवाइस जानकारी नहीं मिल सकी। दोबारा कोशिश करें। कुछ बदला नहीं गया।","No pude leer información fiable. Inténtalo de nuevo; no se cambió nada.","Impossible de lire des données fiables. Réessayez ; rien n’a changé.","Keine verlässlichen Gerätedaten verfügbar. Bitte erneut versuchen; nichts wurde geändert.");}
+    interface PlanProgress {void update(int completed,int total);}
+    /** Sequential local work. Results are summaries only, not executable selections or receipts. */
+    AgentIntelligence.Reply runPlan(int[] steps,String lang,ProtectedFiles files,ProtectedFolders folders,PlanProgress progress){
+        if(!AgentDevicePolicy.validPlan(steps))return new AgentIntelligence.Reply(failure(lang),-1);
+        check();final int mask=ToolAccess.mediaMask(context);
+        StringBuilder report=new StringBuilder(tr(lang,"Device check results","फ़ोन जाँच के परिणाम","Resultados del dispositivo","Résultats du contrôle","Geräteprüfung"));
+        int done=0;progress.update(0,steps.length);
+        for(int step:steps){
+            check();if(mask!=ToolAccess.mediaMask(context))return new AgentIntelligence.Reply(failure(lang),-1);
+            String line;
+            try{
+                if(step<AgentDevicePolicy.SCAN_BASE){
+                    int scope=step==AgentDevicePolicy.STORAGE?DeviceEvidencePolicy.STORAGE:step==AgentDevicePolicy.PHOTOS?DeviceEvidencePolicy.PHOTOS:step==AgentDevicePolicy.VIDEOS?DeviceEvidencePolicy.VIDEOS:DeviceEvidencePolicy.APPS;
+                    DeviceOverview.Snapshot s=overview.runForAgent(scope);check();
+                    if(step==AgentDevicePolicy.STORAGE)line=tr(lang,"Storage available: ","खाली स्टोरेज: ","Espacio disponible: ","Espace disponible : ","Freier Speicher: ")+(s.storageKnown()?size(s.free)+" / "+size(s.total):unavailable(lang));
+                    else if(step==AgentDevicePolicy.APPS)line=tr(lang,"Visible launcher apps: ","दिखने वाले ऐप: ","Apps visibles: ","Apps visibles : ","Sichtbare Apps: ")+(s.apps<0?unavailable(lang):Integer.toString(s.apps));
+                    else line=media(lang,step==AgentDevicePolicy.PHOTOS?tr(lang,"Photos","फ़ोटो","Fotos","Photos","Fotos"):tr(lang,"Videos","वीडियो","Vídeos","Vidéos","Videos"),step==AgentDevicePolicy.PHOTOS?s.photos:s.videos);
+                }else{
+                    int task=step-AgentDevicePolicy.SCAN_BASE;
+                    AgentActions.Capability cap=AgentActions.capability(task);
+                    String title=tr(lang,"Candidates","समीक्षा विकल्प","Candidatos","Éléments à examiner","Kandidaten")+" ("+AgentActions.TITLES[task]+")";
+                    int access=cap.scope==AgentActions.Scope.VIDEOS?ToolAccess.VIDEOS:ToolAccess.PHOTOS;
+                    if(!ToolAccess.has(context,access))line=title+": "+unavailable(lang);
+                    else{
+                        SmartMediaScan job=new SmartMediaScan(context,prefs,files,folders);planScan=job;
+                        try{
+                            if(signal.isCanceled()){job.cancel();check();}
+                            SmartMediaScan.Progress quiet=(stage,current,total)->check();
+                            SmartMediaScan.Result r;
+                            switch(cap.scan){
+                                case VIDEOS:r=job.runVideos(quiet);break;
+                                case EXACT_AND_SCREENSHOTS:r=job.runExactAndScreenshots(quiet);break;
+                                case PHOTOS:r=job.runPhotos(quiet);break;
+                                default:throw new IllegalStateException("Invalid plan scan");
+                            }
+                            check();
+                            int category=cap.category;boolean covered=category==1?r.videosScanned:category==3?r.similarScanned:r.imagesScanned;
+                            java.util.HashSet<String> seen=new java.util.HashSet<>();long bytes=0;
+                            if(covered)for(SmartMediaScan.Item item:r.groups.get(category)){check();if(item!=null&&item.uri!=null&&!item.protectedItem&&item.bytes>0&&seen.add(item.uri.toString()))bytes=AgentDevicePolicy.addNonnegative(bytes,item.bytes);}
+                            line=title+": "+(covered?seen.size()+" · "+size(bytes)+(r.partial||r.limited?AgentReplyLanguage.contextPartial(lang):""):unavailable(lang));
+                        }finally{planScan=null;}
+                    }
+                }
+            }catch(android.os.OperationCanceledException cancelled){throw cancelled;}
+            catch(Exception|OutOfMemoryError error){check();line=unavailable(lang);}
+            check();if(mask!=ToolAccess.mediaMask(context))return new AgentIntelligence.Reply(failure(lang),-1);
+            report.append("\n\n").append(++done).append(". ").append(line);progress.update(done,steps.length);
+        }
+        check();report.append("\n\n").append(tr(lang,"Sizes are observations, not recovered space. No files were changed. Ask for a fresh category review to choose files.","ये देखे गए आकार हैं, खाली हुई जगह नहीं। कोई फ़ाइल नहीं बदली। फ़ाइलें चुनने के लिए नई श्रेणी समीक्षा माँगें।","Los tamaños son observaciones, no espacio recuperado. No se modificaron archivos. Solicita una revisión nueva.","Les tailles sont observées, pas récupérées. Aucun fichier modifié. Demandez une nouvelle revue.","Größen sind Messwerte, kein freier Speicher. Keine Dateien geändert. Fordere eine neue Prüfung an."));
+        return new AgentIntelligence.Reply(report.toString(),-1);
+    }
     AgentIntelligence.Reply run(int kind,String lang){
         check();String result;int action=-1;
         if(kind==AgentDevicePolicy.STORAGE){

@@ -95,7 +95,7 @@ final class AgentIntelligence {
     /** Only bounded ordinary phone instructions may leave the device, even with relay opt-in.
      * This is conservative heuristic filtering, not a guarantee of detecting every secret. */
     static boolean relayTextAllowed(String input){
-        if(input==null||input.length()>600||!scoped(input)||conflicting(input))return false;
+        if(input==null||input.length()>600||!scoped(input)||conflicting(input)||AgentDevicePolicy.looksLikePlan(input))return false;
         String q=norm(input);
         return !has(q,"\\b(token|secret|password|passcode|otp|pin|aadhaar|aadhar|pan card|bank account|credit card|debit card|private key|recovery phrase|seed phrase|access key|api key|authorization|bearer)\\b|पासवर्ड|ओटीपी|आधार|बैंक|गुप्त")
             &&!has(q,"[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}|(?:\\d[ .\\-]?){10,}|(?:https?|content|file)://|/(?:storage|sdcard|data|mnt)/|\\bsk-[a-z0-9_\\-]{12,}|\\bgh[pousr]_[a-z0-9]{12,}|\\b[a-z0-9_\\-]{32,}\\b");

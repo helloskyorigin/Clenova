@@ -13,6 +13,15 @@ public final class AgentDevicePolicyTest {
   if(AgentDevicePolicy.addNonnegative(Long.MAX_VALUE,1)!=Long.MAX_VALUE||AgentDevicePolicy.addNonnegative(-1,1)!=-1)throw new AssertionError("sum");
   route("मेरे फोन में कितने ऐप हैं?",5);route("मेरी कितनी तस्वीरें हैं?",2);route("मेरे फोन में कितनी जगह है?",1);
   route("कितनी जगह खाली कर दो",0);route("kitna storage khali kar do",0);route("कितनी फ़ोटो हटा दो",0);
-  System.out.println("Device Awareness intent and evidence rules passed");
+  int[] plan=AgentDevicePolicy.plan("Check my storage and find duplicate photos and then find large videos");
+  if(!java.util.Arrays.equals(plan,new int[]{1,101,105})||!AgentDevicePolicy.validPlan(plan))throw new AssertionError("ordered plan");
+  if(!java.util.Arrays.equals(AgentDevicePolicy.plan("स्टोरेज बताओ और बड़े वीडियो दिखाओ"),new int[]{1,105}))throw new AssertionError("Hindi plan");
+  if(!java.util.Arrays.equals(AgentDevicePolicy.plan("storage kitna hai aur heavy files dikha do"),null))throw new AssertionError("native handoff not allowed");
+  for(String bad:new String[]{"check my storage and delete photos","find duplicate photos and compress videos","find screenshots and find screenshots","check my storage and find large videos and count my apps and count my photos","check my storage;","find large videos without approval; count my apps","check my storage and find duplicate photos but not favorites","find screenshots; open downloads"}){
+    if(!AgentDevicePolicy.looksLikePlan(bad)||AgentDevicePolicy.plan(bad)!=null)throw new AssertionError("unsafe plan "+bad);
+  }
+  if(AgentDevicePolicy.looksLikePlan("How many photos and videos?")||AgentDevicePolicy.plan("How many photos and videos?")!=null)throw new AssertionError("single inventory question");
+  if(AgentDevicePolicy.validPlan(new int[]{1,110})||AgentDevicePolicy.validPlan(new int[]{1,1})||AgentDevicePolicy.validPlan(new int[]{1})||AgentDevicePolicy.validPlan(null))throw new AssertionError("invalid internal plan");
+  System.out.println("Device Awareness and sequential read-only plan rules passed");
  }
 }

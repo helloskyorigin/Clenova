@@ -68,6 +68,7 @@ public final class MainActivity extends Activity {
     private void handleAgentExpiry(){boolean expired=expireAgentSession();if(expired&&agentVisible&&!settingsVisible){if(agentDrawer!=null)agentDrawer.dismiss();showAgent();}else scheduleAgentExpiry();}
     private SmartMediaScan agentScan;
     private AgentDeviceAwareness agentDeviceJob;
+    private int agentPlanDone,agentPlanSteps;
     private Runnable agentDeviceDeadline,agentScanDeadline;
     private int agentRecoveryKind,agentRecoveryTarget=-1;
     private long agentRecoveryAt;
@@ -1209,6 +1210,10 @@ public final class MainActivity extends Activity {
         add(body,work,-1,-2);
     }
     private void bindAgentStage(){
+        if(agentDeviceJob!=null&&agentPlanSteps>0){
+            if(agentProgressText!=null)agentProgressText.setText(tr("Checking your phone")+" · "+agentPlanDone+" / "+agentPlanSteps);
+            if(agentProgressBar!=null){agentProgressBar.setIndeterminate(false);agentProgressBar.setMax(agentPlanSteps);agentProgressBar.setProgress(agentPlanDone);}return;
+        }
         if(agentScan==null){if(agentProgressBar!=null)agentProgressBar.setIndeterminate(true);return;}
         int total=Math.max(0,agentProgressTotal),done=Math.max(0,Math.min(agentProgressDone,total));
         if(agentProgressText!=null)agentProgressText.setText(agentStage+(total>0?" · "+done+" / "+total:""));
@@ -1324,6 +1329,7 @@ public final class MainActivity extends Activity {
     private void cancelAgentDeviceJob(){
         if(agentDeviceDeadline!=null){agentSessionHandler.removeCallbacks(agentDeviceDeadline);agentDeviceDeadline=null;}
         if(agentDeviceJob!=null){agentDeviceJob.cancel();agentDeviceJob=null;}
+        agentPlanDone=0;agentPlanSteps=0;
     }
     private void beginAgentDeviceCheck(int kind,String language){
         if(agentBusy()||activeChat==null)return;
@@ -1340,6 +1346,28 @@ public final class MainActivity extends Activity {
                 cancelAgentDeviceJob();if((kind==AgentDevicePolicy.PHOTOS||kind==AgentDevicePolicy.VIDEOS||kind==AgentDevicePolicy.MEDIA||kind==AgentDevicePolicy.ACCESS)&&accessAtStart!=ToolAccess.mediaMask(this))appendAgent(false,AgentDeviceAwareness.failure(language),-1);else{if(!AgentDeviceAwareness.failure(language).equals(result.text))clearAgentRecovery();appendAgent(false,result.text,result.action);}if(agentVisible)showAgent();
             });
         },"Clenova-agent-device-awareness").start();
+    }
+    private void beginAgentPlan(int[] steps,String language){
+        if(!AgentDevicePolicy.validPlan(steps)||agentBusy()||activeChat==null||!agentVisible||!agentForeground)return;
+        final AgentDeviceAwareness job=new AgentDeviceAwareness(this,prefs);
+        final String chat=activeChat.id;final int mask=ToolAccess.mediaMask(this);
+        agentDeviceJob=job;agentPlanDone=0;agentPlanSteps=steps.length;clearAgentRecovery();showAgent();
+        agentDeviceDeadline=()->{if(agentDeviceJob==job){cancelAgentDeviceJob();appendAgent(false,AgentDeviceAwareness.failure(language),-1);if(agentVisible&&agentForeground)showAgent();}};
+        agentSessionHandler.postDelayed(agentDeviceDeadline,AgentSessionPolicy.SCAN_TIMEOUT_MS);
+        new Thread(()->{
+            AgentIntelligence.Reply reply;
+            try{reply=job.runPlan(steps,language,protectedFiles,protectedFolders,(done,total)->runOnUiThread(()->{
+                if(agentDeviceJob!=job||!agentForeground||isDestroyed()||isFinishing())return;
+                agentPlanDone=done;agentPlanSteps=total;bindAgentStage();
+            }));}catch(Exception|OutOfMemoryError error){reply=new AgentIntelligence.Reply(AgentDeviceAwareness.failure(language),-1);}
+            final AgentIntelligence.Reply result=reply;
+            runOnUiThread(()->{
+                if(!AgentSessionPolicy.validCallback(chat,activeChat==null?"":activeChat.id,agentDeviceJob==job,agentForeground,isDestroyed()||isFinishing()))return;
+                cancelAgentDeviceJob();
+                appendAgent(false,mask==ToolAccess.mediaMask(this)?result.text:AgentDeviceAwareness.failure(language),-1);
+                if(agentVisible)showAgent();
+            });
+        },"Clenova-agent-plan").start();
     }
     private void submitAgentCommand(String text){
         if(!agentForeground||!agentVisible||settingsVisible||isFinishing()||isDestroyed())return;
@@ -1358,6 +1386,13 @@ public final class MainActivity extends Activity {
             if(!retain){agentLiveResult=null;agentResultChat="";scanResult=null;}showAgent();return;
         }
         agentVerifiedSuccess=false;agentContextExpanded=false;final int previous=latestAgentProposal();
+        if(AgentDevicePolicy.looksLikePlan(request)){
+            int[] steps=AgentDevicePolicy.plan(request);boolean fresh=activeChat==null;
+            appendAgent(true,request,-1);agentTransition=fresh;agentLiveResult=null;agentResultChat="";scanResult=null;
+            if(steps!=null)beginAgentPlan(steps,language);
+            else{appendAgent(false,AgentReplyLanguage.fallback(language),-1);showAgent();}
+            return;
+        }
         int deviceKind=AgentDevicePolicy.route(request);
         AgentIntelligence.Reply local=deviceKind==AgentDevicePolicy.NONE?AgentIntelligence.local(request,language,previous):null;
         boolean fresh=activeChat==null;appendAgent(true,request,-1);agentTransition=fresh;agentLiveResult=null;agentResultChat="";scanResult=null;
