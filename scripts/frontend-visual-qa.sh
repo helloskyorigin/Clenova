@@ -94,6 +94,22 @@ for profile in standard-light compact-dark; do
   wait_action "$profile-settings-return" Agent
   tap "$profile-settings-return" Agent
   wait_action "$profile-agent" 'Agent menu'
+  # Actual manual tool motion, with the same compact and standard screen profiles.
+  adb shell pm grant "$pkg" android.permission.READ_MEDIA_IMAGES
+  wait_action "$profile-tools-entry" Tools
+  tap "$profile-tools-entry" Tools
+  wait_action "$profile-tools" Duplicates
+  tap "$profile-tools" Duplicates
+  wait_action "$profile-tool-half" 'Expand sheet'
+  check_detent "$profile-tool-half" 'Expand sheet'
+  tap "$profile-tool-half" 'Expand sheet'
+  wait_action "$profile-tool-full" 'Collapse sheet'
+  check_detent "$profile-tool-full" 'Collapse sheet'
+  tap "$profile-tool-full" 'Collapse sheet'
+  wait_action "$profile-tool-return-half" 'Expand sheet'
+  check_detent "$profile-tool-return-half" 'Expand sheet'
+  adb shell input keyevent 4
+  wait_action "$profile-tool-return" Duplicates
   adb shell dumpsys gfxinfo "$pkg" framestats > "$dir/$profile-framestats.txt"
   adb logcat -d -s AndroidRuntime:E > "$dir/$profile-runtime.log"
   if grep -q 'FATAL EXCEPTION' "$dir/$profile-runtime.log"; then exit 1; fi
