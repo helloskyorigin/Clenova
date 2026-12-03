@@ -20,6 +20,11 @@ public final class UiPolishTest {
         check(UiPolish.dark("Dark",false));check(!UiPolish.dark("Light",true));check(UiPolish.dark("System",true));check(!UiPolish.dark("System",false));
         check(UiPolish.toolColumns(319,1f)==1);check(UiPolish.toolColumns(360,1f)==2);check(UiPolish.toolColumns(393,1.5f)==1);
         for(boolean dark:new boolean[]{false,true})for(int tone=0;tone<5;tone++)check(UiPolish.contrast(UiPolish.toolInk(dark,tone),UiPolish.toolTint(dark,tone))>=3);
+        check(UiPolish.toolColumns(320,1f)==2);
+        check(UiPolish.toolColumns(320,1.15f)==1);
+        check(UiPolish.toolColumns(393,1.3f)==1);
+        check(UiPolish.toolColumns(600,1.3f)==2);
+        check(UiPolish.FIELD_MIN_HEIGHT>=48&&UiPolish.TOOL_GRID_GAP>0);
         check(UiPolish.gutter(320)==16);check(UiPolish.gutter(393)==18);check(UiPolish.gutter(600)==24);
         check(UiPolish.fontWeight(500)==500);check(UiPolish.fontWeight(650)==700);check(UiPolish.fontWeight(100)==400);
         check(UiPolish.LIGHT.card==0xffffffff);check(UiPolish.BRAND_BLUE==0xff0055ff);check(UiPolish.LIGHT.signature==UiPolish.MAROON);

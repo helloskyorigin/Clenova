@@ -161,10 +161,10 @@ public final class VideoCompressorActivity extends Activity {
         LinearLayout h=row();android.widget.ImageButton back=UiKit.headerIcon(this,"back",tr("Back"),ink,dark,() -> {if(!destroyed)onBackPressed();});add(h,back,dp(UiPolish.ICON_TARGET),dp(UiPolish.ICON_TARGET));gap(h,8);
         weight(h,centered(title,19,ink,true));gap(h,8);
         if(historyButton){android.widget.ImageButton past=UiKit.headerIcon(this,"history",tr("Compression history"),ink,dark,() -> {if(!destroyed)showHistory();});add(h,past,dp(UiPolish.ICON_TARGET),dp(UiPolish.ICON_TARGET));}else add(h,new View(this),dp(UiPolish.ICON_TARGET),dp(UiPolish.ICON_TARGET));
-        add(root,h,-1,dp(UiPolish.HEADER_HEIGHT));gap(root,12);
+        UiKit.headerRow(h);add(root,h,-1,-2);gap(root,12);
     }
     private void foot(LinearLayout l,String s){gap(l,9);add(l,centered(s,11,gray,false),-1,-2);}
-    private void primary(LinearLayout l,String title,Runnable action){gap(l,10);add(l,button(title,0xffffffff,blue,action),-1,dp(52));}
+    private void primary(LinearLayout l,String title,Runnable action){gap(l,10);add(l,UiKit.primaryAction(button(title,0xffffffff,blue,action)),-1,-2);}
     private void rule(LinearLayout l){View line=new View(this);line.setBackgroundColor(UiPolish.palette(dark).divider);add(l,line,-1,dp(1));}
     private int theme(){return dark?android.R.style.Theme_Material_Dialog_Alert:android.R.style.Theme_Material_Light_Dialog_Alert;}
     private AlertDialog.Builder dialog(){return new AlertDialog.Builder(this,theme());}
@@ -253,7 +253,7 @@ public final class VideoCompressorActivity extends Activity {
     private void disposeCompact(){stopPlayer();stopCompressFx();compactReady=false;compactPreview=null;compactQuality.clear();stripMarks.clear();}
     private void stopCompressFx(){if(compressFx!=null){compressFx.dispose();compressFx=null;}}
     private void studioHeader(LinearLayout l){
-        LinearLayout h=row();add(h,UiKit.headerIcon(this,"back",tr("Back"),ink,dark,this::onBackPressed),dp(48),dp(48));weight(h,centered("Video Compressor",19,ink,true));compactChange=button("+",blue,card,this::changeVideo);compactChange.setTextSize(25);compactChange.setContentDescription(tr("Add videos"));add(h,compactChange,dp(48),dp(48));add(l,h,-1,dp(UiPolish.HEADER_HEIGHT));gap(l,10);
+        LinearLayout h=row();add(h,UiKit.headerIcon(this,"back",tr("Back"),ink,dark,this::onBackPressed),dp(48),dp(48));weight(h,centered("Video Compressor",19,ink,true));compactChange=button("+",blue,card,this::changeVideo);compactChange.setTextSize(25);compactChange.setContentDescription(tr("Add videos"));add(h,compactChange,dp(48),dp(48));UiKit.headerRow(h);add(l,h,-1,-2);gap(l,10);
     }
     private void showSettings(){if(selected.isEmpty()){loadGallery();return;}showStudio(false);}
     private void showStudio(boolean result){

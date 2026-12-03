@@ -52,8 +52,8 @@ public final class InternetSpeedActivity extends Activity {
     private LinearLayout root(){LinearLayout l=col();l.setBackgroundColor(bg);l.setPadding(dp(UiKit.gutter(this)),dp(10),dp(UiKit.gutter(this)),dp(12));return l;}
     private LinearLayout body(LinearLayout l){ScrollView s=new ScrollView(this);s.setVerticalScrollBarEnabled(false);s.setOverScrollMode(View.OVER_SCROLL_NEVER);LinearLayout b=col();s.addView(b,new ScrollView.LayoutParams(-1,-2));l.addView(s,new LinearLayout.LayoutParams(-1,0,1));return b;}
     private void header(LinearLayout l,String title,String action,String description,Runnable run){LinearLayout h=row();android.widget.ImageButton back=UiKit.headerIcon(this,"back",tr("Back"),ink,dark,() -> {if(!destroyed&&foreground)onBackPressed();});add(h,back,dp(UiPolish.ICON_TARGET),dp(UiPolish.ICON_TARGET));gap(h,8);weight(h,center(title,18,ink,true));gap(h,8);
-        if(run!=null){TextView a=button(action,ink,card,run);a.setTextSize(23);a.setContentDescription(description);add(h,a,dp(UiPolish.ICON_TARGET),dp(UiPolish.ICON_TARGET));}else add(h,new View(this),dp(UiPolish.ICON_TARGET),dp(UiPolish.ICON_TARGET));add(l,h,-1,dp(UiPolish.HEADER_HEIGHT));gap(l,9);}
-    private void primary(LinearLayout l,String s,Runnable r){gap(l,10);add(l,button(s,0xffffffff,blue,r),-1,dp(51));}
+        if(run!=null){TextView a=button(action,ink,card,run);a.setTextSize(23);a.setContentDescription(description);add(h,a,dp(UiPolish.ICON_TARGET),dp(UiPolish.ICON_TARGET));}else add(h,new View(this),dp(UiPolish.ICON_TARGET),dp(UiPolish.ICON_TARGET));UiKit.headerRow(h);add(l,h,-1,-2);gap(l,9);}
+    private void primary(LinearLayout l,String s,Runnable r){gap(l,10);add(l,UiKit.primaryAction(button(s,0xffffffff,blue,r)),-1,-2);}
     private void foot(LinearLayout l,String s){gap(l,8);add(l,center(s,11,gray,false),-1,-2);}
     private void rule(LinearLayout l){View v=new View(this);v.setBackgroundColor(UiPolish.palette(dark).divider);add(l,v,-1,dp(1));}
     private AlertDialog.Builder dialog(){return new AlertDialog.Builder(this,dark?android.R.style.Theme_Material_Dialog_Alert:android.R.style.Theme_Material_Light_Dialog_Alert);}

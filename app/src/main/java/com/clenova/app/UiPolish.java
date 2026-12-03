@@ -33,7 +33,12 @@ final class UiPolish {
     static Palette palette(boolean dark){return dark?DARK:LIGHT;}
     static boolean dark(String preference,boolean systemDark){return "Dark".equals(preference)||("System".equals(preference)&&systemDark);}
     static int gutter(int widthDp){return widthDp>=600?24:widthDp<360?16:18;}
-    static int toolColumns(int widthDp,float fontScale){return widthDp<320||fontScale>=1.5f?1:2;}
+    static int toolColumns(int widthDp,float fontScale){
+        // Budget actual card width, including gutters and gap.
+        float scale=Math.max(1f,fontScale);
+        return widthDp<320||scale>=1.5f||(widthDp-2*gutter(widthDp)-TOOL_GRID_GAP)/2f<136f*scale?1:2;
+    }
+    static final int FIELD_RADIUS=14, FIELD_MIN_HEIGHT=48, TOOL_GRID_GAP=9;
     static int toolInk(boolean dark,int tone){switch(tone){case 1:return dark?0xffc6a8ff:0xff8754d6;case 2:return palette(dark).signature;case 3:return dark?0xffffc778:0xff9a5b17;case 4:return dark?0xff75d9ca:0xff08786d;default:return palette(dark).accent;}}
     static int toolTint(boolean dark,int tone){switch(tone){case 1:return dark?0xff322449:0xfff1e9ff;case 2:return palette(dark).signatureTint;case 3:return dark?0xff422e1a:0xfffff2dd;case 4:return dark?0xff173c39:0xffe3f5f0;default:return palette(dark).tint;}}
     static int actionFill(int fill){

@@ -127,7 +127,7 @@ public final class SwipePhotosActivity extends Activity {
         LinearLayout center=col();center.setGravity(Gravity.CENTER);TextView heading=label(title,20,ink,true);heading.setGravity(Gravity.CENTER);add(center,heading,-1,-2);
         if(!detail.isEmpty()){gap(center,3);TextView sub=label(detail,12,muted,false);sub.setGravity(Gravity.CENTER);add(center,sub,-1,-2);}weight(h,center);gap(h,8);
         if(canUndo){TextView b=button("☷",ink,card,this::pickMonth);b.setContentDescription(tr("Photo filters"));add(h,b,dp(UiPolish.ICON_TARGET),dp(UiPolish.ICON_TARGET));}else add(h,new View(this),dp(UiPolish.ICON_TARGET),dp(UiPolish.ICON_TARGET));
-        add(root,h,-1,dp(UiPolish.HEADER_HEIGHT));gap(root,8);
+        UiKit.headerRow(h);add(root,h,-1,-2);gap(root,8);
     }
     private void status(String text,Runnable retry){
         LinearLayout l=root();header(l,"Swipe Photos","",false);LinearLayout body=col();body.setGravity(Gravity.CENTER);

@@ -12,6 +12,8 @@ import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.graphics.drawable.StateListDrawable;
+import android.view.View;
 import android.os.Build;
 import android.widget.ImageButton;
 import android.widget.TextView;
@@ -58,6 +60,17 @@ final class UiKit {
         t.setTextSize(size);t.setTextColor(color);t.setTypeface(font(weight));t.setIncludeFontPadding(false);
         // Keep individual screen dimensions intact; use a common optical rhythm for multiline copy.
         t.setLineSpacing(dp(t.getContext(),1),1f);
+        if(Build.VERSION.SDK_INT>=28)t.setFallbackLineSpacing(true);
+    }
+    /** Wrap-content headers and primary actions keep scaled labels readable. */
+    static void headerRow(View row){row.setMinimumHeight(dp(row.getContext(),UiPolish.HEADER_HEIGHT));}
+    static TextView primaryAction(TextView t){t.setMinHeight(dp(t.getContext(),UiPolish.PRIMARY_HEIGHT));return t;}
+    static void inputSurface(TextView t,boolean dark){
+        Context c=t.getContext();UiPolish.Palette p=UiPolish.palette(dark);
+        GradientDrawable normal=shape(c,p.card,UiPolish.FIELD_RADIUS);normal.setStroke(dp(c,1),p.border);
+        GradientDrawable focus=shape(c,p.card,UiPolish.FIELD_RADIUS);focus.setStroke(dp(c,2),p.accent);
+        StateListDrawable states=new StateListDrawable();states.addState(new int[]{android.R.attr.state_focused},focus);states.addState(new int[]{},normal);
+        t.setBackground(states);t.setMinHeight(dp(c,UiPolish.FIELD_MIN_HEIGHT));
     }
     static void buttonSurface(TextView t,int fill,int textColor,boolean dark){
         t.setBackground(ripple(t.getContext(),UiPolish.buttonFill(fill,textColor),UiPolish.BUTTON_RADIUS,dark));

@@ -15,3 +15,7 @@ UiPolish is platform-independent and owns palette/geometry/contrast policy. UiKi
 
 ## Acceptance
 Unit tests assert core palette contrast on light/dark background and card, filled CTA contrast, theme selection, adaptive gutters and icon targets. Existing feature regression and smoke tests remain enabled. Physical-device visual validation, large-font checks, onboarding layout and timing, and screen-specific polish remain subsequent work. No billing, cleaning, storage, agent or permission logic was changed.
+
+## Ultimate Upgrade Phase 02 — responsive shared primitives
+
+The existing electric-blue palette and navigation remain unchanged. Eight standalone tool activities now use minimum-height, wrap-content headers instead of fixed header heights. Primary actions with a shared helper use a 52dp minimum and wrap content. The Tools grid budgets actual card width against text scale. Shared text enables Android fallback line spacing on API 28+, and both file/app search fields use the same focus-aware, theme-aware outline. Missing UI translations are filled without changing action keys. Pure policy tests extend responsive grid coverage. These are source-level refinements; visual and device validation remains open. No cleaning, permission, billing, or Agent execution changes.

@@ -5,6 +5,13 @@ import java.util.Map;
 final class AppStrings {
  private static final Map<String,String[]> TEXT=new HashMap<>();
  static {
+  TEXT.put("Search apps",new String[]{"ऐप खोजें","Buscar apps","Rechercher des apps","Apps suchen"});
+  TEXT.put("Optimize",new String[]{"ऑप्टिमाइज़ करें","Optimizar","Optimiser","Optimieren"});
+  TEXT.put("High",new String[]{"उच्च","Alta","Haute","Hoch"});
+  TEXT.put("Balanced",new String[]{"संतुलित","Equilibrada","Équilibrée","Ausgewogen"});
+  TEXT.put("Small",new String[]{"छोटा","Pequeño","Petit","Klein"});
+  TEXT.put("Add photos",new String[]{"फ़ोटो जोड़ें","Añadir fotos","Ajouter des photos","Fotos hinzufügen"});
+  TEXT.put("Add videos",new String[]{"वीडियो जोड़ें","Añadir vídeos","Ajouter des vidéos","Videos hinzufügen"});
   TEXT.put("photo",new String[]{"फ़ोटो","foto","photo","Foto"});
   TEXT.put("video",new String[]{"वीडियो","vídeo","vidéo","Video"});
   TEXT.put("Browse",new String[]{"ब्राउज़ करें","Explorar","Parcourir","Durchsuchen"});
