@@ -14,8 +14,8 @@ final class UiPolish {
     static final class Palette {
         final int background,card,ink,muted,accent,tint,success,danger,divider,border,ripple,signature,signatureTint;
         Palette(boolean dark){
-            background=dark?0xff0c1220:0xfff4f7fc;
-            card=dark?0xff172235:0xffffffff;
+            background=dark?0xff080b10:0xfff4f7fc;
+            card=dark?0xff131923:0xffffffff;
             ink=dark?0xfff4f7ff:0xff101828;
             muted=dark?0xffa8b6cc:LIGHT_MUTED;
             accent=dark?0xff80b0ff:BRAND_BLUE;
