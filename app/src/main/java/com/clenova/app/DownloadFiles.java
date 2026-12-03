@@ -51,8 +51,8 @@ final class DownloadFiles {
             try(Cursor c=resolver.query(children,new String[]{"document_id","mime_type","_size","_display_name"},null,null,null,signal)){
                 if(c==null){partial=true;continue;}
                 while(c.moveToNext()&&inspected++<2000&&result.size()<LIMIT){
-                    signal.throwIfCanceled();String id=c.getString(0),mime=c.getString(1);
-                    if(!LargeFilePolicy.childOf(root,id)||!LargeFilePolicy.childOf(parent,id)||!externalPath(id)){partial=true;continue;}
+                    signal.throwIfCanceled();String id=c.getString(0),mime=c.getString(1),name=c.getString(3);
+                    if(mime==null||mime.isEmpty()||!LargeFilePolicy.childOf(root,id)||!LargeFilePolicy.directChild(parent,id)||!LargeFilePolicy.matchingName(id,name)){partial=true;continue;}
                     if(DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)){if(dirs.size()<200)dirs.add(id);else partial=true;}
                     else if(manageMode||(clutterMode?ClutterRules.category(c.getString(3),mime)>=0:!c.isNull(2)&&c.getLong(2)>=LARGE_MIN))result.add(DocumentsContract.buildDocumentUriUsingTree(tree,id));
                 }
@@ -87,9 +87,10 @@ final class DownloadFiles {
             // Only known APK/archive types are eligible with important-document protection enabled.
             if(prefs.protection(2)&&(type==DOC||type==OTHER))protectedItem=true;
             if(clutterMode&&!ClutterRules.oldEnough(modified,System.currentTimeMillis()))protectedItem=true;
-            boolean media=mime.startsWith("image/")||mime.startsWith("video/")||mime.startsWith("audio/")||name.toLowerCase(Locale.ROOT).matches(".*\\.(jpg|jpeg|png|webp|heic|heif|gif|bmp|dng|mp4|mkv|mov|avi|webm|3gp|mp3|wav|flac|m4a|ogg|aac)$");
+            String mediaType=mime.toLowerCase(Locale.ROOT);
+            boolean media=mediaType.startsWith("image/")||mediaType.startsWith("video/")||mediaType.startsWith("audio/")||name.toLowerCase(Locale.ROOT).matches(".*\\.(jpg|jpeg|png|webp|heic|heif|gif|bmp|dng|mp4|mkv|mov|avi|webm|3gp|mp3|wav|flac|m4a|ogg|aac)$");
             // Opaque downloads provider IDs and media are review-only. No removal via ambiguous aliases.
-            boolean delete=verified&&!protectedItem&&!media&&bytes>=0&&modified>0
+            boolean delete=verified&&LargeFilePolicy.matchingName(id,name)&&!protectedItem&&!media&&bytes>=0&&modified>0
                 &&(type!=OTHER||clutterMode&&clutter==ClutterRules.TEMP)
                 &&(!(largeMode||manageMode)||(!DocumentsContract.isTreeUri(uri)&&safeRemovalPath(id)&&type!=OTHER))
                 &&(!clutterMode||(!DocumentsContract.isTreeUri(uri)&&externalDownload(id)&&ClutterRules.removalType(clutter)))
