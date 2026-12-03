@@ -9,7 +9,7 @@ adb shell am force-stop "$pkg"
 adb shell pm revoke "$pkg" android.permission.READ_MEDIA_IMAGES || true
 adb shell pm revoke "$pkg" android.permission.READ_MEDIA_VIDEO || true
 adb shell pm revoke "$pkg" android.permission.READ_MEDIA_VISUAL_USER_SELECTED || true
-onboarding_start agent-device
+onboarding_start agent-device agent
 dump(){
  qa_dump /sdcard/agent-device-qa.xml "build/agent-device-evidence/$1.xml"
 }
@@ -42,11 +42,16 @@ ask(){
  grep -F "$3" "build/agent-device-evidence/$2.xml"
  adb exec-out screencap -p > "build/agent-device-evidence/$2.png"
 }
-dump home
-tap home Agent
 dump agent
 # Clean-start suite begins on the task welcome; no old conversation to reset.
 grep -F 'Your Phone Agent' build/agent-device-evidence/agent.xml
+# The Send control must not accept an empty instruction.
+python3 - build/agent-device-evidence/agent.xml <<'PY'
+import sys,xml.etree.ElementTree as E
+nodes=list(E.parse(sys.argv[1]).iter('node'))
+assert any(n.get('content-desc')=='Send' and n.get('enabled')=='false' for n in nodes),'Empty Send enabled'
+assert any(n.get('content-desc')=='Agent, selected' for n in nodes),'Agent must be initial tab'
+PY
 ask 'How%smuch%sstorage%sis%sfree' storage 'Your internal storage right now:'
 adb shell df -k /data > build/agent-device-evidence/data-volume.txt
 python3 - <<'PY'
