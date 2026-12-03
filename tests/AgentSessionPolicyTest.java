@@ -27,6 +27,17 @@ public final class AgentSessionPolicyTest{
         expect(!AgentSessionPolicy.validCallback("a","a",true,false,false));
         expect(!AgentSessionPolicy.validCallback("a","a",true,true,true));
         expect(!AgentSessionPolicy.validCallback("","",true,true,false));
-        System.out.println("Agent session expiry and read-only recovery assertions passed");
+        expect(AgentSessionPolicy.freshReview(100,100,"a","a"));
+        expect(AgentSessionPolicy.freshReview(100,100+AgentSessionPolicy.REVIEW_TTL_MS,"a","a"));
+        expect(!AgentSessionPolicy.freshReview(100,101+AgentSessionPolicy.REVIEW_TTL_MS,"a","a"));
+        expect(!AgentSessionPolicy.freshReview(100,99,"a","a"));
+        expect(!AgentSessionPolicy.freshReview(100,101,"a","b"));
+        expect(!AgentSessionPolicy.freshReview(0,101,"a","a"));
+        expect(AgentSessionPolicy.permissionReturn(true,false,true,true));
+        expect(!AgentSessionPolicy.permissionReturn(false,false,true,true));
+        expect(!AgentSessionPolicy.permissionReturn(true,true,true,true));
+        expect(!AgentSessionPolicy.permissionReturn(true,false,false,true));
+        expect(!AgentSessionPolicy.permissionReturn(true,false,true,false));
+        System.out.println("Agent session, review freshness and permission recovery assertions passed");
     }
 }

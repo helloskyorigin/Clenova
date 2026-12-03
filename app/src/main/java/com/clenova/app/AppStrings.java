@@ -5,6 +5,10 @@ import java.util.Map;
 final class AppStrings {
  private static final Map<String,String[]> TEXT=new HashMap<>();
  static {
+  TEXT.put("Review expired or changed. Run a fresh check before selecting files.",new String[]{"समीक्षा पुरानी हो गई या बदल गई। फ़ाइलें चुनने से पहले नई जाँच करें।","La revisión caducó o cambió. Realiza una nueva comprobación antes de seleccionar archivos.","La revue a expiré ou changé. Relancez une vérification avant de choisir les fichiers.","Prüfung abgelaufen oder geändert. Vor der Dateiauswahl erneut prüfen."});
+  TEXT.put("Return to Clenova after choosing Android access.",new String[]{"Android अनुमति चुनकर Clenova पर लौटें।","Vuelve a Clenova tras elegir el acceso de Android.","Revenez dans Clenova après avoir choisi l’accès Android.","Nach der Android-Freigabe zu Clenova zurückkehren."});
+  TEXT.put("Access request cancelled. No files were scanned.",new String[]{"अनुमति अनुरोध रद्द हुआ। कोई फ़ाइल नहीं जाँची गई।","Solicitud de acceso cancelada. No se examinaron archivos.","Demande d’accès annulée. Aucun fichier analysé.","Zugriffsanfrage abgebrochen. Keine Dateien geprüft."});
+  TEXT.put("Access request did not finish. Run a fresh check when ready.",new String[]{"अनुमति अनुरोध पूरा नहीं हुआ। तैयार होने पर नई जाँच करें।","La solicitud de acceso no terminó. Realiza una nueva comprobación cuando estés listo.","La demande d’accès n’a pas abouti. Relancez la vérification lorsque vous êtes prêt.","Zugriffsanfrage nicht abgeschlossen. Bei Bereitschaft erneut prüfen."});
   TEXT.put("Last background storage check",new String[]{"पिछली बैकग्राउंड स्टोरेज जाँच","Última comprobación de almacenamiento","Dernière vérification du stockage","Letzte Speicherprüfung"});
   TEXT.put("Storage was low",new String[]{"स्टोरेज कम था","Había poco espacio","Espace faible","Wenig Speicher"});
   TEXT.put("Available space unchanged",new String[]{"खाली जगह में बदलाव नहीं","Espacio libre sin cambios","Espace libre inchangé","Freier Speicher unverändert"});

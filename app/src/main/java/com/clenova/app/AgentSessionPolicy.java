@@ -15,6 +15,13 @@ final class AgentSessionPolicy {
         return recoverable(kind,target)&&expectedChat!=null&&!expectedChat.isEmpty()&&expectedChat.equals(currentChat)
             &&recorded>0&&now>=recorded&&now-recorded<=RECOVERY_TTL_MS;
     }
+    static final long REVIEW_TTL_MS=10L*60*1000, PERMISSION_RETURN_GRACE_MS=5000L;
+    static boolean freshReview(long checked,long now,String revision,String currentRevision){
+        return checked>0&&now>=checked&&now-checked<=REVIEW_TTL_MS&&revision!=null&&revision.equals(currentRevision);
+    }
+    static boolean permissionReturn(boolean pending,boolean ready,boolean foreground,boolean sameRequest){
+        return pending&&!ready&&foreground&&sameRequest;
+    }
     /** Destructive operations and external picker/approval requests are never retryable tasks. */
     static boolean validCallback(String expected,String current,boolean sameJob,boolean foreground,boolean destroyed){
         return sameJob&&foreground&&!destroyed&&expected!=null&&!expected.isEmpty()&&expected.equals(current);
