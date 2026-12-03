@@ -1365,7 +1365,7 @@ public final class MainActivity extends Activity {
         if(local!=null){
             appendAgent(false,local.text,local.action);
             if(AgentIntelligence.startsMediaScan(request,local.action,previous)||AgentIntelligence.startsNativeTool(request,local.action,previous)){
-                if(local.action==0||local.action==1||local.action==5||local.action==6||local.action==7){if(!agentHasAccess(local.action))showAgent();startAgentTask(local.action);}
+                if(AgentActions.isMediaScan(local.action)){if(!agentHasAccess(local.action))showAgent();startAgentTask(local.action);}
                 else{showAgent();startAgentTask(local.action);}
             }else showAgent();
             return;
@@ -1401,24 +1401,30 @@ public final class MainActivity extends Activity {
         AgentIntelligence.Reply fallback=AgentIntelligence.offline(request,language,previous);appendAgent(false,fallback.text,fallback.action);showAgent();
     }
     private void openAgentTask(int task,String request){
-        if(!agentForeground||!agentVisible||settingsVisible||isFinishing()||isDestroyed())return;
+        if(AgentActions.capability(task)==null||!agentForeground||!agentVisible||settingsVisible||isFinishing()||isDestroyed())return;
         expireAgentSession();if(agentBusy())return;agentDraft="";clearAgentRecovery();agentVerifiedSuccess=false;agentContextExpanded=false;boolean fresh=activeChat==null;appendAgent(true,request,-1);agentLiveResult=null;agentResultChat="";appendAgent(false,AgentReplyLanguage.plan(prefs.resolvedAgentLanguage(),task),task);agentTransition=fresh;
-        if(!(task==0||task==1||task==5||task==6||task==7)||!agentHasAccess(task))showAgent();
+        if(!AgentActions.isMediaScan(task)||!agentHasAccess(task))showAgent();
     }
-    private int agentScope(int task){return task==5?ToolAccess.VIDEOS:task==1||task==6||task==7?ToolAccess.PHOTOS:ToolAccess.MEDIA;}
-    private boolean agentHasAccess(int task){return ToolAccess.has(this,agentScope(task));}
+    private int agentScope(int task){
+        AgentActions.Capability c=AgentActions.capability(task);
+        if(c==null)return -1;
+        switch(c.scope){case PHOTOS:return ToolAccess.PHOTOS;case VIDEOS:return ToolAccess.VIDEOS;case MEDIA:return ToolAccess.MEDIA;default:return -1;}
+    }
+    private boolean agentHasAccess(int task){int scope=agentScope(task);return scope>=0&&ToolAccess.has(this,scope);}
     private void startAgentTask(int task){
-        if(expireAgentSession()){showAgent();return;}if(agentBusy()||activeChat==null||!agentVisible||!agentForeground||isFinishing()||isDestroyed()||settingsVisible||task!=latestAgentProposal()||task<0||task>=AgentActions.TITLES.length)return;
-        if(task==AgentActions.PHOTO_COMPRESS||task==AgentActions.VIDEO_COMPRESS){
+        if(expireAgentSession()){showAgent();return;}
+        if(activeChat==null||!AgentActions.canStart(task,latestAgentProposal(),agentForeground,agentVisible,agentBusy(),settingsVisible,isFinishing()||isDestroyed()))return;
+        final AgentActions.Capability capability=AgentActions.capability(task);
+        if(capability.execution==AgentActions.Execution.PHOTO_COPY||capability.execution==AgentActions.Execution.VIDEO_COPY){
             if(!agentCompressionChat.isEmpty())return;
             // Open the existing copy-only tool; neither a chat reply nor a relay can save or delete a file.
             try{
                 agentCompressionChat=activeChat.id;
-                startActivityForResult(new android.content.Intent(this,task==AgentActions.PHOTO_COMPRESS?PhotoCompressorActivity.class:VideoCompressorActivity.class),REQUEST_AGENT_COMPRESS);
+                startActivityForResult(new android.content.Intent(this,capability.execution==AgentActions.Execution.PHOTO_COPY?PhotoCompressorActivity.class:VideoCompressorActivity.class),REQUEST_AGENT_COMPRESS);
             }catch(RuntimeException e){agentCompressionChat="";folderToast("Compressor unavailable");}
             return;
         }
-        if(task==0||task==1||task==5||task==6||task==7){
+        if(capability.execution==AgentActions.Execution.MEDIA_SCAN){
             agentScanTask=task;if(agentHasAccess(task)){beginAgentScan(task);return;}
             final int scope=agentScope(task);final String requestedChat=activeChat.id;final AgentChatStore.Message requestedProposal=activeChat.messages.get(activeChat.messages.size()-1);
             privacyDialog().setTitle(tr("Media access needed")).setMessage(tr("Clenova only scans media you allow. Nothing is removed."))
@@ -1430,21 +1436,31 @@ public final class MainActivity extends Activity {
                     if(!ToolAccess.launch(this,scope,REQUEST_AGENT_MEDIA)){clearAgentPermission();appendAgent(false,"Could not open access settings. Retry when ready.",-1);showAgent();}
                 }).show();return;
         }
-        if(task==3){agentTaskVisible=false;agentShortcut=true;agentLiveResult=null;scanResult=null;restoreAgentWindow();openProtection();return;}
-        leaveAgentForTool();
-        if(task==2)openUnusedApps();
-        else if(task==4){openDownloads();pickDownloads();}
-        else if(task==8){openLargeFiles();android.net.Uri saved=new SetupFolderAccess(this).current();if(saved!=null)loadLargeFolder(saved);else chooseLargeFolder();}
-        else if(task==9){openClutter();pickDownloads();}
+        // Only known native routes can leave Agent. Native review owns all mutation authority.
+        switch(capability.execution){
+            case PROTECTION:agentTaskVisible=false;agentShortcut=true;agentLiveResult=null;scanResult=null;restoreAgentWindow();openProtection();break;
+            case UNUSED_APPS:leaveAgentForTool();openUnusedApps();break;
+            case DOWNLOADS:leaveAgentForTool();openDownloads();pickDownloads();break;
+            case LARGE_FILES:leaveAgentForTool();openLargeFiles();android.net.Uri saved=new SetupFolderAccess(this).current();if(saved!=null)loadLargeFolder(saved);else chooseLargeFolder();break;
+            case CLUTTER:leaveAgentForTool();openClutter();pickDownloads();break;
+            default:break;
+        }
     }
     private void beginAgentScan(int task){
-        if(agentBusy()||!agentForeground||!agentVisible||settingsVisible||isFinishing()||isDestroyed()||activeChat==null||task!=latestAgentProposal()||!agentHasAccess(task))return;agentLiveResult=null;agentResultChat="";agentStage=tr("Reading media library");agentWorkState=AgentOrbState.SCANNING;agentProgressDone=0;agentProgressTotal=0;
+        if(!AgentActions.isMediaScan(task)||activeChat==null||!AgentActions.canStart(task,latestAgentProposal(),agentForeground,agentVisible,agentBusy(),settingsVisible,isFinishing()||isDestroyed())||!agentHasAccess(task))return;final AgentActions.Capability capability=AgentActions.capability(task);agentLiveResult=null;agentResultChat="";agentStage=tr("Reading media library");agentWorkState=AgentOrbState.SCANNING;agentProgressDone=0;agentProgressTotal=0;
         final int accessAtStart=ToolAccess.mediaMask(this);
         final SmartMediaScan job=new SmartMediaScan(this,prefs,protectedFiles,protectedFolders);agentScan=job;final String chat=activeChat.id;rememberAgentRecovery(AgentSessionPolicy.RECOVERY_SCAN,task);showAgent();
         agentScanDeadline=()->{if(agentScan==job){cancelAgentScanJob();appendAgent(false,"The scan did not finish in time. Retry to check again; nothing was removed.",-1);if(agentVisible&&agentForeground)showAgent();}};
         agentSessionHandler.postDelayed(agentScanDeadline,AgentSessionPolicy.SCAN_TIMEOUT_MS);
         new Thread(()->{try{final long[] lastProgress={0};final int[] lastStage={-1};SmartMediaScan.Progress callback=(stage,done,total)->{long now=android.os.SystemClock.elapsedRealtime();if(!PreviewWork.progressDue(stage,lastStage[0],done,total,now,lastProgress[0]))return;lastProgress[0]=now;lastStage[0]=stage;runOnUiThread(()->{if(agentScan!=job||isDestroyed()||!agentForeground)return;agentWorkState=AgentOrbState.scanStage(stage);if(agentWorkOrb!=null)agentWorkOrb.setState(agentWorkState);agentStage=tr(stage>=0&&stage<4?new String[]{"Reading media library","Checking exact duplicates","Classifying media","Comparing similar photos"}[stage]:"Checking your phone");agentProgressDone=Math.max(0,done);agentProgressTotal=Math.max(0,total);bindAgentStage();});};
-            SmartMediaScan.Result result=task==5?job.runVideos(callback):task==0?job.run(callback):(task==1||task==6)?job.runExactAndScreenshots(callback):job.runPhotos(callback);
+            SmartMediaScan.Result result;
+            switch(capability.scan){
+                case VIDEOS:result=job.runVideos(callback);break;
+                case ALL:result=job.run(callback);break;
+                case EXACT_AND_SCREENSHOTS:result=job.runExactAndScreenshots(callback);break;
+                case PHOTOS:result=job.runPhotos(callback);break;
+                default:throw new IllegalStateException("Invalid Agent scan");
+            }
             final java.util.Map<String,Long> sizes=agentCandidateSizes(result,task);final int candidateCount=sizes.size();final long candidateBytes=agentCandidateBytes(sizes);
             runOnUiThread(()->{if(!AgentSessionPolicy.validCallback(chat,activeChat==null?"":activeChat.id,agentScan==job,agentForeground,isDestroyed()))return;cancelAgentScanJob();if(accessAtStart!=ToolAccess.mediaMask(this)||!agentHasAccess(task)){appendAgent(false,"Media access changed. No results are available.",-1);showAgent();return;}clearAgentRecovery();agentLiveResult=result;agentResultChat=chat;agentResultTask=task;agentResultAccess=accessAtStart;agentResultChecked=android.os.SystemClock.elapsedRealtime();agentResultCount=candidateCount;agentResultBytes=candidateBytes;scanResult=result;if(result.imagesScanned||result.videosScanned)recordHistory(null,"agent_scan","Agent scan finished",(result.partial||result.limited?"Partial coverage · ":"")+"Accessible media checked. No files removed.",0,result.examined,false);appendAgent(false,AgentReplyLanguage.scan(prefs.resolvedAgentLanguage(),result.examined,result.partial||result.limited),-1);showAgent();});
         }catch(Exception|OutOfMemoryError ex){runOnUiThread(()->{if(agentScan!=job||isDestroyed())return;cancelAgentScanJob();appendAgent(false,"Analysis could not finish. No files were removed.",-1);showAgent();});}},"Clenova-agent-scan").start();

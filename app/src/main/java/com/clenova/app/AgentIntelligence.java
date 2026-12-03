@@ -50,7 +50,7 @@ final class AgentIntelligence {
     }
     /** Proposal authority is local. A relevant noun alone is not a command. */
     static boolean maySuggest(String request,int action,int previous){
-        if(action<0||action>=AgentActions.RELAY_ACTION_COUNT||restricted(request)||conflicting(request)||unrelated(request)||cancelRequest(request)||contextReview(request)||contextQuestion(request)!=CONTEXT_NONE)return false;
+        if(!AgentActions.relayEligible(action)||restricted(request)||conflicting(request)||unrelated(request)||cancelRequest(request)||contextReview(request)||contextQuestion(request)!=CONTEXT_NONE)return false;
         if(followup(request))return previous==action;
         int direct=AgentActions.route(norm(request));if(direct>=0)return direct==action;
         if(!scoped(request))return false;
@@ -60,7 +60,7 @@ final class AgentIntelligence {
     /** A fresh, locally understood instruction may start a read-only media scan.
      * A proposal, a general question, or a cloud response alone never authorizes work. */
     static boolean startsMediaScan(String request,int action,int previous){
-        if(action!=0&&action!=1&&action!=5&&action!=6&&action!=7)return false;
+        if(!AgentActions.isMediaScan(action))return false;
         if(!maySuggest(request,action,previous))return false;
         String q=norm(request);
         return AgentActions.route(q)==action||followup(q)&&previous==action
@@ -68,12 +68,11 @@ final class AgentIntelligence {
     }
     /** Direct native handoff never changes files, app settings or protection rules by itself. */
     static boolean startsNativeTool(String request,int action,int previous){
-        if(action!=2&&action!=3&&action!=4&&action!=8&&action!=9
-                &&action!=AgentActions.PHOTO_COMPRESS&&action!=AgentActions.VIDEO_COMPRESS)return false;
+        if(!AgentActions.isNativeTool(action))return false;
         if(restricted(request)||conflicting(request)||unrelated(request))return false;
         String q=norm(request);
         // Copy-only compressors are local-only. Never accept a relay-proposed action.
-        if(action>=AgentActions.RELAY_ACTION_COUNT)
+        if(!AgentActions.relayEligible(action))
             return AgentActions.route(q)==action;
         if(!maySuggest(request,action,previous))return false;
         return AgentActions.route(q)==action||followup(q)&&previous==action
@@ -89,7 +88,7 @@ final class AgentIntelligence {
     /** Permission continuation is scoped to the same live request, not just an action number. */
     static boolean resumesMediaScan(String requestedChat,String currentChat,int task,int latest,boolean visible,boolean foreground){
         return requestedChat!=null&&!requestedChat.isEmpty()&&requestedChat.equals(currentChat)
-            &&(task==0||task==1||task==5||task==6||task==7)&&task==latest&&visible&&foreground;
+            &&AgentActions.isMediaScan(task)&&task==latest&&visible&&foreground;
     }
     static boolean unrelated(String input){
         return has(norm(input),"\\b(write|solve|generate|translate|summarize|explain|create|code|build)\\b.{0,50}\\b(homework|essay|poem|story|novel|joke|recipe|website|program|app code|script|math problem|business plan)\\b|\\b(stock market|cryptocurrency|politics|celebrity gossip)\\b");

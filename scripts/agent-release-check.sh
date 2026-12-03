@@ -5,7 +5,7 @@ out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 base=app/src/main/java/com/clenova/app
 sources=(DeviceEvidencePolicy AgentActions AgentReplyLanguage AgentIntelligence AgentDevicePolicy AgentSessionPolicy AgentControlPolicy AutopilotPolicy PreviewWork UiPolish SmartSheetPolicy StorageInventoryPolicy CleanupSafety CompressionDraftPolicy)
-tests=(AgentIntelligenceTest AgentDevicePolicyTest AgentSessionPolicyTest AgentControlPolicyTest AutopilotPolicyTest PreviewWorkTest UiPolishTest SmartSheetPolicyTest StorageInventoryPolicyTest CleanupSafetyTest CompressionDraftPolicyTest)
+tests=(AgentActionsTest AgentIntelligenceTest AgentDevicePolicyTest AgentSessionPolicyTest AgentControlPolicyTest AutopilotPolicyTest PreviewWorkTest UiPolishTest SmartSheetPolicyTest StorageInventoryPolicyTest CleanupSafetyTest CompressionDraftPolicyTest)
 files=()
 for name in "${sources[@]}"; do files+=("$base/$name.java"); done
 for name in "${tests[@]}"; do files+=("tests/$name.java"); done

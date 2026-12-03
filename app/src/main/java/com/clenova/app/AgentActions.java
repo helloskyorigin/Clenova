@@ -8,13 +8,47 @@ final class AgentActions {
     static final String[] DESCRIPTIONS={
         "Check accessible photos and videos and show cleanup candidates.","Find exact duplicate photos and keep at least one copy.","Check available Android usage history and review rarely used apps.","Open protection settings and choose what stays protected.","Review files you select in Android Files.","Find accessible large videos for review.","Find accessible screenshots for review.","Find visually similar photos for manual review.","Check selected files and folders for large files.","Review selected temporary-looking files and old installers.","Create smaller photo copies while keeping originals.","Create smaller video copies while keeping originals."};
     static final String[] BUTTONS={"Start Smart Scan","Review duplicates","Review apps","Open protection","Open Downloads","Review videos","Review screenshots","Review similar photos","Open Large files","Open Unnecessary files","Open photo compressor","Open video compressor"};
-    // The scan may inspect other photo categories for retention safety, but the review
-    // surface must expose only the category explicitly requested by the user.
-    static int mediaCategory(int task){
-        switch(task){case 1:return 0;case 5:return 1;case 6:return 2;case 7:return 3;default:return -1;}
+    /** Capability declarations describe existing native routes, never authorization to mutate data. */
+    enum Execution { MEDIA_SCAN, UNUSED_APPS, PROTECTION, DOWNLOADS, LARGE_FILES, CLUTTER, PHOTO_COPY, VIDEO_COPY }
+    enum Scope { NONE, PHOTOS, VIDEOS, MEDIA, NATIVE }
+    enum Scan { NONE, ALL, EXACT_AND_SCREENSHOTS, VIDEOS, PHOTOS }
+    enum Review { FRESH_MEDIA_APPROVAL, NATIVE_UNINSTALL, USER_SETTINGS, NATIVE_FILE_REVIEW, COPY_SAVE }
+    static final class Capability {
+        final int id,category;
+        final Execution execution;
+        final Scope scope;
+        final Scan scan;
+        final Review review;
+        final boolean relayEligible;
+        Capability(int id,Execution execution,Scope scope,Scan scan,int category,Review review,boolean relayEligible){
+            this.id=id;this.execution=execution;this.scope=scope;this.scan=scan;this.category=category;this.review=review;this.relayEligible=relayEligible;
+        }
     }
+    private static final Capability[] CAPABILITIES={
+        new Capability(0,Execution.MEDIA_SCAN,Scope.MEDIA,Scan.ALL,-1,Review.FRESH_MEDIA_APPROVAL,true),
+        new Capability(1,Execution.MEDIA_SCAN,Scope.PHOTOS,Scan.EXACT_AND_SCREENSHOTS,0,Review.FRESH_MEDIA_APPROVAL,true),
+        new Capability(2,Execution.UNUSED_APPS,Scope.NATIVE,Scan.NONE,-1,Review.NATIVE_UNINSTALL,true),
+        new Capability(3,Execution.PROTECTION,Scope.NONE,Scan.NONE,-1,Review.USER_SETTINGS,true),
+        new Capability(4,Execution.DOWNLOADS,Scope.NATIVE,Scan.NONE,-1,Review.NATIVE_FILE_REVIEW,true),
+        new Capability(5,Execution.MEDIA_SCAN,Scope.VIDEOS,Scan.VIDEOS,1,Review.FRESH_MEDIA_APPROVAL,true),
+        new Capability(6,Execution.MEDIA_SCAN,Scope.PHOTOS,Scan.EXACT_AND_SCREENSHOTS,2,Review.FRESH_MEDIA_APPROVAL,true),
+        new Capability(7,Execution.MEDIA_SCAN,Scope.PHOTOS,Scan.PHOTOS,3,Review.FRESH_MEDIA_APPROVAL,true),
+        new Capability(8,Execution.LARGE_FILES,Scope.NATIVE,Scan.NONE,-1,Review.NATIVE_FILE_REVIEW,true),
+        new Capability(9,Execution.CLUTTER,Scope.NATIVE,Scan.NONE,-1,Review.NATIVE_FILE_REVIEW,true),
+        new Capability(10,Execution.PHOTO_COPY,Scope.NATIVE,Scan.NONE,-1,Review.COPY_SAVE,false),
+        new Capability(11,Execution.VIDEO_COPY,Scope.NATIVE,Scan.NONE,-1,Review.COPY_SAVE,false)
+    };
+    static Capability capability(int task){return task>=0&&task<CAPABILITIES.length?CAPABILITIES[task]:null;}
+    static boolean isMediaScan(int task){Capability c=capability(task);return c!=null&&c.execution==Execution.MEDIA_SCAN;}
+    static boolean isNativeTool(int task){Capability c=capability(task);return c!=null&&c.execution!=Execution.MEDIA_SCAN;}
+    static boolean relayEligible(int task){Capability c=capability(task);return c!=null&&c.relayEligible;}
+    static boolean canStart(int task,int proposal,boolean foreground,boolean visible,boolean busy,boolean settings,boolean ending){
+        return capability(task)!=null&&task==proposal&&foreground&&visible&&!busy&&!settings&&!ending;
+    }
+    // Scanning may inspect other categories for retention safety; review only the requested scope.
+    static int mediaCategory(int task){Capability c=capability(task);return c!=null?c.category:-1;}
     static boolean allowsMediaCategory(int task,int category){
-        return category>=0&&category<4&&(task==0||mediaCategory(task)==category);
+        return isMediaScan(task)&&category>=0&&category<4&&(task==0||mediaCategory(task)==category);
     }
     static int route(String request){
         if(request==null)return -1;
