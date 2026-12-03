@@ -1405,7 +1405,9 @@ public final class MainActivity extends Activity {
             }else showAgent();
             return;
         }
-        if(AgentRelay.validEndpoint(relayEndpoint)&&AgentRelay.validToken(relayToken)&&AgentIntelligence.relayTextAllowed(request)){
+        final boolean cloudAllowed=AgentRelay.validEndpoint(relayEndpoint)&&AgentRelay.validToken(relayToken)&&AgentIntelligence.relayTextAllowed(request);
+        final boolean nanoAllowed=AgentHybridPolicy.canTry(NanoAgentBridge.enabled()&&(getApplicationInfo().flags&android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0,request);
+        if(cloudAllowed||nanoAllowed){
             agentCloudBusy=true;final int generation=++agentGeneration;final String endpoint=relayEndpoint,token=relayToken;
             final String chat=activeChat.id;final org.json.JSONArray context=new org.json.JSONArray();java.util.List<String> prior=new java.util.ArrayList<>();
             for(int i=activeChat.messages.size()-2;i>=0&&prior.size()<3;i--){
@@ -1414,15 +1416,22 @@ public final class MainActivity extends Activity {
             }
             for(String item:prior)context.put(item);showAgent();
             agentRelayDeadline=()->{if(agentCloudBusy&&generation==agentGeneration&&activeChat!=null&&chat.equals(activeChat.id)){agentCloudBusy=false;agentGeneration++;cancelRelayRequest();AgentIntelligence.Reply fallback=AgentIntelligence.offline(request,language,previous);appendAgent(false,fallback.text,fallback.action);if(agentVisible&&agentForeground)showAgent();}};
-            agentSessionHandler.postDelayed(agentRelayDeadline,35000L);
+            agentSessionHandler.postDelayed(agentRelayDeadline,nanoAllowed&&cloudAllowed?47000L:35000L);
             relayWorker.allowCoreThreadTimeOut(true);
             try{relayRequest=relayWorker.submit(()->{
-                AgentRelay.Reply reply=null;try{reply=AgentRelay.ask(endpoint,token,request,context,language);}catch(Exception|OutOfMemoryError ignored){}
+                AgentIntelligence.Reply nano=null;
+                if(nanoAllowed)try{nano=NanoAgentBridge.ask(request,language);}catch(InterruptedException stopped){Thread.currentThread().interrupt();return;}catch(Exception|LinkageError|OutOfMemoryError ignored){}
+                if(Thread.currentThread().isInterrupted())return;
+                AgentRelay.Reply reply=null;
+                if(nano==null&&cloudAllowed)try{reply=AgentRelay.ask(endpoint,token,request,context,language);}catch(Exception|OutOfMemoryError ignored){}
+                if(Thread.currentThread().isInterrupted())return;
+                final AgentIntelligence.Reply localModel=nano;
                 final AgentRelay.Reply response=reply;
                 runOnUiThread(()->{
                     if(!AgentSessionPolicy.validCallback(chat,activeChat==null?"":activeChat.id,generation==agentGeneration&&agentCloudBusy,agentForeground,isDestroyed()||isFinishing()))return;
                     relayRequest=null;cancelRelayRequest();agentCloudBusy=false;
-                    if(response==null){AgentIntelligence.Reply fallback=AgentIntelligence.offline(request,language,previous);appendAgent(false,fallback.text,fallback.action);}
+                    if(localModel!=null&&localModel.action==-1){appendAgent(false,localModel.text,-1);}
+                    else if(response==null){AgentIntelligence.Reply fallback=AgentIntelligence.offline(request,language,previous);appendAgent(false,fallback.text,fallback.action);}
                     else if(response.action>=0&&AgentIntelligence.maySuggest(request,response.action,previous)){
                         // Use the local canonical plan, not a model-authored execution claim.
                         appendAgent(false,AgentReplyLanguage.plan(language,response.action),response.action);
@@ -3769,6 +3778,7 @@ public final class MainActivity extends Activity {
         addSettingsGroup(body,"AI Agent",new String[][]{
             {"bot","Agent preferences",""},{"shield","Cleanup protection",""},{"history","Activity history",""}
         });
+        if(NanoAgentBridge.enabled()&&(getApplicationInfo().flags&android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0){add(body,txt("On-device AI preview · availability checked on request; no automatic model download.",12,GRAY,400),-1,-2);space(body,8);}
         if((getApplicationInfo().flags&android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0){scanButton(body,relayToken.isEmpty()?"Connect AI (private test)":"Disconnect AI",false,()->{if(agentBusy())return;if(!relayToken.isEmpty()){relayEndpoint="";relayToken="";folderToast("AI disconnected");openSettings();}else configureAgentRelay();});space(body,12);}
         addSettingsGroup(body,"Privacy & security",new String[][]{
             {"lock","App permissions",""},{"shield","Privacy & data",""}

@@ -56,3 +56,18 @@ jobs:
             app/build/outputs/apk/debug/*.apk
             app/build/reports/lint-results-debug.*
           if-no-files-found: warn
+
+  nano-preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Android SDK
+        run: bash scripts/install-ci-android-sdk.sh
+      - name: Compile optional Gemini Nano preview (not runtime proof)
+        run: bash gradlew --no-daemon -PclenovaNano=true :app:assembleDebug
