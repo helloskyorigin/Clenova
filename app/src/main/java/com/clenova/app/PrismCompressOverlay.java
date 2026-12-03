@@ -25,14 +25,15 @@ final class PrismCompressOverlay extends FrameLayout {
         glow=new Glow(context);addView(glow,new LayoutParams(-1,-1));
     }
     void start(){
-        if(!motion||target==null)return;stop(false);
+        if(!motion||!UiKit.motionAllowed(getContext())||target==null||animator!=null)return;
         animator=ValueAnimator.ofFloat(0f,1f);animator.setDuration(1800);animator.setRepeatMode(ValueAnimator.REVERSE);animator.setRepeatCount(ValueAnimator.INFINITE);
         animator.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
         animator.addUpdateListener(a->{float t=(float)a.getAnimatedValue();scale=1-.12f*(float)Math.sin(Math.PI*t*.8);apply(t,.30f+.55f*t);});animator.start();
     }
     private void apply(float phase,float strength){if(target!=null){target.setScaleX(originalScaleX*scale);target.setScaleY(originalScaleY*scale);}glow.phase=phase;glow.strength=strength;glow.invalidate();}
     void finish(Runnable done){
-        stop(false);if(!motion||!isAttachedToWindow()||target==null){restore();done.run();return;}
+        if(completion!=null)return;
+        stop(false);if(!motion||!UiKit.motionAllowed(getContext())||!isAttachedToWindow()||target==null){restore();done.run();return;}
         completion=done;final float initial=scale;final float phase=glow.phase,strength=glow.strength;
         animator=ValueAnimator.ofFloat(0f,1f);animator.setDuration(360);animator.setInterpolator(new android.view.animation.DecelerateInterpolator());
         animator.addUpdateListener(a->{float t=(float)a.getAnimatedValue();scale=initial+(1-initial)*t;apply(phase+(1-phase)*t,strength*(1-t));});

@@ -3903,23 +3903,26 @@ public final class MainActivity extends Activity {
             public boolean onTouch(View view,android.view.MotionEvent event){
                 switch(event.getActionMasked()){
                     case android.view.MotionEvent.ACTION_DOWN:
-                        sheet.animate().cancel();start=event.getRawY();dragging=true;return true;
+                        sheet.animate().cancel();sheet.setAlpha(1f);sheet.setTranslationY(0f);start=event.getRawY();dragging=true;return true;
                     case android.view.MotionEvent.ACTION_MOVE:
                         if(dragging)sheet.setTranslationY(Math.max(0,event.getRawY()-start));return true;
                     case android.view.MotionEvent.ACTION_UP:
                         dragging=false;
                         if(sheet.getTranslationY()>dp(72)){
-                            sheet.animate().translationY(sheet.getHeight()).setDuration(150).withEndAction(dialog::dismiss).start();
-                        }else if(Math.abs(event.getRawY()-start)<dp(8)){view.performClick();}else sheet.animate().translationY(0).setDuration(160).start();
+                            if(navigationMotion())sheet.animate().translationY(sheet.getHeight()).setDuration(UiPolish.SHEET_CLOSE_MS).setInterpolator(UiKit.exitMotion()).withEndAction(dialog::dismiss).start();else dialog.dismiss();
+                        }else if(Math.abs(event.getRawY()-start)<dp(8)){view.performClick();}else {if(navigationMotion())sheet.animate().translationY(0).setDuration(UiPolish.FAST_MOTION_MS).setInterpolator(UiKit.enterMotion()).start();else sheet.setTranslationY(0);}
                         return true;
                     case android.view.MotionEvent.ACTION_CANCEL:
-                        dragging=false;sheet.animate().translationY(0).setDuration(160).start();return true;
+                        dragging=false;{if(navigationMotion())sheet.animate().translationY(0).setDuration(UiPolish.FAST_MOTION_MS).setInterpolator(UiKit.enterMotion()).start();else sheet.setTranslationY(0);}return true;
                     default:return true;
                 }
             }
         });
         dialog.setContentView(sheet);
         dialog.setOnDismissListener(d->{sheet.animate().cancel();if(ratingDialog==dialog)ratingDialog=null;});
+        if(dialog.getWindow()!=null)dialog.getWindow().setWindowAnimations(0);
+        final boolean animateRating=navigationMotion();
+        if(animateRating)sheet.setAlpha(0f);
         dialog.show();
         android.view.Window window=dialog.getWindow();
         if(window!=null){
@@ -3935,11 +3938,15 @@ public final class MainActivity extends Activity {
             if(scroll.getMeasuredHeight()>maxHeight)scroll.getLayoutParams().height=maxHeight;
             scroll.requestLayout();
         }
-        if(!ValueAnimator.areAnimatorsEnabled())return;
-        sheet.setAlpha(0f);sheet.post(()->{
-            if(!dialog.isShowing())return;
-            sheet.setTranslationY(Math.min(sheet.getHeight(),dp(240)));
-            sheet.animate().alpha(1f).translationY(0).setDuration(240).setInterpolator(new DecelerateInterpolator()).start();
+        if(!animateRating)return;
+        sheet.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener(){
+            @Override public boolean onPreDraw(){
+                if(sheet.getViewTreeObserver().isAlive())sheet.getViewTreeObserver().removeOnPreDrawListener(this);
+                if(!dialog.isShowing())return true;
+                if(!navigationMotion()||sheet.getAlpha()==1f){sheet.setAlpha(1f);sheet.setTranslationY(0f);return true;}
+                sheet.setTranslationY(Math.min(sheet.getHeight(),dp(240)));
+                sheet.animate().alpha(1f).translationY(0f).setDuration(UiPolish.STANDARD_MOTION_MS).setInterpolator(UiKit.enterMotion()).start();return true;
+            }
         });
     }
     private final class RatingStar extends View{
@@ -5712,15 +5719,14 @@ public final class MainActivity extends Activity {
     private int currentDashboard(){return NavigationPresentation.selected(toolsVisible,agentVisible,cleanVisible);}
     private int navHeight(){return dp(NavigationPresentation.height(getResources().getConfiguration().fontScale));}
     private boolean navigationMotion(){
-        android.view.accessibility.AccessibilityManager a=getSystemService(android.view.accessibility.AccessibilityManager.class);
-        return NavigationPresentation.motion(ValueAnimator.areAnimatorsEnabled(),a!=null&&a.isTouchExplorationEnabled());
+        return UiKit.motionAllowed(this);
     }
     private void animateDashboardBody(View body){
         if(body==null)return;
         body.animate().cancel();body.setAlpha(1f);body.setTranslationY(0f);
         if(!navigationMotion())return;
         body.setAlpha(.94f);body.setTranslationY(dp(3));
-        body.animate().alpha(1f).translationY(0f).setDuration(UiPolish.FAST_MOTION_MS).start();
+        body.animate().alpha(1f).translationY(0f).setDuration(UiPolish.FAST_MOTION_MS).setInterpolator(UiKit.enterMotion()).start();
     }
     private void animateTabContent(){
         android.view.ViewGroup content=findViewById(android.R.id.content);

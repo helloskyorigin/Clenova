@@ -41,7 +41,7 @@ final class AgentSmartSheet extends Dialog {
         panel=new LinearLayout(activity){@Override public boolean onInterceptTouchEvent(MotionEvent e){return workspaceLocked||entering||closing||super.onInterceptTouchEvent(e);}@Override public boolean onTouchEvent(MotionEvent e){return workspaceLocked||entering||closing||super.onTouchEvent(e);}@Override public boolean dispatchKeyEvent(KeyEvent e){return workspaceLocked||entering||closing||super.dispatchKeyEvent(e);}};panel.setOrientation(LinearLayout.VERTICAL);panel.setClickable(true);
         GradientDrawable shell=new GradientDrawable();shell.setColor(colors.card);float radius=dp(UiPolish.SHEET_RADIUS);shell.setCornerRadii(new float[]{radius,radius,radius,radius,0,0,0,0});panel.setBackground(shell);panel.setPadding(dp(UiPolish.SHEET_PAD),dp(2),dp(UiPolish.SHEET_PAD),dp(12));
         root.addView(panel,new FrameLayout.LayoutParams(-1,0,Gravity.BOTTOM));panel.setVisibility(View.INVISIBLE);shade.setAlpha(0f);
-        handle=new FrameLayout(activity);View bar=new View(activity);GradientDrawable barBg=new GradientDrawable();barBg.setColor(colors.muted);barBg.setCornerRadius(dp(4));bar.setBackground(barBg);bar.setAlpha(.5f);handle.addView(bar,new FrameLayout.LayoutParams(dp(38),dp(4),Gravity.CENTER));panel.addView(handle,new LinearLayout.LayoutParams(-1,dp(40)));
+        handle=new FrameLayout(activity);View bar=new View(activity);GradientDrawable barBg=new GradientDrawable();barBg.setColor(colors.muted);barBg.setCornerRadius(dp(4));bar.setBackground(barBg);bar.setAlpha(.5f);handle.addView(bar,new FrameLayout.LayoutParams(dp(38),dp(4),Gravity.CENTER));panel.addView(handle,new LinearLayout.LayoutParams(-1,dp(UiPolish.ICON_TARGET)));
         handle.setContentDescription(expanded?collapseLabel:expandLabel);handle.setFocusable(true);handle.setOnClickListener(v->{if(canInteract()&&animation==null)snap(!this.expanded,true);});
         header=new LinearLayout(activity);header.setGravity(Gravity.CENTER_VERTICAL);
         heading=new TextView(activity);heading.setText(title);if(android.os.Build.VERSION.SDK_INT>=28)heading.setAccessibilityHeading(true);UiKit.typography(heading,19,colors.ink,700);header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
@@ -59,8 +59,7 @@ final class AgentSmartSheet extends Dialog {
                 case MotionEvent.ACTION_MOVE:
                     if(!touchActive)return true;
                     float dy=e.getRawY()-startY,dx=e.getRawX()-startX;
-                    if(!dragging&&Math.abs(dx)>touchSlop&&Math.abs(dx)>Math.abs(dy)){touchActive=false;snap(expanded,true);return true;}
-                    if(!dragging&&Math.abs(dy)>touchSlop)dragging=true;
+                    if(!dragging){int gesture=SmartSheetPolicy.gesture(dx,dy,touchSlop);if(gesture<0){touchActive=false;snap(expanded,true);return true;}dragging=gesture>0;}
                     if(dragging)setHeight(SmartSheetPolicy.dragHeight(startHeight,dy,dp(100),fullHeight()));
                     return true;
                 case MotionEvent.ACTION_UP:
@@ -108,7 +107,7 @@ final class AgentSmartSheet extends Dialog {
     private void updateLabels(String up,String down,View handle){if(fullScreen)return;String label=expanded?down:up;handle.setContentDescription(label);expand.setContentDescription(label);expand.setText(expanded?"⌄":"⌃");}
     private TextView control(Activity a,String label,UiPolish.Palette colors){TextView v=new TextView(a);v.setText(label);UiKit.typography(v,24,colors.muted,500);v.setGravity(Gravity.CENTER);v.setFocusable(true);return v;}
     private int dp(float n){return Math.round(n*density);}
-    private boolean motionAllowed(){return motion&&ValueAnimator.areAnimatorsEnabled();}
+    private boolean motionAllowed(){return motion&&UiKit.motionAllowed(activity);}
     private boolean canInteract(){return opened&&!entering&&!closing&&!dispatchingBack&&!workspaceLocked&&blockingOverlay==null;}
     private int currentHeight(){return Math.max(0,panel.getLayoutParams().height);}
     private int targetHeight(boolean full){
@@ -126,7 +125,7 @@ final class AgentSmartSheet extends Dialog {
     private void animateOffset(float from,float to,float shadeFrom,float shadeTo,int duration,Runnable done){
         cancelAnimation();
         ValueAnimator next=ValueAnimator.ofFloat(0f,1f);animation=next;next.setDuration(duration);
-        next.setInterpolator(new android.view.animation.DecelerateInterpolator(1.5f));
+        next.setInterpolator(to>from?UiKit.exitMotion():UiKit.enterMotion());
         next.addUpdateListener(a->{float fraction=(float)a.getAnimatedValue();panel.setTranslationY(from+(to-from)*fraction);shade.setAlpha(shadeFrom+(shadeTo-shadeFrom)*fraction);});
         next.addListener(new android.animation.AnimatorListenerAdapter(){@Override public void onAnimationEnd(android.animation.Animator a){if(animation!=next)return;animation=null;done.run();}});
         next.start();
@@ -217,7 +216,7 @@ final class AgentSmartSheet extends Dialog {
         if(!motionAllowed()||!animate||start==end){setHeight(end);return;}
         ValueAnimator next=ValueAnimator.ofInt(start,end);animation=next;
         next.setDuration(SmartSheetPolicy.duration(Math.abs(end-start),fullHeight()));
-        next.setInterpolator(new android.view.animation.DecelerateInterpolator(1.5f));
+        next.setInterpolator(UiKit.enterMotion());
         next.addUpdateListener(a->setHeight((int)a.getAnimatedValue()));
         next.addListener(new android.animation.AnimatorListenerAdapter(){@Override public void onAnimationEnd(android.animation.Animator a){if(animation==next){animation=null;setHeight(end);}}});
         next.start();

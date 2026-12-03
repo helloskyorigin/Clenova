@@ -23,6 +23,14 @@ final class SmartSheetPolicy {
         if(distance<=0||travel<=0)return 0;
         return Math.max(110,Math.min(260,Math.round(260f*Math.min(1f,distance/(float)travel))));
     }
+    /** Distinguish vertical drag from horizontal/diagonal movement before claiming a gesture. */
+    static int gesture(float dx,float dy,float slop){
+        if(!Float.isFinite(dx)||!Float.isFinite(dy))return -1;
+        float x=Math.abs(dx),y=Math.abs(dy),s=Math.max(1f,slop);
+        if(x<=s&&y<=s)return 0;
+        if(x>y)return -1;
+        return y>s?1:0;
+    }
     static int target(boolean expanded,float delta,float threshold){
         if(!Float.isFinite(delta)||Math.abs(delta)<Math.max(1f,threshold))return expanded?2:1;
         return delta<0?2:expanded?1:0;

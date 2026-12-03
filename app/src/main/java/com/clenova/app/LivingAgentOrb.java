@@ -58,7 +58,7 @@ final class LivingAgentOrb extends View {
     }
     void setState(int next){
         if(!AgentOrbState.valid(next)||next==state)return;
-        previous=state;state=next;blend=animated&&ValueAnimator.areAnimatorsEnabled()?0:1;
+        previous=state;state=next;blend=motionAllowed()?0:1;
         if(blend==1)speed=AgentOrbState.SPEED[state];invalidate();updateClock();
     }
     @Override protected void onAttachedToWindow(){super.onAttachedToWindow();if(accessibility!=null)accessibility.addTouchExplorationStateChangeListener(touchMotion);updateClock();}

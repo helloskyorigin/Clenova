@@ -13,30 +13,34 @@ final class FluidCompressOverlay extends FrameLayout {
     private final Energy energy;
     private final View preview;
     private final boolean aurora,lowMotion;
+    private final float originalScaleX,originalScaleY;
+    private long lastFrame;
     private ValueAnimator motion;
     private Runnable completion;
     FluidCompressOverlay(Context c,View target){
         this(c,target,false);
     }
     FluidCompressOverlay(Context c,View target,boolean auroraWaves){
-        super(c);preview=target;aurora=auroraWaves;android.app.ActivityManager am=(android.app.ActivityManager)c.getSystemService(Context.ACTIVITY_SERVICE);lowMotion=(am!=null&&am.isLowRamDevice())||Runtime.getRuntime().maxMemory()<=96L*1024*1024;setClickable(false);setFocusable(false);
+        super(c);preview=target;originalScaleX=target==null?1f:target.getScaleX();originalScaleY=target==null?1f:target.getScaleY();aurora=auroraWaves;android.app.ActivityManager am=(android.app.ActivityManager)c.getSystemService(Context.ACTIVITY_SERVICE);lowMotion=(am!=null&&am.isLowRamDevice())||Runtime.getRuntime().maxMemory()<=96L*1024*1024;setClickable(false);setFocusable(false);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         energy=new Energy(c);addView(energy,new LayoutParams(-1,-1));
     }
     private float dp(float x){return x*getResources().getDisplayMetrics().density;}
     void start(){
-        if(!ValueAnimator.areAnimatorsEnabled())return;
+        if(motion!=null||!UiKit.motionAllowed(getContext()))return;
+        lastFrame=0;
         motion=ValueAnimator.ofFloat(0,1);motion.setDuration(aurora?3600:1800);motion.setRepeatCount(ValueAnimator.INFINITE);motion.setInterpolator(new android.view.animation.LinearInterpolator());
-        motion.addUpdateListener(a->{energy.phase=(Float)a.getAnimatedValue();energy.strength=1;energy.invalidate();if(preview!=null){float pulse=1-(aurora?.012f:.035f)*(float)Math.sin(Math.PI*energy.phase);preview.setScaleX(pulse);preview.setScaleY(pulse);}});motion.start();
+        motion.addUpdateListener(a->{long now=android.os.SystemClock.uptimeMillis();if(lowMotion&&now-lastFrame<30)return;lastFrame=now;energy.phase=(Float)a.getAnimatedValue();energy.strength=1;energy.invalidate();if(preview!=null){float pulse=1-(aurora?.012f:.035f)*(float)Math.sin(Math.PI*energy.phase);preview.setScaleX(originalScaleX*pulse);preview.setScaleY(originalScaleY*pulse);}});motion.start();
     }
     void finish(Runnable done){
+        if(completion!=null)return;
         final float lastPhase=energy.phase;
-        stopMotion();if(!isAttachedToWindow()||!ValueAnimator.areAnimatorsEnabled()){done.run();return;}
+        stopMotion();if(!isAttachedToWindow()||!UiKit.motionAllowed(getContext())){done.run();return;}
         completion=done;motion=ValueAnimator.ofFloat(0,1);motion.setDuration(aurora?600:420);motion.addUpdateListener(a->{float t=(Float)a.getAnimatedValue();energy.phase=aurora?lastPhase+t/6f:.65f+t*.35f;energy.strength=1-t;energy.invalidate();});
         motion.addListener(new android.animation.AnimatorListenerAdapter(){@Override public void onAnimationEnd(android.animation.Animator a){Runnable callback=completion;completion=null;motion=null;if(callback!=null&&isAttachedToWindow())callback.run();}});
         performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);motion.start();
     }
-    private void stopMotion(){completion=null;if(motion!=null){motion.removeAllListeners();motion.cancel();motion=null;}if(preview!=null){preview.setScaleX(1);preview.setScaleY(1);}energy.strength=0;energy.invalidate();}
+    private void stopMotion(){completion=null;if(motion!=null){motion.removeAllListeners();motion.removeAllUpdateListeners();motion.cancel();motion=null;}if(preview!=null){preview.setScaleX(originalScaleX);preview.setScaleY(originalScaleY);}energy.strength=0;energy.invalidate();}
     void dispose(){stopMotion();if(getParent() instanceof ViewGroup)((ViewGroup)getParent()).removeView(this);}
     @Override protected void onDetachedFromWindow(){stopMotion();super.onDetachedFromWindow();}
     private final class Energy extends View {

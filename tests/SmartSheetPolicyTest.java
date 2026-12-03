@@ -17,6 +17,7 @@ public final class SmartSheetPolicyTest{
    ||SmartSheetPolicy.workspaceExpanded(true,false,true,Boolean.FALSE)
    ||!SmartSheetPolicy.workspaceExpanded(false,false,true,Boolean.TRUE)
    ||SmartSheetPolicy.workspaceExpanded(false,true,false,null))throw new AssertionError("workspace detent and Back restoration");
+  if(SmartSheetPolicy.gesture(3,4,8)!=0||SmartSheetPolicy.gesture(20,4,8)!=-1||SmartSheetPolicy.gesture(4,-20,8)!=1||SmartSheetPolicy.gesture(Float.NaN,20,8)!=-1||SmartSheetPolicy.gesture(4,8,8)!=0)throw new AssertionError("gesture axis arbitration");
   System.out.println("Smart Sheet detents, gestures and timing passed");
  }
 }

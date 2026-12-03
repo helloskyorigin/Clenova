@@ -29,6 +29,12 @@ final class UiKit {
         window.getDecorView().setSystemUiVisibility((dark?0:android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR)|(dark||Build.VERSION.SDK_INT<27?0:android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR));
         if(Build.VERSION.SDK_INT>=30&&window.getInsetsController()!=null)window.getInsetsController().show(android.view.WindowInsets.Type.statusBars());
     }
+    static boolean motionAllowed(Context c){
+        android.view.accessibility.AccessibilityManager a=c.getSystemService(android.view.accessibility.AccessibilityManager.class);
+        return NavigationPresentation.motion(android.animation.ValueAnimator.areAnimatorsEnabled(),a!=null&&a.isTouchExplorationEnabled());
+    }
+    static android.view.animation.Interpolator enterMotion(){return new android.view.animation.PathInterpolator(.16f,1f,.30f,1f);}
+    static android.view.animation.Interpolator exitMotion(){return new android.view.animation.PathInterpolator(.40f,0f,1f,1f);}
     static boolean dark(Context c,String preference){
         return UiPolish.dark(preference,(c.getResources().getConfiguration().uiMode&Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES);
     }
