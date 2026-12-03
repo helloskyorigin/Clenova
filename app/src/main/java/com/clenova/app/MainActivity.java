@@ -3130,7 +3130,14 @@ public final class MainActivity extends Activity {
         intent.addCategory(android.content.Intent.CATEGORY_OPENABLE);intent.setType("*/*");
         intent.putExtra(android.content.Intent.EXTRA_ALLOW_MULTIPLE,true);
         intent.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION|android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-        if(!largeFilesMode&&android.os.Build.VERSION.SDK_INT>=26)intent.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI,android.net.Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADownload"));
+        if(android.os.Build.VERSION.SDK_INT>=26){
+            android.net.Uri start=null;
+            if(largeFilesMode&&manualLargeFolder!=null)try{
+                if(android.provider.DocumentsContract.isTreeUri(manualLargeFolder)&&hasManualReadGrant(manualLargeFolder))start=android.provider.DocumentsContract.buildDocumentUriUsingTree(manualLargeFolder,android.provider.DocumentsContract.getTreeDocumentId(manualLargeFolder));
+            }catch(RuntimeException ignored){}
+            if(start==null)start=android.provider.DocumentsContract.buildDocumentUri(DownloadFiles.EXTERNAL,largeFilesMode?"primary:Documents":"primary:Download");
+            intent.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI,start);
+        }
         try{downloadsPicking=true;startActivityForResult(intent,PICK_DOWNLOAD_FILES);}catch(RuntimeException e){downloadsPicking=false;folderToast("File picker unavailable");}
     }
     private void pickLargeFolder(){
