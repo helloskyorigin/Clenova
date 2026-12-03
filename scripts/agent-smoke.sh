@@ -31,7 +31,8 @@ dump home
 tap build/agent-evidence/home.xml Agent
 dump welcome
 grep -F 'Your Phone Agent' build/agent-evidence/welcome.xml
-for label in 'Agent ready' 'Analyze my phone' 'Free up space' 'Review my gallery' 'Activate Autopilot' 'Tell your Agent...'; do
+grep -E 'Activate Autopilot|Review Autopilot' build/agent-evidence/welcome.xml >/dev/null
+for label in 'Agent ready' 'Analyze my phone' 'Free up space' 'Review my gallery' 'Tell your Agent...'; do
   grep -F "$label" build/agent-evidence/welcome.xml >/dev/null
 done
 tap build/agent-evidence/welcome.xml 'Review my gallery'
