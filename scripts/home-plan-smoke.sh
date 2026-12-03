@@ -62,7 +62,7 @@ wait_label(){
     fi
     sleep 1
   done
-  echo "Missing $2" >&2; return 1
+  echo "Missing $2 in $1" >&2; cat "build/home-plan-evidence/$1.xml" >&2; return 1
 }
 wait_label home 'Review plan'
 tap home 'Review plan'
@@ -81,7 +81,7 @@ assert any(n.get('text')=='1 selected' for n in nodes), 'Expected exactly one se
 PY
 tap selected 'Save selection'
 wait_label saved 'Review &amp; approve'
-grep -F '1 selected' build/home-plan-evidence/saved.xml
+grep -F '1 files selected' build/home-plan-evidence/saved.xml
 tap saved 'Review & approve'
 wait_label approval 'Final review'
 grep -F '1 files selected' build/home-plan-evidence/approval.xml
@@ -122,7 +122,7 @@ qa_deny_native_trash "build/home-plan-evidence/plan_native_consent.xml"
 wait_label returned_approval 'Final review'
 tap returned_approval 'Back to cleanup plan'
 wait_label cancelled 'Review &amp; approve'
-grep -F '1 selected' build/home-plan-evidence/cancelled.xml
+grep -F '1 files selected' build/home-plan-evidence/cancelled.xml
 # Read-only safety check: both fixtures still exist.
 adb shell test -f "$fixture/clenova-qa-a.png"
 adb shell test -f "$fixture/clenova-qa-b.png"
@@ -237,6 +237,7 @@ for attempt in $(seq 1 30); do
 done
 grep -q clenova-plan-c.png <<<"$rows"; grep -q clenova-plan-d.png <<<"$rows"
 adb shell am start -W -n "$pkg/.MainActivity" >/dev/null
+qa_phone_overview combined-plan
 wait_label combined_home 'Review plan'
 tap combined_home 'Review plan'
 wait_label combined_plan 'Duplicate photos'
