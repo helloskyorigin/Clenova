@@ -1742,7 +1742,13 @@ public final class MainActivity extends Activity {
         badge.addView(new Glyph(this,glyph,BLUE),new FrameLayout.LayoutParams(dp(24),dp(24),Gravity.CENTER));return badge;
     }
     private void styleToolsAction(View tile,String label,Runnable action){
-        tap(tile,dark?0xff171b23:WHITE,18,action);tile.setContentDescription(tr(label));markNavigationRole(tile);
+        tap(tile,dark?0xff171b23:WHITE,18,()->{
+            // Reject stale/double taps while the first tool owns a sheet, permission flow or external activity.
+            if(!toolsVisible||!overviewForeground||settingsVisible||isFinishing()||isDestroyed()
+                ||toolsActivityLaunching||duplicateSheet!=null||currentManualTool()>=0||requestingScan||runningScan!=null
+                ||downloadsPicking||downloadsBusy||unusedUninstallPending||dupTrashPending||verifyingCleanup)return;
+            action.run();
+        });tile.setContentDescription(tr(label));markNavigationRole(tile);
         // Native ripple plus a brief press scale; no delayed action, respects reduced motion.
         if(navigationMotion()){
             android.animation.StateListAnimator states=new android.animation.StateListAnimator();
@@ -1764,23 +1770,14 @@ public final class MainActivity extends Activity {
     // Landing-only phase: retain the working legacy cleanup entry and existing feature internals.
     private void openExistingCleanTool(int category){
         if(requestingScan||runningScan!=null||downloadsBusy||unusedUninstallPending||dupTrashPending||verifyingCleanup)return;
+        if(category<0||category>5)return;
         if(category==0){if(toolsScroll!=null)toolsScrollY=toolsScroll.getScrollY();manualDuplicates=true;duplicateSessionKeep.clear();scanResult=null;openRealDuplicates(false);return;}
         if(category==1){if(toolsScroll!=null)toolsScrollY=toolsScroll.getScrollY();manualSimilar=true;scanResult=null;openRealSimilar(false);return;}
         if(category==2){if(toolsScroll!=null)toolsScrollY=toolsScroll.getScrollY();manualVideos=true;scanResult=null;openRealVideos(false);return;}
         if(category==3){if(toolsScroll!=null)toolsScrollY=toolsScroll.getScrollY();manualShots=true;scanResult=null;openRealScreenshots(false);return;}
         if(category==4){if(toolsScroll!=null)toolsScrollY=toolsScroll.getScrollY();manualLargeFiles=true;openLargeFiles();return;}
         if(category==5){if(toolsScroll!=null)toolsScrollY=toolsScroll.getScrollY();manualUnused=true;openUnusedApps();return;}
-        int previousScroll=toolsScroll==null?toolsScrollY:toolsScroll.getScrollY();showClean();toolsScrollY=previousScroll;
-        switch(category){
-            case 0:manualDuplicates=true;openRealDuplicates(false);break;
-            case 1:manualSimilar=true;openRealSimilar(false);break;
-            case 2:manualVideos=true;openRealVideos(false);break;
-            case 3:manualShots=true;openRealScreenshots(false);break;
-            case 4:manualLargeFiles=true;openLargeFiles();break;
-            case 5:manualUnused=true;openUnusedApps();break;
-            case 6:manualLargeFiles=true;manualManageFiles=true;openFileManager(true,false);break;
-            default:break;
-        }
+
     }
 
     private LinearLayout cleanScreen(){
