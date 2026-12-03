@@ -27,5 +27,18 @@ final class HomePresentation {
         return Long.MAX_VALUE-first<c?Long.MAX_VALUE:first+c;
     }
     static int share(long total,long bytes){if(total<=0||bytes<0||bytes>total)return -1;return (int)Math.round(bytes*(double)BAR_MAX/total);}
+    static final int AGENT_OPEN=-1, AGENT_STORAGE=-2;
+    /** Only a fresh, measured category can become a suggested read-only Agent task. */
+    static int recommendedTask(boolean fresh,boolean storageKnown,long total,long free,boolean photos,boolean similar,boolean videos,long duplicates,long lookalikes,long largeVideos){
+        if(!fresh)return AGENT_OPEN;
+        long best=0;int task=AGENT_OPEN;
+        long[] bytes={duplicates,lookalikes,largeVideos};boolean[] checked={photos,photos&&similar,videos};int[] routes={1,7,5};
+        for(int i=0;i<bytes.length;i++)if(checked[i]&&bytes[i]>best){best=bytes[i];task=routes[i];}
+        if(task!=AGENT_OPEN)return task;
+        return storageKnown&&total>0&&free>=0&&free<=total&&free<=total/10?AGENT_STORAGE:AGENT_OPEN;
+    }
+    static boolean freshCandidates(boolean refreshing,boolean finished,boolean foreground,boolean available,int capturedMask,int currentMask,long capturedAt,long currentAt,String capturedRevision,String revision){
+        return !refreshing&&finished&&foreground&&available&&capturedMask==currentMask&&capturedAt>0&&capturedAt==currentAt&&capturedRevision!=null&&capturedRevision.equals(revision);
+    }
     private HomePresentation(){}
 }

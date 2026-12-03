@@ -720,7 +720,7 @@ public final class MainActivity extends Activity {
     }
     /** Approved premium Home: storage first, inline Autopilot and real review evidence. */
     private final class HomeDashboard extends LinearLayout {
-        private final TextView mode,used,total,free,lastChecked,amount,detail,action;
+        private final TextView mode,used,total,free,lastChecked,amount,detail,action,recommendation,agentShortcutLabel;
         private final View dot;
         private final HomeStorageVisual ring;
         private final TextView[] counts=new TextView[3],sizes=new TextView[3];
@@ -768,7 +768,7 @@ public final class MainActivity extends Activity {
             lastChecked=txt("",11,soft,400);add(storage,lastChecked,-1,-2);add(body,storage,-1,-2);space(body,16);
 
             LinearLayout heading=row(),headingCopy=column();add(headingCopy,txt("Reclaim your space.",21,INK,700),-1,-2);space(headingCopy,3);
-            add(headingCopy,txt("Recommended by your Agent",12,GRAY,400),-1,-2);weight(heading,headingCopy);
+            recommendation=txt("Recommended by your Agent",12,GRAY,500);add(headingCopy,recommendation,-1,-2);weight(heading,headingCopy);
             add(heading,new LivingAgentOrb(MainActivity.this,AgentOrbState.IDLE,true),dp(46),dp(46));add(body,heading,-1,-2);space(body,10);
             LinearLayout plan=column();plan.setBackground(round(BG,UiPolish.CARD_RADIUS));pad(plan,13,12);
             LinearLayout summary=row(),summaryCopy=column();amount=txt("",30,INK,700);add(summaryCopy,amount,-1,-2);space(summaryCopy,3);
@@ -785,6 +785,10 @@ public final class MainActivity extends Activity {
                 sizes[i]=txt("",13,INK,700);sizes[i].setGravity(Gravity.END);add(line,sizes[i],-2,-2);
                 line.setBackground(round(BG,12));add(plan,line,-1,-2);
             }
+            space(plan,8);LinearLayout agentLink=row();agentLink.setMinimumHeight(dp(UiPolish.ICON_TARGET));agentLink.setPadding(dp(10),dp(7),dp(10),dp(7));
+            add(agentLink,new Glyph(MainActivity.this,"sparkles",BLUE),dp(21),dp(21));gap(agentLink,9);
+            agentShortcutLabel=txt("Ask Agent",14,BLUE,600);weight(agentLink,agentShortcutLabel);add(agentLink,new Glyph(MainActivity.this,"chevron",BLUE),dp(17),dp(17));
+            tap(agentLink,WHITE,UiPolish.CARD_RADIUS,this::openRecommendedAgent);markNavigationRole(agentLink);add(plan,agentLink,-1,-2);
             add(body,plan,-1,-2);
             space(body,9);LinearLayout privacy=row();privacy.setGravity(Gravity.CENTER);add(privacy,new Glyph(MainActivity.this,"shield",GRAY),dp(14),dp(14));gap(privacy,5);
             TextView assurance=txt("Nothing removed without your approval.",11,GRAY,400);assurance.setGravity(Gravity.CENTER);add(privacy,assurance,-2,-2);add(body,privacy,-1,-2);
@@ -827,6 +831,21 @@ public final class MainActivity extends Activity {
                 });
             },"Clenova-home-live-inventory").start();
         }
+        private boolean currentCandidates(DeviceOverview.Snapshot data){
+            return HomePresentation.freshCandidates(overviewRefreshing,data.finished,overviewForeground,liveCandidates!=null,liveMask,ToolAccess.mediaMask(MainActivity.this),liveChecked,data.checked,liveRevision,AutopilotScheduler.revision(MainActivity.this));
+        }
+        private int recommendedAgentTask(DeviceOverview.Snapshot data){
+            SmartMediaScan.Result found=currentCandidates(data)?liveCandidates:null;
+            return HomePresentation.recommendedTask(!overviewRefreshing&&data.finished&&overviewForeground,data.storageKnown(),data.total,data.free,found!=null&&found.imagesScanned,found!=null&&found.similarScanned,found!=null&&found.videosScanned,found==null?0:found.bytes(SmartMediaScan.DUPLICATES),found==null?0:found.bytes(SmartMediaScan.SIMILAR),found==null?0:found.bytes(SmartMediaScan.VIDEOS));
+        }
+        private void openRecommendedAgent(){
+            if(!isAttachedToWindow()||dashboardView!=this||!overviewForeground||homePlanSheet!=null||storageSheet!=null||autopilotSheet!=null)return;
+            final int task=recommendedAgentTask(overview());
+            switchDashboard(NavigationPresentation.AGENT);
+            if(!agentVisible||!agentForeground||agentBusy())return;
+            if(task==HomePresentation.AGENT_STORAGE)submitAgentCommand("Check my storage");
+            else if(task>=0){openAgentTask(task,AgentActions.TITLES[task]);startAgentTask(task);}
+        }
         void refresh(){
             boolean enabled=prefs.autopilot(),scheduled=enabled&&AutopilotScheduler.scheduled(MainActivity.this)&&AutopilotScheduler.eligible(MainActivity.this,prefs)!=0;
             mode.setText(tr(!enabled?"Autopilot paused":scheduled?"Autopilot active":"Autopilot pending"));mode.setTextColor(scheduled?GREEN:GRAY);dot.setBackground(round(scheduled?GREEN:GRAY,5));
@@ -834,20 +853,27 @@ public final class MainActivity extends Activity {
             used.setText(known?DeviceOverview.format(capacity.used()):tr(data.finished?"Unavailable":"Checking…"));
             total.setText(known?tr("of")+" "+DeviceOverview.format(capacity.total)+" "+tr("used"):"");
             free.setText(known?DeviceOverview.format(capacity.free)+" "+tr("available"):"");
-            lastChecked.setText(tr(overviewStatus(data)));
+            lastChecked.setText(tr(overviewStatus(data))+(!overviewRefreshing&&data.finished&&data.checked>0?" · "+java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(new java.util.Date(data.checked)):""));
             ring.update(capacity);
             if(!overviewRefreshing)refreshLiveCandidates(data);
-            boolean current=!overviewRefreshing&&liveCandidates!=null&&liveMask==ToolAccess.mediaMask(MainActivity.this)&&liveChecked==data.checked&&liveRevision.equals(AutopilotScheduler.revision(MainActivity.this));
+            boolean current=currentCandidates(data);
             SmartMediaScan.Result candidates=current?liveCandidates:null;
             if(candidates!=null){
-                amount.setText(scanBytes(HomePresentation.sumCandidateBytes(candidates.bytes(0),candidates.bytes(3),candidates.bytes(1))));
-                detail.setText(tr(candidates.partial||candidates.limited?"Observed candidates · Partial check":"Potential cleanup · Review required"));
+                long potential=HomePresentation.sumCandidateBytes(candidates.bytes(0),candidates.bytes(3),candidates.bytes(1));
+                boolean partial=candidates.partial||candidates.limited||!candidates.imagesScanned||!candidates.similarScanned||!candidates.videosScanned;
+                amount.setText(potential>0?scanBytes(potential):tr(partial?"No items in checked media":"No cleanup candidates"));
+                detail.setText(tr(potential>0?(partial?"Observed candidates · Partial check":"Potential cleanup · Review required"):(partial?"Partial check":"Checked media has no cleanup candidates.")));
             }else{
                 boolean access=SmartMediaScan.hasPhotoAccess(MainActivity.this)||SmartMediaScan.hasVideoAccess(MainActivity.this);
-                amount.setText(tr(!access?"Media access needed":liveFailed?"Review available":"Checking…"));
+                amount.setText(tr(!access?"Media access needed":liveFailed?"Check incomplete":"Checking…"));
                 detail.setText(tr(!access?"Allow media access to find cleanup candidates.":liveFailed?"Automatic check incomplete. Start a fresh review.":"Checking accessible media on your device."));
             }
+            int task=recommendedAgentTask(data);
+            String reason=task==1?"Start with duplicate photos":task==7?"Start with similar photos":task==5?"Start with large videos":task==HomePresentation.AGENT_STORAGE?"Storage is running low":"Recommended by your Agent";
+            String shortcut=task==1?"Review duplicates with Agent":task==7?"Review similar photos with Agent":task==5?"Review large videos with Agent":task==HomePresentation.AGENT_STORAGE?"Check storage with Agent":"Ask Agent";
+            recommendation.setText(tr(reason));agentShortcutLabel.setText(tr(shortcut));
             for(int i=0;i<3;i++){
+                images[i].setVisibility(current?View.VISIBLE:View.INVISIBLE);
                 boolean checked=candidates!=null&&(i==2?candidates.videosScanned:i==1?candidates.similarScanned:candidates.imagesScanned);
                 boolean access=i==2?SmartMediaScan.hasVideoAccess(MainActivity.this):SmartMediaScan.hasPhotoAccess(MainActivity.this);
                 int count=checked?candidates.groups.get(categories[i]).size():0;

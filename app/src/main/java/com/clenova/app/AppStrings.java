@@ -5,6 +5,20 @@ import java.util.Map;
 final class AppStrings {
  private static final Map<String,String[]> TEXT=new HashMap<>();
  static {
+  TEXT.put("Ask Agent",new String[]{"एजेंट से पूछें","Pregunta al agente","Demander à l’agent","Agent fragen"});
+  TEXT.put("Start with duplicate photos",new String[]{"पहले डुप्लिकेट फ़ोटो देखें","Empieza por fotos duplicadas","Commencez par les doublons","Mit doppelten Fotos beginnen"});
+  TEXT.put("Start with similar photos",new String[]{"पहले मिलती-जुलती फ़ोटो देखें","Empieza por fotos similares","Commencez par les photos similaires","Mit ähnlichen Fotos beginnen"});
+  TEXT.put("Start with large videos",new String[]{"पहले बड़े वीडियो देखें","Empieza por vídeos grandes","Commencez par les grandes vidéos","Mit großen Videos beginnen"});
+  TEXT.put("Storage is running low",new String[]{"स्टोरेज कम है","Poco espacio disponible","Espace de stockage faible","Wenig Speicherplatz"});
+  TEXT.put("Review duplicates with Agent",new String[]{"एजेंट से डुप्लिकेट देखें","Revisar duplicados con el agente","Examiner les doublons avec l’agent","Duplikate mit Agent prüfen"});
+  TEXT.put("Review similar photos with Agent",new String[]{"एजेंट से मिलती-जुलती फ़ोटो देखें","Revisar fotos similares con el agente","Examiner les photos similaires avec l’agent","Ähnliche Fotos mit Agent prüfen"});
+  TEXT.put("Review large videos with Agent",new String[]{"एजेंट से बड़े वीडियो देखें","Revisar vídeos grandes con el agente","Examiner les grandes vidéos avec l’agent","Große Videos mit Agent prüfen"});
+  TEXT.put("Check storage with Agent",new String[]{"एजेंट से स्टोरेज जाँचें","Comprobar almacenamiento con el agente","Vérifier le stockage avec l’agent","Speicher mit Agent prüfen"});
+  TEXT.put("No cleanup candidates",new String[]{"सफ़ाई के लिए कोई आइटम नहीं","Sin elementos para limpiar","Aucun élément à nettoyer","Keine Elemente zum Bereinigen"});
+  TEXT.put("Checked media has no cleanup candidates.",new String[]{"जाँचे गए मीडिया में सफ़ाई के लिए कुछ नहीं मिला।","No se encontraron elementos para limpiar en los medios revisados.","Aucun élément à nettoyer dans les médias vérifiés.","Keine Elemente zum Bereinigen in geprüften Medien."});
+  TEXT.put("Check incomplete",new String[]{"जाँच अधूरी है","Comprobación incompleta","Vérification incomplète","Prüfung unvollständig"});
+  TEXT.put("Partial check",new String[]{"आंशिक जाँच","Comprobación parcial","Vérification partielle","Teilprüfung"});
+  TEXT.put("Recommended by your Agent",new String[]{"आपके एजेंट की सलाह","Recomendado por tu agente","Recommandé par votre agent","Von deinem Agent empfohlen"});
   TEXT.put("Search apps",new String[]{"ऐप खोजें","Buscar apps","Rechercher des apps","Apps suchen"});
   TEXT.put("Optimize",new String[]{"ऑप्टिमाइज़ करें","Optimizar","Optimiser","Optimieren"});
   TEXT.put("High",new String[]{"उच्च","Alta","Haute","Hoch"});

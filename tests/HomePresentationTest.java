@@ -36,6 +36,19 @@ public final class HomePresentationTest {
       ||!"Not checked".equals(HomePresentation.candidateStatus(true,false,false,false,true))
       ||!"No items in checked media".equals(HomePresentation.candidateStatus(true,true,true,true,false))
       ||!"No items".equals(HomePresentation.candidateStatus(true,true,true,false,false)))throw new AssertionError("Home scan coverage labels");
+        check(HomePresentation.recommendedTask(true,true,100,50,true,true,true,5,6,7)==5);
+        check(HomePresentation.recommendedTask(true,true,100,50,true,true,true,7,7,7)==1);
+        check(HomePresentation.recommendedTask(true,true,100,50,true,false,false,0,100,200)==HomePresentation.AGENT_OPEN);
+        check(HomePresentation.recommendedTask(false,true,100,0,true,true,true,1,2,3)==HomePresentation.AGENT_OPEN);
+        check(HomePresentation.recommendedTask(true,true,100,10,false,false,false,0,0,0)==HomePresentation.AGENT_STORAGE);
+        check(HomePresentation.recommendedTask(true,true,100,11,false,false,false,0,0,0)==HomePresentation.AGENT_OPEN);
+        check(HomePresentation.recommendedTask(true,false,100,0,false,false,false,0,0,0)==HomePresentation.AGENT_OPEN);
+        check(HomePresentation.freshCandidates(false,true,true,true,3,3,100,100,"r","r"));
+        check(!HomePresentation.freshCandidates(true,true,true,true,3,3,100,100,"r","r"));
+        check(!HomePresentation.freshCandidates(false,true,false,true,3,3,100,100,"r","r"));
+        check(!HomePresentation.freshCandidates(false,true,true,true,3,4,100,100,"r","r"));
+        check(!HomePresentation.freshCandidates(false,true,true,true,3,3,100,101,"r","r"));
+        check(!HomePresentation.freshCandidates(false,true,true,true,3,3,100,100,"r","s"));
         System.out.println("Home presentation: "+count+" assertions passed");
     }
 }
