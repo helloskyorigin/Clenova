@@ -31,3 +31,7 @@ Shared adaptive action toolbar and footer, compact preview controls, responsive 
 ## Ultimate Upgrade Phase 11 — Living Agent signature
 
 Agent core uses a red/blue dual-lobe glow, luminous rim, glass highlights and state-specific color intensity. Real work states and distinct amber approval / green verified success cues remain; color is never the sole signal. Existing Autopilot orb palette remains. All new shaders and geometry objects are allocated once, low-memory and idle frames are bounded, and reduced motion uses a static render. Agent welcome and work surfaces use larger core sizes on spacious screens, a compact status pill, consistent vertical suggestions and a focus-aware composer. Phase 10 default-build checked-exception mismatch fixed in disabled Nano bridge; optional SDK/runtime still requires independent verification. No new permissions, model behavior or cleanup authority.
+
+## Ultimate Upgrade Phase 12 — Smart Gallery
+
+A native, read-only search workspace with iOS-inspired large title, signature red/blue Agent orb, theme-aware search field, segmented media types, 100 MiB threshold, and bounded metadata result rows. Actual Android MediaStore thumbnails on supported API levels, unavailable/partial coverage disclosure, and read-only detail preview. Existing SAF file manager remains the authority for selected document browsing and mutations. No automatic organization, semantic image recognition, background index, cloud upload or extra permission. Physical-device and accessibility QA remain open.

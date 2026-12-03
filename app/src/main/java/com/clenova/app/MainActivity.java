@@ -1093,7 +1093,7 @@ public final class MainActivity extends Activity {
         add(body,agentSuggestion("storage_drive","Free up storage",0),-1,-2);space(body,7);
         add(body,agentSuggestion("images","Organize my photos",7),-1,-2);space(body,7);
         add(body,agentSuggestion("phone","Find unused apps",2),-1,-2);space(body,7);
-        add(body,agentSuggestion("sparkles","Check my storage",-1),-1,-2);
+        add(body,agentSuggestion("images","Search my gallery",-2),-1,-2);
     }
     private void addAgentComposer(LinearLayout root){
         LinearLayout composer=row();GradientDrawable inputShell=round(WHITE,26);inputShell.setStroke(dp(1),UiPolish.palette(dark).border);composer.setBackground(inputShell);pad(composer,11,6);
@@ -1116,7 +1116,7 @@ public final class MainActivity extends Activity {
         LinearLayout line=row();line.setMinimumHeight(dp(58));pad(line,13,9);
         FrameLayout badge=new FrameLayout(this);badge.setBackground(round(PALE,12));badge.addView(new Glyph(this,icon,BLUE),new FrameLayout.LayoutParams(dp(21),dp(21),Gravity.CENTER));add(line,badge,dp(36),dp(36));gap(line,11);
         TextView label=txt(title,15,INK,600);weight(line,label);gap(line,6);add(line,new Glyph(this,"chevron",GRAY),dp(15),dp(15));
-        tap(line,WHITE,UiPolish.CARD_RADIUS,()->{if(task<0)submitAgentCommand("Check my storage");else{openAgentTask(task,title);startAgentTask(task);}});line.setContentDescription(tr(title));markNavigationRole(line);return line;
+        tap(line,WHITE,UiPolish.CARD_RADIUS,()->{if(task==-2)submitAgentCommand("Search my gallery");else if(task<0)submitAgentCommand("Check my storage");else{openAgentTask(task,title);startAgentTask(task);}});line.setContentDescription(tr(title));markNavigationRole(line);return line;
     }
     private AgentChatStore.Message latestAgentRequest(){
         if(activeChat!=null)for(int i=activeChat.messages.size()-1;i>=0;i--)if(activeChat.messages.get(i).user)return activeChat.messages.get(i);
@@ -1373,6 +1373,15 @@ public final class MainActivity extends Activity {
         if(!agentForeground||!agentVisible||settingsVisible||isFinishing()||isDestroyed())return;
         expireAgentSession();if(agentBusy())return;String request=text.trim();if(request.isEmpty()||request.length()>600)return;agentDraft="";clearAgentRecovery();
         final String language=prefs.resolvedAgentLanguage();final int contextual=AgentIntelligence.contextQuestion(request);
+        SmartSearchPolicy.Query search=SmartSearchPolicy.command(request);
+        if(search!=null){
+            if(toolsActivityLaunching||!overviewForeground)return;
+            boolean fresh=activeChat==null;appendAgent(true,request,-1);agentTransition=fresh;agentVerifiedSuccess=false;agentContextExpanded=false;
+            agentLiveResult=null;agentResultChat="";scanResult=null;
+            appendAgent(false,tr(search.kind==SmartSearchPolicy.FILES?"Search in selected folders and files.":"Search accessible media by filename and size."),-1);showAgent();
+            android.content.Intent intent=search.kind==SmartSearchPolicy.FILES?new android.content.Intent(this,ManageFilesActivity.class).putExtra(ManageFilesActivity.EXTRA_SEARCH,search.text):new android.content.Intent(this,GallerySearchActivity.class).putExtra(GallerySearchActivity.EXTRA_QUERY,search.text).putExtra(GallerySearchActivity.EXTRA_KIND,search.kind);
+            toolsActivityLaunching=true;try{startActivity(intent);}catch(RuntimeException e){toolsActivityLaunching=false;appendAgent(false,tr("Tool unavailable"),-1);showAgent();}return;
+        }
         if(AgentIntelligence.contextReview(request)){
             boolean retain=agentResultCurrent(agentLiveResult)&&AgentIntelligence.freshContext(agentResultChecked,android.os.SystemClock.elapsedRealtime());
             SmartMediaScan.Result result=retain?agentLiveResult:null;boolean fresh=activeChat==null;agentContextExpanded=false;agentVerifiedSuccess=false;
@@ -1687,6 +1696,7 @@ public final class MainActivity extends Activity {
         LinearLayout fileCopy=column();add(fileCopy,txt("Manage files",14,INK,600),-1,-2);space(fileCopy,4);
         add(fileCopy,txt("Browse folders and files",12,GRAY,400),-1,-2);weight(files,fileCopy);gap(files,8);
         add(files,new Glyph(this,"chevron",GRAY),dp(17),dp(17));styleToolsAction(files,"Manage files",()->launchToolsActivity(ManageFilesActivity.class));add(body,files,-1,-2);
+        space(body,8);LinearLayout gallery=row();gallery.setPadding(dp(12),dp(12),dp(12),dp(12));gallery.setMinimumHeight(dp(74));add(gallery,toolsBadge("images",0,44),dp(44),dp(44));gap(gallery,12);LinearLayout galleryCopy=column();add(galleryCopy,txt("Smart gallery",14,INK,600),-1,-2);space(galleryCopy,4);add(galleryCopy,txt("Search accessible media by filename and size.",12,GRAY,400),-1,-2);weight(gallery,galleryCopy);add(gallery,new Glyph(this,"chevron",GRAY),dp(17),dp(17));styleToolsAction(gallery,"Smart gallery",()->launchToolsActivity(GallerySearchActivity.class));add(body,gallery,-1,-2);
         space(root,6);add(root,navigation(),-1,navHeight());return root;
     }
     private FrameLayout toolsBadge(String glyph,int tone,int size){

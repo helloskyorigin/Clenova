@@ -16,6 +16,7 @@ import java.util.concurrent.*;
 
 /** Session-scoped SAF explorer; no broad storage access, no implicit removal. */
 public final class ManageFilesActivity extends Activity {
+    static final String EXTRA_SEARCH="selected_file_query";
     private static final int PICK=701,TREE=702,MOVE=703,COPY=704,PAGE=32;
     private static final String EXT=DownloadFiles.EXTERNAL;
     private final ExecutorService io=Executors.newSingleThreadExecutor();
@@ -58,6 +59,7 @@ public final class ManageFilesActivity extends Activity {
         engine=new DownloadFiles(this,prefs,new ProtectedFiles(this),new ProtectedFolders(this),true,false,true);
         UiKit.systemBars(getWindow(),bg,dark);
         if(state==null){
+            String requested=getIntent().getStringExtra(EXTRA_SEARCH);if(SmartSearchPolicy.validText(requested))query=requested;
             Uri granted=new SetupFolderAccess(this).current();
             if(safeTree(granted)){folderId=DocumentsContract.getTreeDocumentId(granted);roots.put(folderId,granted);tree=granted;}
         }else restoreNavigation(state);
@@ -77,7 +79,7 @@ public final class ManageFilesActivity extends Activity {
             String currentId=state.getString("files_folder","");
             if(ManageFilePolicy.insideTree(DocumentsContract.getTreeDocumentId(savedTree),currentId)){tree=savedTree;folderId=currentId;}
         }
-        query=state.getString("files_query","");if(query.length()>256)query=query.substring(0,256);
+        query=state.getString("files_query","");if(query.length()>SmartSearchPolicy.MAX_QUERY)query=query.substring(0,SmartSearchPolicy.MAX_QUERY);
         category=Math.max(0,Math.min(FILTERS.length-1,state.getInt("files_category")));
         sort=Math.max(0,Math.min(SORTS.length-1,state.getInt("files_sort")));
         grid=state.getBoolean("files_grid");restorePage=Math.max(0,state.getInt("files_page"));
@@ -126,7 +128,7 @@ public final class ManageFilesActivity extends Activity {
     private void render(){
         if(destroyed)return;LinearLayout root=col();root.setBackgroundColor(bg);root.setPadding(dp(UiKit.gutter(this)),dp(8),dp(UiKit.gutter(this)),dp(10));root.setFocusableInTouchMode(true);
         LinearLayout h=row();add(h,UiKit.headerIcon(this,"back",tr("Back"),ink,dark,this::onBackPressed),dp(48),dp(48));TextView title=text("Manage Files",20,ink,true);title.setGravity(Gravity.CENTER);weight(h,title);TextView menu=button("⋮",ink,card,this::menu);menu.setTextSize(24);menu.setContentDescription(tr("File options"));add(h,menu,dp(48),dp(48));UiKit.headerRow(h);add(root,h,-1,-2);gap(root,6);
-        EditText search=new EditText(this);searchView=search;search.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(256)});search.setSingleLine(true);search.setTextSize(14);search.setTextColor(ink);search.setHintTextColor(muted);search.setHint(tr("Search files"));UiKit.inputSurface(search,dark);search.setPadding(dp(15),0,dp(15),0);search.setText(query);add(root,search,-1,-2);gap(root,10);
+        EditText search=new EditText(this);searchView=search;search.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(SmartSearchPolicy.MAX_QUERY)});search.setSingleLine(true);search.setTextSize(14);search.setTextColor(ink);search.setHintTextColor(muted);search.setHint(tr("Search files"));UiKit.inputSurface(search,dark);search.setPadding(dp(15),0,dp(15),0);search.setText(query);add(root,search,-1,-2);gap(root,10);
         try{StatFs fs=new StatFs(Environment.getDataDirectory().getAbsolutePath());long total=fs.getTotalBytes(),free=fs.getAvailableBytes();if(total>0){LinearLayout storage=row();weight(storage,text("Internal storage",13,ink,true));add(storage,text(size(free)+" "+tr("free"),12,muted,false),-2,-2);add(root,storage,-1,-2);gap(root,6);ProgressBar bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(1000);bar.setProgress((int)Math.max(0,Math.min(1000,1000d*(total-free)/total)));bar.setProgressTintList(android.content.res.ColorStateList.valueOf(blue));add(root,bar,-1,dp(4));gap(root,10);}}catch(Exception ignored){}
         HorizontalScrollView scrollTabs=new HorizontalScrollView(this);scrollTabs.setHorizontalScrollBarEnabled(false);LinearLayout tabs=row();for(int n=0;n<FILTERS.length;n++){final int index=n;if(n>0)gap(tabs,6);TextView chip=button(FILTERS[n],category==n?Color.WHITE:muted,category==n?blue:card,()->{if(busy||!foreground)return;category=index;page=0;render();});chip.setSelected(category==n);add(tabs,chip,-2,dp(40));}scrollTabs.addView(tabs,new HorizontalScrollView.LayoutParams(-2,-2));add(root,scrollTabs,-1,dp(42));gap(root,8);
         LinearLayout toolbar=row();TextView heading=text(folderLabel(),14,ink,true);folderHeading=heading;heading.setMaxLines(1);heading.setEllipsize(android.text.TextUtils.TruncateAt.END);weight(toolbar,heading);TextView sortButton=button(SORTS[sort]+" ▾",muted,card,()->dialog().setTitle(tr("Sort files")).setSingleChoiceItems(SORTS,sort,(d,w)->{if(busy||!foreground){d.dismiss();return;}sort=w;page=0;d.dismiss();render();}).setNegativeButton(tr("Cancel"),null).show());add(toolbar,sortButton,-2,dp(42));TextView toggle=button(grid?"☷":"▦",muted,card,()->{if(busy||!foreground)return;grid=!grid;render();});toggle.setContentDescription(tr(grid?"List view":"Grid view"));add(toolbar,toggle,dp(42),dp(42));add(root,toolbar,-1,-2);
@@ -184,7 +186,7 @@ public final class ManageFilesActivity extends Activity {
     private static final class IOExceptionLike extends RuntimeException{}
     private void showBusy(String message){if(statusLabel!=null){statusLabel.setText(tr(message));statusLabel.setVisibility(View.VISIBLE);}if(browseButton!=null)browseButton.setEnabled(false);if(chooseFolderButton!=null)chooseFolderButton.setEnabled(false);if(deleteButton!=null)deleteButton.setEnabled(false);}
     private void renderList(){
-        if(list==null||destroyed||busy)return;list.removeAllViews();visibleRows.clear();List<Entry> shown=new ArrayList<>();String q=query.trim().toLowerCase(Locale.ROOT);for(Entry e:entries.values())if((category==0||e.folder||type(e)==category)&&(e.name+" "+e.mime).toLowerCase(Locale.ROOT).contains(q))shown.add(e);
+        if(list==null||destroyed||busy)return;list.removeAllViews();visibleRows.clear();List<Entry> shown=new ArrayList<>();String q=query.trim();for(Entry e:entries.values())if((category==0||e.folder||type(e)==category)&&SmartSearchPolicy.matches(q,e.name,e.mime))shown.add(e);
         Comparator<Entry> order=sort==1?Comparator.comparingLong((Entry e)->e.bytes).reversed():sort==2?Comparator.comparing((Entry e)->e.name,String.CASE_INSENSITIVE_ORDER):Comparator.comparingLong((Entry e)->e.modified).reversed();shown.sort(Comparator.comparing((Entry e)->!e.folder).thenComparing(order).thenComparing(e->e.key));
         if(limited){TextView warning=text("Limited file access or folder coverage",11,muted,false);add(list,warning,-1,-2);gap(list,8);}
         if(shown.isEmpty()){LinearLayout empty=col();empty.setGravity(Gravity.CENTER);empty.setPadding(dp(10),dp(28),dp(10),dp(28));TextView t=text(entries.isEmpty()?(limited?"Folder unavailable or incomplete":tree==null?"Choose files to get started":"No files found"):"No matching files",17,ink,true);t.setGravity(Gravity.CENTER);add(empty,t,-1,-2);gap(empty,8);TextView detail=text(limited?"Refresh or choose the folder again to check access.":tree==null?"Only files and folders you choose are accessible.":"No accessible files in this folder.",12,muted,false);detail.setGravity(Gravity.CENTER);add(empty,detail,-1,-2);add(list,empty,-1,-2);}

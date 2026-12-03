@@ -5,6 +5,21 @@ import java.util.Map;
 final class AppStrings {
  private static final Map<String,String[]> TEXT=new HashMap<>();
  static {
+  TEXT.put("Smart gallery",new String[]{"स्मार्ट गैलरी","Galería inteligente","Galerie intelligente","Smarte Galerie"});
+  TEXT.put("On-device search",new String[]{"फ़ोन पर खोज","Búsqueda local","Recherche locale","Lokale Suche"});
+  TEXT.put("Search filename",new String[]{"फ़ाइल का नाम खोजें","Buscar nombre de archivo","Rechercher un nom de fichier","Dateiname suchen"});
+  TEXT.put("All media",new String[]{"सभी मीडिया","Todos los medios","Tous les médias","Alle Medien"});
+  TEXT.put("100 MB or more",new String[]{"100 MB या अधिक","100 MB o más","100 Mo ou plus","100 MB oder mehr"});
+  TEXT.put("Search my gallery",new String[]{"मेरी गैलरी खोजें","Buscar en mi galería","Rechercher dans ma galerie","Meine Galerie durchsuchen"});
+  TEXT.put("Manage media access",new String[]{"मीडिया अनुमति बदलें","Gestionar acceso a medios","Gérer l’accès aux médias","Medienzugriff verwalten"});
+  TEXT.put("Browse selected folders and files",new String[]{"चुने हुए फ़ोल्डर और फ़ाइलें देखें","Explorar carpetas y archivos seleccionados","Parcourir les dossiers et fichiers choisis","Ausgewählte Ordner und Dateien durchsuchen"});
+  TEXT.put("Filename and size only. Nothing is changed.",new String[]{"केवल नाम और आकार। कुछ बदला नहीं जाता।","Solo nombre y tamaño. No se modifica nada.","Nom et taille uniquement. Rien n’est modifié.","Nur Name und Größe. Nichts wird geändert."});
+  TEXT.put("Searching accessible media",new String[]{"उपलब्ध मीडिया खोज रहे हैं","Buscando medios accesibles","Recherche des médias accessibles","Zugängliche Medien werden gesucht"});
+  TEXT.put("matches shown",new String[]{"परिणाम दिखाए गए","resultados mostrados","résultats affichés","Treffer angezeigt"});
+  TEXT.put("No matching media",new String[]{"कोई मेल खाता मीडिया नहीं","Sin medios coincidentes","Aucun média correspondant","Keine passenden Medien"});
+  TEXT.put("Read-only preview",new String[]{"केवल देखने का पूर्वावलोकन","Vista previa de solo lectura","Aperçu en lecture seule","Schreibgeschützte Vorschau"});
+  TEXT.put("Search in selected folders and files.",new String[]{"चुने हुए फ़ोल्डर और फ़ाइलों में खोजें।","Busca en carpetas y archivos seleccionados.","Recherchez dans les dossiers et fichiers choisis.","In ausgewählten Ordnern und Dateien suchen."});
+  TEXT.put("Search accessible media by filename and size.",new String[]{"उपलब्ध मीडिया को नाम और आकार से खोजें।","Busca medios accesibles por nombre y tamaño.","Recherchez les médias accessibles par nom et taille.","Zugängliche Medien nach Name und Größe suchen."});
   TEXT.put("Ask Agent",new String[]{"एजेंट से पूछें","Pregunta al agente","Demander à l’agent","Agent fragen"});
   TEXT.put("Start with duplicate photos",new String[]{"पहले डुप्लिकेट फ़ोटो देखें","Empieza por fotos duplicadas","Commencez par les doublons","Mit doppelten Fotos beginnen"});
   TEXT.put("Start with similar photos",new String[]{"पहले मिलती-जुलती फ़ोटो देखें","Empieza por fotos similares","Commencez par les photos similaires","Mit ähnlichen Fotos beginnen"});
