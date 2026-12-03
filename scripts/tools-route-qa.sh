@@ -140,6 +140,60 @@ route photo 'Photo compressor' 'Photo Compressor' 'Choose photos' 'Continue →'
 route video 'Video compressor' 'Video Compressor' 'Browse files' ''
 route manage 'Manage files' 'Manage Files' 'Search files' ''
 route gallery 'Smart gallery' 'Smart gallery' 'Search filename' ''
+# Actual MediaStore search and read-only preview, using one disposable PNG.
+gallery_fixture=/sdcard/Pictures/ClenovaGalleryQA
+gallery_tmp=$(mktemp -d)
+gallery_cleanup(){ rm -rf "$gallery_tmp"; adb shell rm -rf "$gallery_fixture" || true; }
+trap gallery_cleanup EXIT
+python3 - "$gallery_tmp" <<'PY'
+import struct,zlib,pathlib,sys
+def chunk(t,d): return struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d)&0xffffffff)
+raw=(b'\x00'+bytes([31,112,209])*32)*32
+pathlib.Path(sys.argv[1],'clenova-gallery-qa.png').write_bytes(b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',32,32,8,2,0,0,0))+chunk(b'IDAT',zlib.compress(raw))+chunk(b'IEND',b''))
+PY
+adb shell mkdir -p "$gallery_fixture"
+adb push "$gallery_tmp/clenova-gallery-qa.png" "$gallery_fixture/clenova-gallery-qa.png" >/dev/null
+adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file://$gallery_fixture/clenova-gallery-qa.png" >/dev/null
+for attempt in $(seq 1 20); do
+  rows=$(adb shell content query --uri content://media/external/images/media --projection _display_name)
+  if grep -Fq 'clenova-gallery-qa.png' <<<"$rows"; then break; fi
+  sleep 1
+done
+grep -Fq 'clenova-gallery-qa.png' <<<"$rows"
+find_tile gallery-fixture-entry 'Smart gallery'
+tap gallery-fixture-entry 'Smart gallery'
+wait_for gallery-fixture 'Search filename'
+tap gallery-fixture 'Photos'
+wait_for gallery-query 'Search filename'
+# Use the real editable field, not a hardcoded screen coordinate.
+xy=$(python3 - "$dir/gallery-query.xml" <<'PY'
+import sys,re,xml.etree.ElementTree as E
+for n in E.parse(sys.argv[1]).iter('node'):
+    if n.get('class')=='android.widget.EditText' and n.get('enabled')=='true':
+        a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds')))
+        if c>a and d>b: print((a+c)//2,(b+d)//2); break
+else: raise SystemExit('Gallery search field missing')
+PY
+)
+adb shell input tap $xy
+adb shell input text clenova-gallery-qa
+wait_for gallery-typed 'Search'
+tap gallery-typed Search
+wait_for gallery-match 'clenova-gallery-qa.png'
+tap gallery-match 'clenova-gallery-qa.png'
+wait_for gallery-preview 'Read-only preview'
+tap gallery-preview Close
+wait_for gallery-return 'Videos'
+tap gallery-return Videos
+wait_for gallery-no-match 'No matching media'
+if has gallery-no-match 'clenova-gallery-qa.png' 2>/dev/null; then echo 'Photo leaked into video results' >&2; exit 1; fi
+adb shell test -f "$gallery_fixture/clenova-gallery-qa.png"
+adb shell input keyevent 4
+wait_for gallery-tools-return 'Tools, selected'
+gallery_cleanup
+trap - EXIT
+echo 'PASS actual gallery search, preview, scope filter and original retained' | tee -a "$dir/results.txt"
+
 # Denial path: no scan should begin; cancel returns to Tools.
 adb shell am force-stop "$pkg"
 adb shell pm revoke "$pkg" android.permission.READ_MEDIA_IMAGES
