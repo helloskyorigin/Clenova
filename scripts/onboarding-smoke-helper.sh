@@ -14,11 +14,11 @@ onboarding_start() {
     trap restore_motion EXIT
     adb shell settings put global animator_duration_scale 0
     adb shell am start -W -n com.clenova.app/.MainActivity
-    onboarding_access "$1"
+    onboarding_access "$1" "${2:-overview}"
   )
 }
 onboarding_access() {
-  local name="$1" iteration action
+  local name="$1" destination="${2:-overview}" iteration action
   mkdir -p build/onboarding-evidence
   local xml="build/onboarding-evidence/$name-access.xml"
   for iteration in $(seq 1 25); do
@@ -28,7 +28,7 @@ onboarding_access() {
 import sys,re,xml.etree.ElementTree as ET
 nodes=list(ET.parse(sys.argv[1]).iter('node'))
 texts=[n.get('text','') for n in nodes]
-if 'Reclaim your space.' in texts:
+if any(n.get('content-desc')=='Agent, selected' and n.get('selected')=='true' for n in nodes):
     print('DONE'); raise SystemExit
 for text in ('Meet your personal','One Agent.','On autopilot.','Activate Agent','Ready to activate','ACCESS REVIEW COMPLETE'):
     assert not any(text in t for t in texts),'Obsolete onboarding stage: '+text
@@ -45,11 +45,47 @@ if any(n.get('package')=='com.android.settings' for n in nodes): print('BACK'); 
 print('WAIT')
 PY
 )"
-    case "$action" in DONE) return 0;; BACK) adb shell input keyevent 4;; WAIT) :;; *) adb shell input tap $action;; esac
+    case "$action" in DONE) if [[ "$destination" == overview ]]; then qa_phone_overview "$name"; else return 0; fi; return $?;; BACK) adb shell input keyevent 4;; WAIT) :;; *) adb shell input tap $action;; esac
     sleep 1
   done
-  echo "Permission-only setup did not reach Home" >&2; return 1
+  echo "Permission-only setup did not reach Agent" >&2; return 1
 }
+# Legacy overview is intentionally reached through the visible Agent menu, not a third tab.
+qa_phone_overview(){
+  local name="$1" xml="build/onboarding-evidence/$1-overview.xml" action attempt
+  mkdir -p build/onboarding-evidence
+  for attempt in $(seq 1 20); do
+    qa_dump /sdcard/onboarding-overview.xml "$xml" || continue
+    action=$(python3 - "$xml" <<'PY'
+import sys,re,xml.etree.ElementTree as E
+nodes=list(E.parse(sys.argv[1]).iter('node'))
+if any(n.get('text')=='Reclaim your space.' for n in nodes):
+    print('DONE'); raise SystemExit
+for label in ('Phone overview','Agent menu'):
+    for n in nodes:
+        if n.get('content-desc')!=label or n.get('clickable')!='true' or n.get('enabled')!='true': continue
+        a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds','')))
+        if c-a>10 and d-b>10:
+            print((a+c)//2,(b+d)//2); raise SystemExit
+if any(n.get('text')=='Control center' for n in nodes):
+    for n in nodes:
+        if n.get('class')=='android.widget.ScrollView':
+            a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds','')))
+            print('SCROLL',(a+c)//2,b+(d-b)*3//4,b+(d-b)//4); raise SystemExit
+print('WAIT')
+PY
+)
+    case "$action" in
+      DONE) return 0;;
+      WAIT) :;;
+      SCROLL*) read -r _ x y1 y2 <<<"$action"; adb shell input swipe "$x" "$y1" "$x" "$y2" 350;;
+      *) adb shell input tap $action;;
+    esac
+    sleep 1
+  done
+  echo "Phone overview unavailable: $name" >&2; return 1
+}
+
 # Retained for older standalone scripts; do not replay removed introductions.
 onboarding_continue() { onboarding_access "$1"; }
 
