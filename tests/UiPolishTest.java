@@ -25,6 +25,12 @@ public final class UiPolishTest {
         check(UiPolish.toolColumns(393,1.3f)==1);
         check(UiPolish.toolColumns(600,1.3f)==2);
         check(UiPolish.FIELD_MIN_HEIGHT>=48&&UiPolish.TOOL_GRID_GAP>0);
+        check(UiPolish.stackToolActions(320,1f));
+        check(!UiPolish.stackToolActions(393,1f));
+        check(UiPolish.stackToolActions(393,1.3f));
+        check(UiPolish.stackToolFooter(320,600,1f));
+        check(!UiPolish.stackToolFooter(320,400,1.4f));
+        check(!UiPolish.stackToolFooter(393,800,1f));
         check(UiPolish.gutter(320)==16);check(UiPolish.gutter(393)==18);check(UiPolish.gutter(600)==24);
         check(UiPolish.fontWeight(500)==500);check(UiPolish.fontWeight(650)==700);check(UiPolish.fontWeight(100)==400);
         check(UiPolish.LIGHT.card==0xffffffff);check(UiPolish.BRAND_BLUE==0xff0055ff);check(UiPolish.LIGHT.signature==UiPolish.MAROON);

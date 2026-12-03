@@ -74,6 +74,11 @@ wait_label duplicates 'Save selection'
 grep -F 'Select recommended' build/home-plan-evidence/duplicates.xml
 tap duplicates 'Select recommended'
 wait_label selected '1 selected'
+python3 - build/home-plan-evidence/selected.xml <<'PY'
+import sys,xml.etree.ElementTree as E
+nodes=list(E.parse(sys.argv[1]).iter('node'))
+assert any(n.get('text')=='1 selected' for n in nodes), 'Expected exactly one selected duplicate'
+PY
 tap selected 'Save selection'
 wait_label saved 'Review &amp; approve'
 grep -F '1 selected' build/home-plan-evidence/saved.xml

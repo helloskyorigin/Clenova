@@ -26,10 +26,13 @@ def make(name,shift,reverse=False):
             v=48 if ((x//16+y//16)%2==0) else 184
             if reverse: v=232-v
             raw.extend((max(0,min(255,v+shift)),max(0,min(255,v+shift+8)),max(0,min(255,v+shift+16))))
-    (p/name).write_bytes(b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',128,128,8,2,0,0,0))+chunk(b'IDAT',zlib.compress(raw))+chunk(b'IEND',b''))
+    # Distinct valid PNG sizes: a partial inventory deliberately excludes unresolved equal-size buckets.
+    # An ancillary tEXt chunk preserves image pixels and the intended similar-photo pair.
+    (p/name).write_bytes(b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',128,128,8,2,0,0,0))+chunk(b'tEXt',b'Fixture\x00'+b'x'*(shift+1))+chunk(b'IDAT',zlib.compress(raw))+chunk(b'IEND',b''))
 make('clenova-screenshot-qa-a.png',0)
 make('clenova-screenshot-qa-b.png',4)
 make('clenova-screenshot-qa-control.png',19,True)
+assert len({f.stat().st_size for f in p.glob('*.png')})==3
 PY
 adb shell mkdir -p "$fixture" "$control_dir"
 for name in clenova-screenshot-qa-a.png clenova-screenshot-qa-b.png clenova-screenshot-qa-control.png; do

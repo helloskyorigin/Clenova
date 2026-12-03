@@ -73,5 +73,8 @@ final class UiPolish {
     static boolean agentExpandedApproval(int heightDp,float fontScale){return heightDp<640||fontScale>=1.3f;}
     static int agentComposerLines(int heightDp,float fontScale){return heightDp<480||fontScale>=1.6f?2:3;}
     static int agentInstructionSize(float fontScale){return fontScale>=1.3f?18:20;}
+    /** A narrow or scaled tool workspace needs a stacked action row. */
+    static boolean stackToolActions(int widthDp,float fontScale){return widthDp<340||fontScale>=1.3f;}
+    static boolean stackToolFooter(int widthDp,int heightDp,float fontScale){return heightDp>=460&&stackToolActions(widthDp,fontScale);}
     private UiPolish(){}
 }
