@@ -60,7 +60,7 @@ jobs:
           java -cp /tmp/clenova-tests com.clenova.app.AgentReplyLanguageTest
       - name: Verify Agent intelligence and safe suggestions
         run: |
-          javac -d /tmp/clenova-tests app/src/main/java/com/clenova/app/AgentActions.java app/src/main/java/com/clenova/app/AgentReplyLanguage.java app/src/main/java/com/clenova/app/AgentIntelligence.java tests/AgentIntelligenceTest.java
+          javac -d /tmp/clenova-tests app/src/main/java/com/clenova/app/DeviceEvidencePolicy.java app/src/main/java/com/clenova/app/AgentDevicePolicy.java app/src/main/java/com/clenova/app/AgentActions.java app/src/main/java/com/clenova/app/AgentReplyLanguage.java app/src/main/java/com/clenova/app/AgentIntelligence.java tests/AgentIntelligenceTest.java
           java -cp /tmp/clenova-tests com.clenova.app.AgentIntelligenceTest
       - name: Verify Agent Device Awareness policy
         run: |

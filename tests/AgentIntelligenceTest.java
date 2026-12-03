@@ -146,6 +146,7 @@ public final class AgentIntelligenceTest {
             for(int task=0;task<12;task++)if(AgentIntelligence.startsMediaScan(unsafe,task,-1)||AgentIntelligence.startsNativeTool(unsafe,task,-1))throw new AssertionError("Unsafe mixed instruction "+unsafe);
         }
         if(!AgentIntelligence.contextReview("unko dikha do")||AgentIntelligence.contextQuestion("kitna space mila?")!=AgentIntelligence.CONTEXT_SIZE||!AgentIntelligence.cancelRequest("रुको"))throw new AssertionError("Conversation aliases");
+        if(AgentIntelligence.relayTextAllowed("check my storage and then find large videos")||AgentIntelligence.relayTextAllowed("storage kitna hai aur screenshots dikhao"))throw new AssertionError("Multi-step plans remain local");
         System.out.println("Agent intelligence routing, answers and suggestion safety passed");
     }
 }
