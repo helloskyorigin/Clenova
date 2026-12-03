@@ -71,6 +71,8 @@ done
 adb shell input tap $native
 wait_label granted 'Allowed Photos &amp; videos'
 tap granted 'Continue to CLENOVA'
+wait_label agent 'Agent, selected'
+qa_phone_overview permissions-granted
 wait_label home 'Reclaim your space.'
 duplicate_count_present(){
   python3 - "$dir/inventory.xml" <<'PY_CHECK'
@@ -106,6 +108,7 @@ adb shell pm revoke "$pkg" android.permission.READ_MEDIA_IMAGES
 adb shell pm revoke "$pkg" android.permission.READ_MEDIA_VIDEO
 adb shell pm revoke "$pkg" android.permission.READ_MEDIA_VISUAL_USER_SELECTED || true
 adb shell am start -W -n "$pkg/.MainActivity" >/dev/null
+qa_phone_overview permissions-revoked
 wait_label revoked 'Media access needed'
 adb shell test -f "$fixture/clenova-permissions-a.png"
 adb shell test -f "$fixture/clenova-permissions-b.png"
