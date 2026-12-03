@@ -9,7 +9,7 @@ adb shell am force-stop com.clenova.app
 for permission in READ_MEDIA_IMAGES READ_MEDIA_VIDEO READ_MEDIA_VISUAL_USER_SELECTED; do
   adb shell pm revoke com.clenova.app "android.permission.$permission"
 done
-onboarding_start agent-1
+onboarding_start agent-1 agent
 dump() {
   qa_dump /sdcard/agent-qa.xml "build/agent-evidence/$1.xml"
   adb exec-out screencap -p > "build/agent-evidence/$1.png"
@@ -27,8 +27,6 @@ PY
   adb shell input tap $xy
   sleep 1
 }
-dump home
-tap build/agent-evidence/home.xml Agent
 dump welcome
 grep -F 'Your Phone Agent' build/agent-evidence/welcome.xml
 grep -E 'Activate Autopilot|Review Autopilot' build/agent-evidence/welcome.xml >/dev/null
@@ -180,18 +178,14 @@ sleep 1
 dump restored
 grep -F 'Review similar photos' build/agent-evidence/restored.xml
 adb shell am force-stop com.clenova.app
-onboarding_start agent-2
-dump relaunched
-tap build/agent-evidence/relaunched.xml Agent
+onboarding_start agent-2 agent
 dump resumed
 grep -F 'Review similar photos' build/agent-evidence/resumed.xml
 tap build/agent-evidence/resumed.xml 'New conversation'
 dump new
 grep -F 'Your Phone Agent' build/agent-evidence/new.xml
 adb shell am force-stop com.clenova.app
-onboarding_start agent-3
-dump cleared_home
-tap build/agent-evidence/cleared_home.xml Agent
+onboarding_start agent-3 agent
 dump cleared
 grep -F 'Your Phone Agent' build/agent-evidence/cleared.xml
 if grep -F 'Review similar photos' build/agent-evidence/cleared.xml; then exit 1; fi
@@ -219,9 +213,7 @@ dump clear_done
 grep -F 'Your Phone Agent' build/agent-evidence/clear_done.xml
 if grep -F 'Review similar photos' build/agent-evidence/clear_done.xml; then exit 1; fi
 adb shell am force-stop com.clenova.app
-onboarding_start agent-4
-dump clear_restart_home
-tap build/agent-evidence/clear_restart_home.xml Agent
+onboarding_start agent-4 agent
 dump clear_restart
 grep -F 'Your Phone Agent' build/agent-evidence/clear_restart.xml
 if grep -F 'Review similar photos' build/agent-evidence/clear_restart.xml; then exit 1; fi
