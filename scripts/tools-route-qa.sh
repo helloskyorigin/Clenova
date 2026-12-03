@@ -139,6 +139,32 @@ route swipe 'Swipe photos' 'Swipe Photos' 'No photos available' ''
 route photo 'Photo compressor' 'Photo Compressor' 'Choose photos' 'Continue →'
 route video 'Video compressor' 'Video Compressor' 'Browse files' ''
 route manage 'Manage files' 'Manage Files' 'Search files' ''
+# Exercise the actual Android document picker and cancel without granting files.
+picker_cancel(){
+  local key="$1" tile="$2" action="$3"
+  find_tile "$key-entry" "$tile"
+  tap "$key-entry" "$tile"
+  wait_for "$key-inner" "$action"
+  tap "$key-inner" "$action"
+  local seen=false
+  for i in $(seq 1 15); do
+    dump "$key-native"
+    if python3 - "$dir/$key-native.xml" <<'PY'
+import sys,xml.etree.ElementTree as E
+assert any(n.get('package') in ('com.android.documentsui','com.google.android.documentsui') for n in E.parse(sys.argv[1]).iter('node'))
+PY
+    then seen=true; break; fi
+    sleep 1
+  done
+  [[ "$seen" == true ]] || { echo 'Native document picker missing' >&2; return 1; }
+  adb shell input keyevent 4
+  wait_for "$key-cancelled" "$action"
+  adb shell input keyevent 4
+  wait_for "$key-return" 'Tools, selected'
+  echo "PASS actual document picker cancellation: $tile" | tee -a "$dir/results.txt"
+}
+picker_cancel large-file-picker 'Large files' 'Choose files'
+picker_cancel manager-picker 'Manage files' 'Browse files +'
 route gallery 'Smart gallery' 'Smart gallery' 'Search filename' ''
 # Actual MediaStore search and read-only preview, using one disposable PNG.
 gallery_fixture=/sdcard/Pictures/ClenovaGalleryQA
