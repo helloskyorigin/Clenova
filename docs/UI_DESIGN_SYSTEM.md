@@ -35,3 +35,7 @@ Agent core uses a red/blue dual-lobe glow, luminous rim, glass highlights and st
 ## Ultimate Upgrade Phase 12 — Smart Gallery
 
 A native, read-only search workspace with iOS-inspired large title, signature red/blue Agent orb, theme-aware search field, segmented media types, 100 MiB threshold, and bounded metadata result rows. Actual Android MediaStore thumbnails on supported API levels, unavailable/partial coverage disclosure, and read-only detail preview. Existing SAF file manager remains the authority for selected document browsing and mutations. No automatic organization, semantic image recognition, background index, cloud upload or extra permission. Physical-device and accessibility QA remain open.
+
+## Ultimate Upgrade Phase 13 — Personalized welcome
+
+Preserve red-blue Living Orb, simple vertical suggestions and existing composer. Optional local ranking reorders three action cards; Smart Gallery remains fixed. Small local-personalization disclosure and existing themed Agent settings row with explicit opt-in/reset controls. No simulated insights or extra visual clutter.

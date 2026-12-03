@@ -5,6 +5,14 @@ import java.util.Map;
 final class AppStrings {
  private static final Map<String,String[]> TEXT=new HashMap<>();
  static {
+  TEXT.put("Personalized suggestions",new String[]{"पसंद के अनुसार सुझाव","Sugerencias personalizadas","Suggestions personnalisées","Personalisierte Vorschläge"});
+  TEXT.put("On · Local only",new String[]{"चालू · केवल फ़ोन पर","Activado · Solo local","Activé · Local uniquement","An · Nur lokal"});
+  TEXT.put("Off · Optional",new String[]{"बंद · वैकल्पिक","Desactivado · Opcional","Désactivé · Facultatif","Aus · Optional"});
+  TEXT.put("Suggestions adapted on this device",new String[]{"इस फ़ोन पर आपकी पसंद के अनुसार सुझाव","Sugerencias adaptadas en este dispositivo","Suggestions adaptées sur cet appareil","Vorschläge auf diesem Gerät angepasst"});
+  TEXT.put("Reset suggestions",new String[]{"सुझाव रीसेट करें","Restablecer sugerencias","Réinitialiser les suggestions","Vorschläge zurücksetzen"});
+  TEXT.put("Turn on",new String[]{"चालू करें","Activar","Activer","Einschalten"});
+  TEXT.put("Turn off",new String[]{"बंद करें","Desactivar","Désactiver","Ausschalten"});
+  TEXT.put("Optional: remember counts of selected Agent action categories on this device for up to 30 days of use. No filenames, messages, or approvals are stored in this preference. Suggestions never start tasks automatically. Turning off clears these counts.",new String[]{"वैकल्पिक: चुनी गई एजेंट कार्य श्रेणियों की गिनती इस फ़ोन पर 30 दिनों की उपयोग अवधि तक रखें। इस पसंद में फ़ाइल नाम, संदेश या अनुमतियाँ नहीं रखी जातीं। सुझाव अपने आप काम शुरू नहीं करते। बंद करने पर गिनती मिटती है।","Opcional: guarda recuentos locales de categorías de acciones del agente durante un periodo de 30 días de uso. Sin nombres de archivos, mensajes ni aprobaciones. No inicia tareas automáticamente. Desactivar borra los recuentos.","Facultatif : conserver les compteurs locaux des catégories d’actions de l’agent pendant une période de 30 jours d’utilisation. Aucun nom de fichier, message ou accord. Aucun lancement automatique. Désactiver efface les compteurs.","Optional: lokale Zähler gewählter Agent-Aktionskategorien für einen Zeitraum von 30 Tagen Nutzung speichern. Keine Dateinamen, Nachrichten oder Freigaben. Kein automatischer Start. Ausschalten löscht die Zähler."});
   TEXT.put("Smart gallery",new String[]{"स्मार्ट गैलरी","Galería inteligente","Galerie intelligente","Smarte Galerie"});
   TEXT.put("On-device search",new String[]{"फ़ोन पर खोज","Búsqueda local","Recherche locale","Lokale Suche"});
   TEXT.put("Search filename",new String[]{"फ़ाइल का नाम खोजें","Buscar nombre de archivo","Rechercher un nom de fichier","Dateiname suchen"});

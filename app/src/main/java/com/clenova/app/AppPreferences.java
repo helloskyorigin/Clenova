@@ -47,6 +47,27 @@ final class AppPreferences {
     boolean protection(int index){return store.getBoolean(PROTECTION_KEYS[index],true);}
     void setProtection(int index,boolean enabled){if(enabled!=protection(index)&&store.edit().putBoolean(PROTECTION_KEYS[index],enabled).commit())AutopilotScheduler.changed(context,this);}
     ProtectionPolicy protectionPolicy(){return new ProtectionPolicy(protection(0),protection(1),protection(2),protection(3));}
+    // Same app-owned preference store: existing full local-data reset also removes these keys.
+    private static final String PERSONAL="agent_personal_suggestions",PERSONAL_START="agent_personal_window",PERSONAL_COUNTS="agent_personal_counts";
+    boolean personalizedSuggestions(){return store.getBoolean(PERSONAL,false);}
+    boolean setPersonalizedSuggestions(boolean enabled){
+        return store.edit().putBoolean(PERSONAL,enabled).remove(PERSONAL_START).remove(PERSONAL_COUNTS).commit();
+    }
+    boolean resetPersonalizedSuggestions(){
+        return store.edit().remove(PERSONAL_START).remove(PERSONAL_COUNTS).commit();
+    }
+    void recordAgentPreference(int task){
+        if(!personalizedSuggestions()||AgentPersonalizationPolicy.index(task)<0)return;
+        long now=System.currentTimeMillis(),start=store.getLong(PERSONAL_START,0);
+        int[] counts=AgentPersonalizationPolicy.decode(store.getString(PERSONAL_COUNTS,""),start,now);
+        if(!AgentPersonalizationPolicy.current(start,now))start=now;
+        store.edit().putLong(PERSONAL_START,start).putString(PERSONAL_COUNTS,AgentPersonalizationPolicy.encode(AgentPersonalizationPolicy.record(counts,task))).apply();
+    }
+    int[] agentSuggestions(){
+        boolean enabled=personalizedSuggestions();long now=System.currentTimeMillis(),start=store.getLong(PERSONAL_START,0);
+        if(enabled&&!AgentPersonalizationPolicy.current(start,now)&&(store.contains(PERSONAL_START)||store.contains(PERSONAL_COUNTS)))resetPersonalizedSuggestions();
+        return AgentPersonalizationPolicy.suggestions(enabled,AgentPersonalizationPolicy.decode(store.getString(PERSONAL_COUNTS,""),start,now));
+    }
     String appearance(){String value=store.getString("appearance","System");return value.equals("Dark")||value.equals("Light")?value:"System";}
     void setAppearance(String value){if(!value.equals("Light")&&!value.equals("Dark")&&!value.equals("System"))throw new IllegalArgumentException();store.edit().putString("appearance",value).apply();}
     String language(){String value=store.getString("language","en");for(String code:LANG_CODES)if(code.equals(value))return value;return "en";}

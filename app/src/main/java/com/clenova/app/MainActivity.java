@@ -1090,10 +1090,13 @@ public final class MainActivity extends Activity {
         TextView ready=centered("Ready for you",13,INK,600);ready.setPadding(dp(14),dp(6),dp(14),dp(6));ready.setBackground(round(PALE,18));add(hero,ready,-2,-2);add(body,hero,-1,-2);space(body,compact?12:22);
         addProactiveAgentCard(body);
         TextView suggested=txt("Suggested for your phone",12,GRAY,600);if(android.os.Build.VERSION.SDK_INT>=28)suggested.setAccessibilityHeading(true);add(body,suggested,-1,-2);space(body,7);
-        add(body,agentSuggestion("storage_drive","Free up storage",0),-1,-2);space(body,7);
-        add(body,agentSuggestion("images","Organize my photos",7),-1,-2);space(body,7);
-        add(body,agentSuggestion("phone","Find unused apps",2),-1,-2);space(body,7);
+        for(int task:prefs.agentSuggestions()){
+            String icon=task==0?"storage_drive":task==2?"phone":task==5?"video":task==6?"screenshot":task==1?"copy":"images";
+            String title=task==0?"Free up storage":task==7?"Organize my photos":task==2?"Find unused apps":task==1?"Review duplicates":task==5?"Review videos":"Review screenshots";
+            add(body,agentSuggestion(icon,title,task),-1,-2);space(body,7);
+        }
         add(body,agentSuggestion("images","Search my gallery",-2),-1,-2);
+        if(prefs.personalizedSuggestions()){space(body,8);add(body,centered("Suggestions adapted on this device",11,GRAY,400),-1,-2);}
     }
     private void addAgentComposer(LinearLayout root){
         LinearLayout composer=row();GradientDrawable inputShell=round(WHITE,26);inputShell.setStroke(dp(1),UiPolish.palette(dark).border);composer.setBackground(inputShell);pad(composer,11,6);
@@ -1409,6 +1412,7 @@ public final class MainActivity extends Activity {
         if(local!=null){
             appendAgent(false,local.text,local.action);
             if(AgentIntelligence.startsMediaScan(request,local.action,previous)||AgentIntelligence.startsNativeTool(request,local.action,previous)){
+                prefs.recordAgentPreference(local.action);
                 if(AgentActions.isMediaScan(local.action)){if(!agentHasAccess(local.action))showAgent();startAgentTask(local.action);}
                 else{showAgent();startAgentTask(local.action);}
             }else showAgent();
@@ -1455,7 +1459,7 @@ public final class MainActivity extends Activity {
     }
     private void openAgentTask(int task,String request){
         if(AgentActions.capability(task)==null||!agentForeground||!agentVisible||settingsVisible||isFinishing()||isDestroyed())return;
-        expireAgentSession();if(agentBusy())return;agentDraft="";clearAgentRecovery();agentVerifiedSuccess=false;agentContextExpanded=false;boolean fresh=activeChat==null;appendAgent(true,request,-1);agentLiveResult=null;agentResultChat="";appendAgent(false,AgentReplyLanguage.plan(prefs.resolvedAgentLanguage(),task),task);agentTransition=fresh;
+        expireAgentSession();if(agentBusy())return;prefs.recordAgentPreference(task);agentDraft="";clearAgentRecovery();agentVerifiedSuccess=false;agentContextExpanded=false;boolean fresh=activeChat==null;appendAgent(true,request,-1);agentLiveResult=null;agentResultChat="";appendAgent(false,AgentReplyLanguage.plan(prefs.resolvedAgentLanguage(),task),task);agentTransition=fresh;
         if(!AgentActions.isMediaScan(task)||!agentHasAccess(task))showAgent();
     }
     private int agentScope(int task){
@@ -3663,7 +3667,9 @@ public final class MainActivity extends Activity {
         add(identity,txt("Intelligence with control.",12,GRAY,400),-1,-2);weight(hero,identity);add(body,hero,-1,-2);space(body,24);
         add(body,txt("PREFERENCES",11,GRAY,600),-1,-2);space(body,9);
         add(body,agentSettingsRow("language","Agent language",AgentReplyLanguage.name(prefs.agentLanguage())),-1,-2);space(body,7);
-        add(body,agentSettingsRow("bell","Notifications","Agent updates and alerts"),-1,-2);space(body,22);
+        add(body,agentSettingsRow("bell","Notifications","Agent updates and alerts"),-1,-2);space(body,7);
+        LinearLayout personal=agentSettingsRow("sparkles","Personalized suggestions",prefs.personalizedSuggestions()?"On · Local only":"Off · Optional");
+        tap(personal,WHITE,14,this::openAgentPersonalization);personal.setContentDescription(tr("Personalized suggestions"));markNavigationRole(personal);add(body,personal,-1,-2);space(body,22);
         add(body,txt("SAFETY & ACCESS",11,GRAY,600),-1,-2);space(body,9);
         add(body,agentSettingsRow("shield","Cleanup protection","Keep important files safe"),-1,-2);space(body,7);
         add(body,agentSettingsRow("lock","Agent permissions","Manage device access"),-1,-2);space(body,7);
@@ -3673,6 +3679,24 @@ public final class MainActivity extends Activity {
         LinearLayout copy=column();add(copy,txt("You're always in control.",13,GREEN,600),-1,-2);space(copy,4);
         add(copy,txt("Nothing is removed without approval.",11,INK,400),-1,-2);weight(safety,copy);add(body,safety,-1,-2);
         return root;
+    }
+    private void openAgentPersonalization(){
+        if(!agentSettingsVisible||!settingsVisible||agentBusy()||isFinishing()||isDestroyed())return;
+        final boolean enabled=prefs.personalizedSuggestions();
+        AlertDialog.Builder dialog=privacyDialog().setTitle(tr("Personalized suggestions"))
+            .setMessage(tr("Optional: remember counts of selected Agent action categories on this device for up to 30 days of use. No filenames, messages, or approvals are stored in this preference. Suggestions never start tasks automatically. Turning off clears these counts."))
+            .setNegativeButton(tr("Cancel"),null);
+        dialog.setPositiveButton(tr(enabled?"Turn off":"Turn on"),(d,w)->{
+            if(!agentSettingsVisible||!settingsVisible||isDestroyed()||isFinishing()||agentBusy())return;
+            if(!prefs.setPersonalizedSuggestions(!enabled))folderToast("Could not save preference");
+            setContentView(agentSettingsScreen());
+        });
+        if(enabled)dialog.setNeutralButton(tr("Reset suggestions"),(d,w)->{
+            if(!agentSettingsVisible||!settingsVisible||isDestroyed()||isFinishing()||agentBusy())return;
+            if(!prefs.resetPersonalizedSuggestions())folderToast("Could not save preference");
+            setContentView(agentSettingsScreen());
+        });
+        dialog.show();
     }
     private LinearLayout agentSettingsRow(String icon,String title,String subtitle){
         LinearLayout line=row();line.setMinimumHeight(dp(58));line.setPadding(dp(11),dp(9),dp(11),dp(9));line.setBackground(round(WHITE,14));

@@ -4,8 +4,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 base=app/src/main/java/com/clenova/app
-sources=(SmartSearchPolicy AgentOrbState AgentHybridPolicy DeviceEvidencePolicy AgentActions AgentReplyLanguage AgentIntelligence AgentDevicePolicy AgentSessionPolicy AgentControlPolicy AutopilotPolicy PreviewWork UiPolish SmartSheetPolicy StorageInventoryPolicy CleanupSafety CompressionDraftPolicy)
-tests=(SmartSearchPolicyTest AgentOrbStateTest AgentHybridPolicyTest AgentActionsTest AgentIntelligenceTest AgentDevicePolicyTest AgentSessionPolicyTest AgentControlPolicyTest AutopilotPolicyTest PreviewWorkTest UiPolishTest SmartSheetPolicyTest StorageInventoryPolicyTest CleanupSafetyTest CompressionDraftPolicyTest)
+sources=(AgentPersonalizationPolicy SmartSearchPolicy AgentOrbState AgentHybridPolicy DeviceEvidencePolicy AgentActions AgentReplyLanguage AgentIntelligence AgentDevicePolicy AgentSessionPolicy AgentControlPolicy AutopilotPolicy PreviewWork UiPolish SmartSheetPolicy StorageInventoryPolicy CleanupSafety CompressionDraftPolicy)
+tests=(AgentPersonalizationPolicyTest SmartSearchPolicyTest AgentOrbStateTest AgentHybridPolicyTest AgentActionsTest AgentIntelligenceTest AgentDevicePolicyTest AgentSessionPolicyTest AgentControlPolicyTest AutopilotPolicyTest PreviewWorkTest UiPolishTest SmartSheetPolicyTest StorageInventoryPolicyTest CleanupSafetyTest CompressionDraftPolicyTest)
 files=()
 for name in "${sources[@]}"; do files+=("$base/$name.java"); done
 for name in "${tests[@]}"; do files+=("tests/$name.java"); done
