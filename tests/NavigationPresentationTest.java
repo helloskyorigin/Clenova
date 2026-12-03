@@ -14,6 +14,14 @@ public final class NavigationPresentationTest {
         check(NavigationPresentation.agentWidth(393,1f)==72);
         check(NavigationPresentation.agentWidth(320,2f)==88);
         check(NavigationPresentation.agentWidth(393,2f)==100);
+        check(NavigationPresentation.isTab(NavigationPresentation.AGENT));
+        check(NavigationPresentation.isTab(NavigationPresentation.TOOLS));
+        check(!NavigationPresentation.isTab(NavigationPresentation.HOME));
+        check(!NavigationPresentation.isTab(NavigationPresentation.CLEAN));
+        check(NavigationPresentation.capsuleWidth(393,1f)==208);
+        check(NavigationPresentation.capsuleWidth(320,1.3f)==224);
+        check(NavigationPresentation.capsuleWidth(240,2f)==192);
+        check(NavigationPresentation.capsuleWidth(393,2f)==248);
         check(NavigationPresentation.motion(true,false));
         check(!NavigationPresentation.motion(false,false));
         check(!NavigationPresentation.motion(true,true));
