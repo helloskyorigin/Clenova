@@ -64,7 +64,7 @@ jobs:
           java -cp /tmp/clenova-tests com.clenova.app.AgentIntelligenceTest
       - name: Verify Agent Device Awareness policy
         run: |
-          javac -d /tmp/clenova-tests app/src/main/java/com/clenova/app/AgentActions.java app/src/main/java/com/clenova/app/AgentReplyLanguage.java app/src/main/java/com/clenova/app/AgentIntelligence.java app/src/main/java/com/clenova/app/AgentDevicePolicy.java tests/AgentDevicePolicyTest.java
+          javac -d /tmp/clenova-tests app/src/main/java/com/clenova/app/DeviceEvidencePolicy.java app/src/main/java/com/clenova/app/AgentActions.java app/src/main/java/com/clenova/app/AgentReplyLanguage.java app/src/main/java/com/clenova/app/AgentIntelligence.java app/src/main/java/com/clenova/app/AgentDevicePolicy.java tests/AgentDevicePolicyTest.java
           java -cp /tmp/clenova-tests com.clenova.app.AgentDevicePolicyTest
       - name: Verify Agent routing
         run: |
@@ -83,7 +83,7 @@ jobs:
           java -cp /tmp/clenova-tests com.clenova.app.PreparationPolicyTest
       - name: Verify Home presentation policy
         run: |
-          javac -d /tmp/clenova-tests app/src/main/java/com/clenova/app/HomePresentation.java tests/HomePresentationTest.java
+          javac -d /tmp/clenova-tests app/src/main/java/com/clenova/app/DeviceEvidencePolicy.java app/src/main/java/com/clenova/app/HomePresentation.java tests/HomePresentationTest.java
           java -cp /tmp/clenova-tests com.clenova.app.HomePresentationTest
       - name: Verify navigation presentation policy
         run: |
@@ -115,7 +115,7 @@ jobs:
           java -cp /tmp/clenova-tests com.clenova.app.ManageFilePolicyTest
       - name: Verify Autopilot scheduling policy
         run: |
-          javac -d /tmp/clenova-tests app/src/main/java/com/clenova/app/AutopilotPolicy.java tests/AutopilotPolicyTest.java
+          javac -d /tmp/clenova-tests app/src/main/java/com/clenova/app/DeviceEvidencePolicy.java app/src/main/java/com/clenova/app/AutopilotPolicy.java tests/AutopilotPolicyTest.java
           java -cp /tmp/clenova-tests com.clenova.app.AutopilotPolicyTest
       - name: Verify Agent session expiry
         run: |

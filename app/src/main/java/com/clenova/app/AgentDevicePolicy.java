@@ -29,7 +29,7 @@ final class AgentDevicePolicy {
         if(q.matches(".*(\\b(storage|space|disk)\\b|स्टोरेज|जगह).*")&& !q.matches(".*\\b(recover|reclaim|clean|delete|remove|free up)\\b.*")&&!q.matches(".*(खाली कर|साफ कर|हटा).*"))return STORAGE;
         return NONE;
     }
-    static boolean validStorage(long total,long free){return total>0&&free>=0&&free<=total;}
+    static boolean validStorage(long total,long free){return DeviceEvidencePolicy.validStorage(total,free);}
     static boolean fresh(long checked,long now,long maxAge){return checked>0&&now>=checked&&now-checked<=maxAge;}
     static long addNonnegative(long a,long b){if(a<0||b<0)return -1;return Long.MAX_VALUE-a<b?Long.MAX_VALUE:a+b;}
     private AgentDevicePolicy(){}

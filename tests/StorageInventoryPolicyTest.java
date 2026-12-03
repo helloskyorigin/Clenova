@@ -18,6 +18,21 @@ public final class StorageInventoryPolicyTest {
         check(!StorageInventoryPolicy.breakdown(0,0,true,false,0,true,false,0));
         check(!StorageInventoryPolicy.breakdown(Long.MAX_VALUE,0,true,false,Long.MAX_VALUE,true,false,1));
         check(StorageInventoryPolicy.breakdown(Long.MAX_VALUE,0,true,false,Long.MAX_VALUE,true,false,0));
-        System.out.println("Storage inventory: "+assertions+" assertions passed");
+        check(DeviceEvidencePolicy.validScope(DeviceEvidencePolicy.STORAGE));
+        check(DeviceEvidencePolicy.validScope(DeviceEvidencePolicy.PHOTOS|DeviceEvidencePolicy.VIDEOS));
+        check(!DeviceEvidencePolicy.validScope(0)&&!DeviceEvidencePolicy.validScope(16));
+        check(!DeviceEvidencePolicy.has(DeviceEvidencePolicy.PHOTOS,DeviceEvidencePolicy.STORAGE));
+        check(DeviceEvidencePolicy.usedPercent(100,25)==75);
+        check(DeviceEvidencePolicy.usedPercent(Long.MAX_VALUE,0)==100);
+        check(DeviceEvidencePolicy.usedPercent(0,0)==-1);
+        check(DeviceEvidencePolicy.lowStorage(100,10)&&!DeviceEvidencePolicy.lowStorage(100,11));
+        check(!DeviceEvidencePolicy.lowStorage(100,-1));
+        check(DeviceEvidencePolicy.mediaCurrent(4,4,true)&&!DeviceEvidencePolicy.mediaCurrent(3,4,true)&&!DeviceEvidencePolicy.mediaCurrent(3,3,false));
+        check(DeviceEvidencePolicy.autopilot(false,7,7,true)==DeviceEvidencePolicy.PAUSED);
+        check(DeviceEvidencePolicy.autopilot(true,0,0,true)==DeviceEvidencePolicy.NO_CATEGORIES);
+        check(DeviceEvidencePolicy.autopilot(true,1,0,true)==DeviceEvidencePolicy.ACCESS_NEEDED);
+        check(DeviceEvidencePolicy.autopilot(true,1,1,false)==DeviceEvidencePolicy.NOT_SCHEDULED);
+        check(DeviceEvidencePolicy.autopilot(true,1,1,true)==DeviceEvidencePolicy.SCHEDULED);
+        System.out.println("Storage inventory and shared evidence: "+assertions+" assertions passed");
     }
 }

@@ -36,9 +36,9 @@ final class DeviceOverview {
         long checked;
         Snapshot(){}
         Snapshot(Snapshot s){total=s.total;free=s.free;photos=s.photos;videos=s.videos;apps=s.apps;usage=s.usage;folder=s.folder;agent=s.agent;limited=s.limited;finished=s.finished;mediaAccess=s.mediaAccess;checked=s.checked;}
-        boolean storageKnown(){return total>0&&free>=0&&free<=total;}
+        boolean storageKnown(){return DeviceEvidencePolicy.validStorage(total,free);}
         long used(){return storageKnown()?total-free:-1;}
-        int usedPercent(){return storageKnown()?(int)Math.round(100d*used()/total):-1;}
+        int usedPercent(){return DeviceEvidencePolicy.usedPercent(total,free);}
         // Only primary shared-volume media on emulated internal storage are comparable to /data.
         boolean breakdownKnown(){return StorageInventoryPolicy.breakdown(total,free,photos.available,photos.partial,photos.bytes,videos.available,videos.partial,videos.bytes);}
         long other(){return breakdownKnown()?used()-photos.bytes-videos.bytes:-1;}
@@ -53,7 +53,7 @@ final class DeviceOverview {
     private boolean granted(String name){return context.checkSelfPermission(name)==PackageManager.PERMISSION_GRANTED;}
     private boolean full(boolean image){return Build.VERSION.SDK_INT>=33?granted(image?Manifest.permission.READ_MEDIA_IMAGES:Manifest.permission.READ_MEDIA_VIDEO):granted(Manifest.permission.READ_EXTERNAL_STORAGE);}
     private String access(){return new DevicePermissions(context).snapshot().media;}
-    private int accessMask(){return (full(true)?1:0)|(full(false)?2:0)|(Build.VERSION.SDK_INT>=34&&granted(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)?4:0);}
+    private int accessMask(){return ToolAccess.mediaMask(context);}
     Snapshot run(Progress progress){
         Snapshot result=new Snapshot();
         int originalMask=accessMask();
@@ -65,23 +65,33 @@ final class DeviceOverview {
         result.apps=launcherCount();
         // Selected access may change even while the Activity is alive. Discard aggregates on change.
         boolean changed=originalMask!=accessMask()||!result.mediaAccess.equals(access());
-        if(changed||!SmartMediaScan.hasPhotoAccess(context))result.photos=Media.unavailable();
-        if(changed||!SmartMediaScan.hasVideoAccess(context))result.videos=Media.unavailable();
+        if(changed||!DeviceEvidencePolicy.mediaCurrent(originalMask,accessMask(),SmartMediaScan.hasPhotoAccess(context)))result.photos=Media.unavailable();
+        if(changed||!DeviceEvidencePolicy.mediaCurrent(originalMask,accessMask(),SmartMediaScan.hasVideoAccess(context)))result.videos=Media.unavailable();
         result.mediaAccess=access();result.limited=!"Allowed".equals(result.mediaAccess);
         readStorage(result);result.checked=System.currentTimeMillis();result.finished=true;publish(progress,5,result);return new Snapshot(result);
     }
     /** On-demand Agent query: read only the requested inventory, not the Home dashboard. */
-    Snapshot runForAgent(boolean photos,boolean videos,boolean apps){
-        check();Snapshot result=new Snapshot();int mask=accessMask();String before=access();
+    Snapshot runForAgent(int scope){
+        if(!DeviceEvidencePolicy.validScope(scope))throw new IllegalArgumentException("Invalid measurement scope");
+        check();Snapshot result=new Snapshot();int mask=accessMask();
+        boolean photos=DeviceEvidencePolicy.has(scope,DeviceEvidencePolicy.PHOTOS),videos=DeviceEvidencePolicy.has(scope,DeviceEvidencePolicy.VIDEOS);
         if(photos)result.photos=readMedia(true);
         if(videos)result.videos=readMedia(false);
-        if(apps)result.apps=launcherCount();
-        check();if(mask!=accessMask()||!before.equals(access())){result.photos=Media.unavailable();result.videos=Media.unavailable();}
+        if(DeviceEvidencePolicy.has(scope,DeviceEvidencePolicy.APPS))result.apps=launcherCount();
+        if(DeviceEvidencePolicy.has(scope,DeviceEvidencePolicy.STORAGE))readStorage(result);
+        check();int current=accessMask();
+        if(photos&&!DeviceEvidencePolicy.mediaCurrent(mask,current,SmartMediaScan.hasPhotoAccess(context)))result.photos=Media.unavailable();
+        if(videos&&!DeviceEvidencePolicy.mediaCurrent(mask,current,SmartMediaScan.hasVideoAccess(context)))result.videos=Media.unavailable();
         result.checked=System.currentTimeMillis();result.finished=true;return result;
+    }
+    /** Shared read-only scheduler observation for Home and Agent. */
+    static int autopilotStatus(Context context,AppPreferences prefs){
+        boolean enabled=prefs.autopilot();
+        return DeviceEvidencePolicy.autopilot(enabled,AutopilotScheduler.requested(prefs),AutopilotScheduler.eligible(context,prefs),enabled&&AutopilotScheduler.scheduled(context));
     }
     private void publish(Progress callback,int stage,Snapshot snapshot){check();callback.update(stage,new Snapshot(snapshot));}
     private void readStorage(Snapshot s){
-        try{StatFs stat=new StatFs(Environment.getDataDirectory().getAbsolutePath());long total=stat.getTotalBytes(),free=stat.getAvailableBytes();if(total>0&&free>=0&&free<=total){s.total=total;s.free=free;return;}}catch(RuntimeException ignored){}
+        try{StatFs stat=new StatFs(Environment.getDataDirectory().getAbsolutePath());long total=stat.getTotalBytes(),free=stat.getAvailableBytes();if(DeviceEvidencePolicy.validStorage(total,free)){s.total=total;s.free=free;return;}}catch(RuntimeException ignored){}
         s.total=-1;s.free=-1;
     }
     private Media readMedia(boolean image){

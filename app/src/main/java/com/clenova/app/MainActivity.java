@@ -847,8 +847,8 @@ public final class MainActivity extends Activity {
             else if(task>=0){openAgentTask(task,AgentActions.TITLES[task]);startAgentTask(task);}
         }
         void refresh(){
-            boolean enabled=prefs.autopilot(),scheduled=enabled&&AutopilotScheduler.scheduled(MainActivity.this)&&AutopilotScheduler.eligible(MainActivity.this,prefs)!=0;
-            mode.setText(tr(!enabled?"Autopilot paused":scheduled?"Autopilot active":"Autopilot pending"));mode.setTextColor(scheduled?GREEN:GRAY);dot.setBackground(round(scheduled?GREEN:GRAY,5));
+            int autoStatus=DeviceOverview.autopilotStatus(MainActivity.this,prefs);boolean scheduled=autoStatus==DeviceEvidencePolicy.SCHEDULED;
+            mode.setText(tr(autoStatus==DeviceEvidencePolicy.PAUSED?"Autopilot paused":scheduled?"Autopilot active":"Autopilot pending"));mode.setTextColor(scheduled?GREEN:GRAY);dot.setBackground(round(scheduled?GREEN:GRAY,5));
             DeviceOverview.Snapshot data=overview(),capacity=displayedCapacity(data);boolean known=capacity.storageKnown();
             used.setText(known?DeviceOverview.format(capacity.used()):tr(data.finished?"Unavailable":"Checking…"));
             total.setText(known?tr("of")+" "+DeviceOverview.format(capacity.total)+" "+tr("used"):"");

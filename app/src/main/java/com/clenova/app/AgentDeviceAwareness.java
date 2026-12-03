@@ -1,8 +1,6 @@
 package com.clenova.app;
 
 import android.content.Context;
-import android.os.Environment;
-import android.os.StatFs;
 import android.os.CancellationSignal;
 import java.text.DateFormat;
 import java.util.Date;
@@ -28,20 +26,20 @@ final class AgentDeviceAwareness {
     AgentIntelligence.Reply run(int kind,String lang){
         check();String result;int action=-1;
         if(kind==AgentDevicePolicy.STORAGE){
-            long total=-1,free=-1;
-            try{StatFs stats=new StatFs(Environment.getDataDirectory().getAbsolutePath());total=stats.getTotalBytes();free=stats.getAvailableBytes();}catch(RuntimeException ignored){}
-            if(!AgentDevicePolicy.validStorage(total,free))return new AgentIntelligence.Reply(failure(lang),-1);
-            long used=total-free;int percent=(int)Math.round(100d*used/total);
+            DeviceOverview.Snapshot s=overview.runForAgent(DeviceEvidencePolicy.STORAGE);check();
+            if(!s.storageKnown())return new AgentIntelligence.Reply(failure(lang),-1);
+            long total=s.total,free=s.free,used=s.used();int percent=s.usedPercent();
             result=tr(lang,"Your internal storage right now:","आपके फ़ोन का वर्तमान इंटरनल स्टोरेज:","Tu almacenamiento interno:","Votre stockage interne :","Dein interner Speicher:")+"\n"+
                 tr(lang,"Total: ","कुल: ","Total: ","Total : ","Gesamt: ")+size(total)+"\n"+
                 tr(lang,"Used: ","इस्तेमाल: ","Ocupado: ","Utilisé : ","Belegt: ")+size(used)+" ("+percent+"%)\n"+
                 tr(lang,"Available: ","खाली: ","Disponible: ","Disponible : ","Frei: ")+size(free)+
-                checked(lang,System.currentTimeMillis())+"\n"+
+                checked(lang,s.checked)+"\n"+
                 tr(lang,"These are Android internal data-volume measurements, not the advertised device capacity. I can review accessible media to find cleanup candidates.","ये Android के इंटरनल डेटा स्टोरेज के आँकड़े हैं, विज्ञापित क्षमता नहीं। मैं उपलब्ध मीडिया की समीक्षा कर सकता हूँ।","Son medidas del volumen de datos interno de Android, no la capacidad anunciada.","Ces mesures concernent le volume de données interne Android, pas la capacité annoncée.","Das sind Messwerte des internen Android-Datenvolumens, nicht die beworbene Kapazität.");
             action=0;
         }else if(kind==AgentDevicePolicy.PHOTOS||kind==AgentDevicePolicy.VIDEOS||kind==AgentDevicePolicy.MEDIA||kind==AgentDevicePolicy.APPS){
             final int mask=ToolAccess.mediaMask(context);
-            DeviceOverview.Snapshot s=overview.runForAgent(kind==AgentDevicePolicy.PHOTOS||kind==AgentDevicePolicy.MEDIA,kind==AgentDevicePolicy.VIDEOS||kind==AgentDevicePolicy.MEDIA,kind==AgentDevicePolicy.APPS);check();
+            int scope=kind==AgentDevicePolicy.APPS?DeviceEvidencePolicy.APPS:kind==AgentDevicePolicy.PHOTOS?DeviceEvidencePolicy.PHOTOS:kind==AgentDevicePolicy.VIDEOS?DeviceEvidencePolicy.VIDEOS:DeviceEvidencePolicy.PHOTOS|DeviceEvidencePolicy.VIDEOS;
+            DeviceOverview.Snapshot s=overview.runForAgent(scope);check();
             if(mask!=ToolAccess.mediaMask(context))return new AgentIntelligence.Reply(failure(lang),-1);
             if(kind==AgentDevicePolicy.APPS){
                 result=s.apps<0?unavailable(lang):tr(lang,"Apps visible to Android launcher: ","Android Launcher में दिखने वाले ऐप: ","Aplicaciones visibles en el lanzador: ","Applications visibles dans le lanceur : ","Im Launcher sichtbare Apps: ")+s.apps+"\n"+
@@ -66,11 +64,10 @@ final class AgentDeviceAwareness {
                 tr(lang,"Background activity: ","बैकग्राउंड गतिविधि: ","Actividad en segundo plano: ","Activité en arrière-plan : ","Hintergrundaktivität: ")+status(lang,s.background)+"\n"+
                 tr(lang,"Manage access in Agent settings. No permissions were changed.","Agent Settings में अनुमति बदलें। कोई अनुमति बदली नहीं गई।","Gestiona los accesos en Agent settings. No se cambió nada.","Gérez les accès dans Agent settings. Rien n’a changé.","Verwalte Zugriffe in Agent settings. Nichts wurde geändert.");
         }else if(kind==AgentDevicePolicy.AUTOPILOT){
-            boolean enabled=prefs.autopilot();int allowed=AutopilotScheduler.eligible(context,prefs),wanted=AutopilotScheduler.requested(prefs);
-            boolean scheduled=enabled&&allowed!=0&&AutopilotScheduler.scheduled(context);
+            int autopilot=DeviceOverview.autopilotStatus(context,prefs);
             AutopilotScheduler.Evidence evidence=AutopilotScheduler.evidence(context,prefs);
             result=tr(lang,"Autopilot: ","Autopilot: ","Autopilot: ","Autopilot : ","Autopilot: ")+
-                (!enabled?tr(lang,"Paused","रुका हुआ","En pausa","En pause","Pausiert"):wanted==0?tr(lang,"No categories selected","कोई श्रेणी चयनित नहीं","Sin categorías","Aucune catégorie","Keine Kategorien"):allowed==0?tr(lang,"Full media access needed","पूरी मीडिया अनुमति चाहिए","Acceso completo necesario","Accès complet nécessaire","Voller Medienzugriff nötig"):scheduled?tr(lang,"Scheduled (not necessarily running now)","शेड्यूल है (अभी चलना ज़रूरी नहीं)","Programado","Planifié","Geplant"):tr(lang,"Not scheduled","शेड्यूल नहीं है","No programado","Non planifié","Nicht geplant"))+
+                (autopilot==DeviceEvidencePolicy.PAUSED?tr(lang,"Paused","रुका हुआ","En pausa","En pause","Pausiert"):autopilot==DeviceEvidencePolicy.NO_CATEGORIES?tr(lang,"No categories selected","कोई श्रेणी चयनित नहीं","Sin categorías","Aucune catégorie","Keine Kategorien"):autopilot==DeviceEvidencePolicy.ACCESS_NEEDED?tr(lang,"Full media access needed","पूरी मीडिया अनुमति चाहिए","Acceso completo necesario","Accès complet nécessaire","Voller Medienzugriff nötig"):autopilot==DeviceEvidencePolicy.SCHEDULED?tr(lang,"Scheduled (not necessarily running now)","शेड्यूल है (अभी चलना ज़रूरी नहीं)","Programado","Planifié","Geplant"):tr(lang,"Not scheduled","शेड्यूल नहीं है","No programado","Non planifié","Nicht geplant"))+
                 "\n"+tr(lang,"Check interval (days): ","जाँच का अंतराल (दिन): ","Intervalo (días): ","Intervalle (jours) : ","Intervall (Tage): ")+prefs.scanDays();
             if(evidence!=null){
                 result+="\n"+tr(lang,"Last recorded category candidates: ","पिछली जाँच के श्रेणीवार विकल्प: ","Candidatos por categoría: ","Candidats par catégorie : ","Kandidaten nach Kategorie: ")+evidence.count+(evidence.partial?" · "+tr(lang,"Partial","आंशिक","Parcial","Partiel","Teilweise"):"")+checked(lang,evidence.checked);

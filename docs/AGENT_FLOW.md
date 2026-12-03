@@ -6,3 +6,7 @@
 - WorkManager scans only accessible media, on device, without deleting anything. System scheduling may be delayed. Device checks save aggregate data, not media names or paths.
 - Review opens a fresh scan and the existing per-tool Android approval flow. Cached summaries are estimates, not permissions or a deletion plan. History links to actual cleanup history, not a fabricated agent log.
 - No chatbot, model API, notification delivery or autonomous deletion is included. Storage goal is displayed against measured free space; adaptive prioritization is a later improvement.
+
+## Ultimate Upgrade Phase 06 — Shared Device Intelligence
+
+Home and Agent use DeviceOverview for actual internal storage observations; the Agent requests explicit STORAGE/PHOTOS/VIDEOS/APPS scopes rather than reading the entire inventory. The pure DeviceEvidencePolicy defines storage validity, percentages, low-storage advice, media-access invalidation and scheduler states used by Home, Agent and Autopilot. No new permissions, uploads, destructive actions, fabricated storage estimates or background execution authority. Existing cancellation and fresh approval checks remain. Selected-only grants still provide partial coverage, and same-mask selection changes cannot be inferred from a permission bitmask; do not use inventory for deletion authority. Regression tests cover scope, storage boundaries, access changes and scheduler state. Existing runtime failures are not considered resolved by this phase.

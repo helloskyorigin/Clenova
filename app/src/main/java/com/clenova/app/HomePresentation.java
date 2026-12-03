@@ -4,7 +4,7 @@ package com.clenova.app;
 final class HomePresentation {
     static final int BAR_MAX=1000;
     static int progress(long total,long free){
-        if(total<=0||free<0||free>total)return -1;
+        if(!DeviceEvidencePolicy.validStorage(total,free))return -1;
         return (int)Math.round((total-free)*(double)BAR_MAX/total);
     }
     static int columns(int widthDp,float fontScale){return widthDp<340||fontScale>1.15f?1:2;}
@@ -35,7 +35,7 @@ final class HomePresentation {
         long[] bytes={duplicates,lookalikes,largeVideos};boolean[] checked={photos,photos&&similar,videos};int[] routes={1,7,5};
         for(int i=0;i<bytes.length;i++)if(checked[i]&&bytes[i]>best){best=bytes[i];task=routes[i];}
         if(task!=AGENT_OPEN)return task;
-        return storageKnown&&total>0&&free>=0&&free<=total&&free<=total/10?AGENT_STORAGE:AGENT_OPEN;
+        return storageKnown&&DeviceEvidencePolicy.lowStorage(total,free)?AGENT_STORAGE:AGENT_OPEN;
     }
     static boolean freshCandidates(boolean refreshing,boolean finished,boolean foreground,boolean available,int capturedMask,int currentMask,long capturedAt,long currentAt,String capturedRevision,String revision){
         return !refreshing&&finished&&foreground&&available&&capturedMask==currentMask&&capturedAt>0&&capturedAt==currentAt&&capturedRevision!=null&&capturedRevision.equals(revision);

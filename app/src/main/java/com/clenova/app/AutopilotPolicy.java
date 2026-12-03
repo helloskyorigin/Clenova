@@ -39,7 +39,7 @@ final class AutopilotPolicy {
     }
     /** Advisory threshold, not a diagnosis or promise of reclaimed bytes. */
     static boolean lowStorage(long total,long available){
-        return total>0&&available>=0&&available<=total&&available<=total/10;
+        return DeviceEvidencePolicy.lowStorage(total,available);
     }
     static boolean notifyFinding(boolean permitted,int count,int task,long checked,long lastNotified){
         return permitted&&count>0&&(task==1||task==7||task==5)&&checked>0&&(lastNotified<=0||checked>=lastNotified&&checked-lastNotified>=DAY);
