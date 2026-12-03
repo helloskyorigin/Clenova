@@ -9,6 +9,8 @@ final class AgentDevicePolicy {
         int action=AgentActions.route(request);
         if(action>=0)return NONE;
         String q=AgentActions.normalize(request);
+        // Status questions read existing local scheduler evidence; they never toggle Autopilot.
+        if(q.matches("(?:is (?:my )?autopilot (?:on|off|enabled|active)|(?:mera )?autopilot (?:chalu|chal raha|band|active|on|off) hai(?: kya)?|(?:मेरा )?ऑटोपायलट (?:चालू|बंद|सक्रिय) है(?: क्या)?|क्या (?:मेरा )?ऑटोपायलट (?:चालू|बंद|सक्रिय) है)[?!.। ]*"))return AUTOPILOT;
         if(q.matches("(what (did|has) (my )?autopilot (find|found|discover|discovered)|show (my )?autopilot (results|recommendations)|autopilot ne kya (find|discover|scan) kiya|autopilot ने क्या (ढूँढा|पाया|खोजा))[?!. ]*"))return AUTOPILOT;
         if(q.matches(".*(?:हटा|मिटा|साफ कर|खाली कर|कंप्रेस कर|\\b(hatao|hata do|delete karo|khali karo|khali kar do|clean karo)\\b).*"))return NONE;
         if(q.matches(".*\\b(delete|remove|uninstall|erase|recover|reclaim|free up|clean|compress|protect)\\b.*")&&!q.matches(".*\\b(how many|how much|last|history|already)\\b.*"))return NONE;
