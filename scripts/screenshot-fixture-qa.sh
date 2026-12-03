@@ -160,10 +160,12 @@ done
 [[ -n "$consent" ]] || { echo 'Native Trash consent button not found; no deletion authorized' >&2; cat build/tools-final-evidence/screenshot-fixture/shot_android_consent.xml >&2; exit 1; }
 # Cancel once, verify both originals, then repeat the exact reviewed operation.
 qa_deny_native_trash "build/tools-final-evidence/screenshot-fixture/shot_android_consent.xml"
-wait_label shot_cancelled "$remove, Not selected"
+# Cancellation retains the reviewed selection with full access, like Duplicates.
+# It never authorizes removal: both originals must still exist and a new
+# explicit Clean / review / Android consent cycle is required.
+wait_label shot_cancelled "$remove, Selected"
 adb shell test -f "$fixture/$keep"
 adb shell test -f "$fixture/$remove"
-tap shot_cancelled "$remove, Not selected"
 wait_label shot_cancelled '1 selected'
 tap shot_cancelled Clean
 wait_label shot_review 'Review screenshots'
