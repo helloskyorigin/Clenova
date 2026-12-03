@@ -333,6 +333,8 @@ public final class MainActivity extends Activity {
         overviewDeadline=()->{if(overviewJob!=job)return;cancelOverview();overviewRefreshing=false;overviewCapacity=null;deviceOverview=new DeviceOverview.Snapshot();deviceOverview.finished=true;if(initial&&preparingPhone!=null)preparingPhone.error("Device check timed out. Please try again.");else if(dashboardView!=null&&dashboardView.isAttachedToWindow()){renderOverviewDashboard();if(overviewDirty){overviewDirty=false;queueOverviewRefresh();}}};
         overviewHandler.postDelayed(overviewDeadline,30000L);
         new Thread(()->{
+            // Automatic inventory must not compete with touch, layout and animation work.
+            if(!initial)try{android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);}catch(RuntimeException ignored){}
             try{
                 DeviceOverview.Snapshot result=job.run((stage,snapshot)->{if(initial&&stage<DeviceOverview.STAGES)runOnUiThread(()->{if(overviewJob==job&&preparingPhone!=null)preparingPhone.update(stage,snapshot);});else if(!initial&&stage==2&&snapshot.storageKnown())runOnUiThread(()->{if(overviewJob==job&&overviewForeground){rememberOverviewCapacity(snapshot);renderOverviewDashboard();}});});
                 runOnUiThread(()->{
@@ -822,7 +824,7 @@ public final class MainActivity extends Activity {
             final long checked=data.checked;
             previewDeadline=()->{if(previewJob==job){job.cancel();previewJob=null;liveFailed=true;refresh();}previewDeadline=null;};
             previewHandler.postDelayed(previewDeadline,60000);
-            new Thread(()->{SmartMediaScan.Result found=null;try{
+            new Thread(()->{try{android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);}catch(RuntimeException ignored){}SmartMediaScan.Result found=null;try{
                 found=photos&&videos?job.run((a,b,c)->{}):photos?job.runPhotos((a,b,c)->{}):job.runVideos((a,b,c)->{});
             }catch(Exception|OutOfMemoryError ignored){}
                 final SmartMediaScan.Result result=found;
@@ -2307,7 +2309,11 @@ public final class MainActivity extends Activity {
         if(generation!=dupThumbGeneration||!thumbAccess(item))return;
         String key=item.uri.toString()+":"+item.storeVersion+":"+item.addedGeneration+":"+item.modified+":"+item.bytes+":"+item.generation+":"+size;android.graphics.Bitmap cached=dupCache.get(key);if(cached!=null){image.setImageBitmap(cached);return;}
         try{dupThumbs.execute(()->{
-            if(cancellation.isCanceled()||generation!=dupThumbGeneration||!thumbAccess(item)||!PreviewWork.canDecode(PreviewWork.remainingHeap(heap.maxMemory(),heap.totalMemory(),heap.freeMemory())))return;android.graphics.Bitmap bitmap=null;
+            if(cancellation.isCanceled()||generation!=dupThumbGeneration||!thumbAccess(item))return;
+            // Earlier queued work may already have decoded this exact media revision.
+            final android.graphics.Bitmap ready=dupCache.get(key);
+            if(ready!=null){runOnUiThread(()->{if(!cancellation.isCanceled()&&generation==dupThumbGeneration&&!isDestroyed()&&thumbAccess(item)&&image.isAttachedToWindow())image.setImageBitmap(ready);});return;}
+            if(!PreviewWork.canDecode(PreviewWork.remainingHeap(heap.maxMemory(),heap.totalMemory(),heap.freeMemory())))return;android.graphics.Bitmap bitmap=null;
             try{
                 if(android.os.Build.VERSION.SDK_INT>=29)bitmap=getContentResolver().loadThumbnail(item.uri,new android.util.Size(size,size),cancellation);
                 else if(!item.image){
