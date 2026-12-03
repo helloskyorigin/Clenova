@@ -1699,7 +1699,8 @@ public final class MainActivity extends Activity {
                 final int category=n;LinearLayout tile=column();tile.setPadding(dp(13),dp(12),dp(13),dp(12));tile.setMinimumHeight(dp(98));
                 LinearLayout head=row();add(head,toolsBadge(clean[n][0],cleanTones[n],42),dp(42),dp(42));head.addView(new View(this),new LinearLayout.LayoutParams(0,1,1f));add(head,new Glyph(this,"chevron",GRAY),dp(16),dp(16));add(tile,head,-1,-2);space(tile,9);
                 add(tile,txt(clean[n][1],14,INK,600),-1,-2);space(tile,3);add(tile,txt(clean[n][2],12,GRAY,400),-1,-2);styleToolsAction(tile,clean[n][1],()->openExistingCleanTool(category));
-                line.addView(tile,new LinearLayout.LayoutParams(0,columns>1?-1:-2,1f));
+                // A wrap-content row in a ScrollView must not ask weighted children to match its unresolved height.
+                line.addView(tile,new LinearLayout.LayoutParams(0,android.view.ViewGroup.LayoutParams.WRAP_CONTENT,1f));
             }add(body,line,-1,-2);
         }
         space(body,17);add(body,txt("Optimize",UiPolish.SECTION_SP,INK,700),-1,-2);space(body,8);
