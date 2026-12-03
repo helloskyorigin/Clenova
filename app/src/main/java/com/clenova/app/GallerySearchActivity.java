@@ -33,9 +33,9 @@ public final class GallerySearchActivity extends Activity {
     private LinearLayout results,tabs;
     private TextView status,access,largeButton;
     private static final class Item {
-        final Uri uri;final String name,mime;final long bytes,modified;
+        final Uri uri;final String name,mime;final long bytes,modified;final boolean image;
         Bitmap thumbnail;
-        Item(Uri uri,String name,String mime,long bytes,long modified){this.uri=uri;this.name=name;this.mime=mime;this.bytes=bytes;this.modified=modified;}
+        Item(Uri uri,String name,String mime,long bytes,long modified,boolean image){this.uri=uri;this.name=name;this.mime=mime;this.bytes=bytes;this.modified=modified;this.image=image;}
     }
     private static final class Found {
         final List<Item> items=new ArrayList<>();
@@ -63,6 +63,7 @@ public final class GallerySearchActivity extends Activity {
         LinearLayout head=row();add(head,UiKit.headerIcon(this,"back",tr("Back"),palette.ink,dark,this::finish),dp(48),dp(48));space(head,10);
         LinearLayout heading=col();add(heading,text("Smart gallery",23,palette.ink,700),-1,-2);add(heading,text("On-device search",12,palette.muted,500),-1,-2);head.addView(heading,new LinearLayout.LayoutParams(0,-2,1));add(head,new LivingAgentOrb(this,AgentOrbState.IDLE,false),dp(54),dp(54));add(root,head,-1,-2);space(root,12);
         query=new EditText(this);query.setSingleLine(true);query.setTextColor(palette.ink);query.setHintTextColor(palette.muted);query.setTextSize(15);query.setHint(tr("Search filename"));query.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(SmartSearchPolicy.MAX_QUERY)});query.setText(initialQuery);query.setSaveEnabled(false);query.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);UiKit.inputSurface(query,dark);query.setPadding(dp(16),dp(8),dp(16),dp(8));add(root,query,-1,-2);space(root,8);
+        query.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){cancel();if(results!=null)results.removeAllViews();if(status!=null)status.setText(tr("Search to update results"));}public void afterTextChanged(android.text.Editable e){}});
         query.setOnEditorActionListener((v,id,event)->{if(id==android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH){search();return true;}return false;});
         tabs=row();add(root,tabs,-1,-2);bindTabs();space(root,8);
         LinearLayout actions=row();largeButton=button("100 MB or more",false,()->{large=!large;bindLarge();search();});actions.addView(largeButton,new LinearLayout.LayoutParams(0,-2,1));space(actions,8);actions.addView(button("Search",true,this::search),new LinearLayout.LayoutParams(0,-2,1));add(root,actions,-1,-2);space(root,8);
@@ -93,6 +94,8 @@ public final class GallerySearchActivity extends Activity {
     private void search(){
         if(!foreground||destroyed||query==null)return;
         cancel();results.removeAllViews();String q=query.getText().toString();
+        android.view.inputmethod.InputMethodManager ime=(android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
+        if(ime!=null)ime.hideSoftInputFromWindow(query.getWindowToken(),0);query.clearFocus();
         boolean photos=kind!=SmartSearchPolicy.VIDEOS&&ToolAccess.has(this,ToolAccess.PHOTOS),videos=kind!=SmartSearchPolicy.PHOTOS&&ToolAccess.has(this,ToolAccess.VIDEOS);
         access.setVisibility(ToolAccess.full(this,scope())?View.GONE:View.VISIBLE);
         access.setText(tr(ToolAccess.has(this,scope())?"Manage media access":ToolAccess.action(this,scope())));
@@ -125,14 +128,16 @@ public final class GallerySearchActivity extends Activity {
         Uri collection=image?MediaStore.Images.Media.EXTERNAL_CONTENT_URI:MediaStore.Video.Media.EXTERNAL_CONTENT_URI;
         if(Build.VERSION.SDK_INT>=29)collection=image?MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL):MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL);
         int seen=0,matched=0;
-        try(Cursor c=getContentResolver().query(collection,new String[]{"_id","_display_name","mime_type","_size","date_modified"},null,null,"date_modified DESC, _id DESC",stop)){
+        String[] projection=Build.VERSION.SDK_INT>=29?new String[]{"_id","_display_name","mime_type","_size","date_modified","volume_name"}:new String[]{"_id","_display_name","mime_type","_size","date_modified"};
+        try(Cursor c=getContentResolver().query(collection,projection,null,null,"date_modified DESC, _id DESC",stop)){
             if(c==null){out.partial=true;return;}out.available=true;
             while(c.moveToNext()){
                 stop.throwIfCanceled();if(++seen>SmartSearchPolicy.MAX_ROWS){out.partial=true;break;}
                 String name=c.getString(1),mime=c.getString(2);long bytes=c.isNull(3)?-1:c.getLong(3);
                 if(name==null||!SmartSearchPolicy.matches(q,name,mime)||!SmartSearchPolicy.sizeMatches(big,bytes))continue;
                 if(++matched>SmartSearchPolicy.MAX_RESULTS){out.partial=true;break;}
-                out.items.add(new Item(ContentUris.withAppendedId(collection,c.getLong(0)),name,mime==null?(image?"image/*":"video/*"):mime,bytes,c.isNull(4)?0:c.getLong(4)));
+                Uri source=collection;if(Build.VERSION.SDK_INT>=29){String volume=c.getString(5);if(volume==null||volume.isEmpty()){out.partial=true;continue;}source=image?MediaStore.Images.Media.getContentUri(volume):MediaStore.Video.Media.getContentUri(volume);}
+                out.items.add(new Item(ContentUris.withAppendedId(source,c.getLong(0)),name,mime==null?(image?"image/*":"video/*"):mime,bytes,c.isNull(4)?0:c.getLong(4),image));
             }
         }catch(OperationCanceledException e){throw e;}catch(RuntimeException e){out.partial=true;}
     }
@@ -145,13 +150,13 @@ public final class GallerySearchActivity extends Activity {
             if(item.thumbnail!=null)picture.setImageBitmap(item.thumbnail);else picture.setImageResource(android.R.drawable.ic_menu_gallery);
             picture.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);add(tile,picture,dp(54),dp(54));space(tile,10);
             LinearLayout info=col();TextView name=text("",14,palette.ink,600);name.setText(item.name);name.setMaxLines(2);name.setEllipsize(android.text.TextUtils.TruncateAt.END);add(info,name,-1,-2);space(info,4);
-            add(info,text((item.bytes<0?tr("Unknown"):DeviceOverview.format(item.bytes))+" · "+(item.mime.startsWith("video/")?tr("Videos"):tr("Photos")),12,palette.muted,400),-1,-2);
-            tile.addView(info,new LinearLayout.LayoutParams(0,-2,1));tile.setFocusable(true);tile.setOnClickListener(v->preview(item));add(results,tile,-1,-2);space(results,7);
+            add(info,text((item.bytes<0?tr("Unknown"):DeviceOverview.format(item.bytes))+" · "+(item.image?tr("Photos"):tr("Videos")),12,palette.muted,400),-1,-2);
+            tile.addView(info,new LinearLayout.LayoutParams(0,-2,1));tile.setContentDescription(item.name);tile.setFocusable(true);tile.setOnClickListener(v->preview(item));add(results,tile,-1,-2);space(results,7);
         }
     }
     private void preview(Item item){
         if(!foreground||destroyed)return;
-        int scope=item.mime.startsWith("video/")?ToolAccess.VIDEOS:ToolAccess.PHOTOS;
+        int scope=item.image?ToolAccess.PHOTOS:ToolAccess.VIDEOS;
         if(!ToolAccess.has(this,scope)){search();return;}
         // Reopen the URI before showing the thumbnail, not a retained write grant.
         try(android.os.ParcelFileDescriptor p=getContentResolver().openFileDescriptor(item.uri,"r")){if(p==null){search();return;}}
