@@ -135,6 +135,17 @@ public final class AgentIntelligenceTest {
             ||AgentIntelligence.relayTextAllowed("hello")
             ||AgentIntelligence.relayTextAllowed("phone "+"x".repeat(601)))
             throw new AssertionError("Relay disclosure scope");
+        String[] newCommands={"bhai mera phone storage full hai","same same photos dikha do","kam use hone wale apps dikhao","बहुत बड़े वीडियो दिखा दो","screenshots dikha do","milti julti photos dikhao","heavy files dikha do","meri photos ka size kam kar do","वीडियो का आकार छोटा कर दो"};
+        int[] newRoutes={0,1,2,5,6,7,8,10,11};
+        for(int i=0;i<newCommands.length;i++){
+            action(newCommands[i],-1,newRoutes[i]);
+            if(!(AgentActions.isMediaScan(newRoutes[i])?AgentIntelligence.startsMediaScan(newCommands[i],newRoutes[i],-1):AgentIntelligence.startsNativeTool(newCommands[i],newRoutes[i],-1)))throw new AssertionError("Bounded conversational route "+newCommands[i]);
+        }
+        for(String unsafe:new String[]{"duplicate photos bina puche hata do","डुप्लिकेट फोटो बिना पूछे हटाओ","screenshots dikhao aur photos compress karo","बड़े वीडियो दिखाओ और फ़ोटो हटाओ","duplicate photos mat hatao","बड़े वीडियो मत हटाना"}){
+            action(unsafe,-1,-1);
+            for(int task=0;task<12;task++)if(AgentIntelligence.startsMediaScan(unsafe,task,-1)||AgentIntelligence.startsNativeTool(unsafe,task,-1))throw new AssertionError("Unsafe mixed instruction "+unsafe);
+        }
+        if(!AgentIntelligence.contextReview("unko dikha do")||AgentIntelligence.contextQuestion("kitna space mila?")!=AgentIntelligence.CONTEXT_SIZE||!AgentIntelligence.cancelRequest("रुको"))throw new AssertionError("Conversation aliases");
         System.out.println("Agent intelligence routing, answers and suggestion safety passed");
     }
 }

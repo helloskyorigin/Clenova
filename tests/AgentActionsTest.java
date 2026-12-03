@@ -20,6 +20,12 @@ public final class AgentActionsTest{
         if(AgentActions.canStart(-1,-1,true,true,false,false,false))throw new AssertionError("Unknown route");
         if(AgentActions.capability(5).scope!=AgentActions.Scope.VIDEOS||AgentActions.capability(6).scope!=AgentActions.Scope.PHOTOS||AgentActions.capability(0).scope!=AgentActions.Scope.MEDIA)throw new AssertionError("Scope");
         if(AgentActions.capability(10).review!=AgentActions.Review.COPY_SAVE||AgentActions.relayEligible(11)||AgentActions.allowsMediaCategory(10,0)||AgentActions.allowsMediaCategory(6,0)||!AgentActions.allowsMediaCategory(6,2)||!AgentActions.allowsMediaCategory(0,3))throw new AssertionError("Review and relay isolation");
+        expect("bhai mera phone storage full hai",0);expect("मेरे फोन में जगह बहुत कम है।",0);
+        expect("same same photos dikha do",1);expect("मेरी एक जैसी तस्वीरें दिखा दो।",7);
+        expect("kam use hone wale apps dikhao",2);expect("बहुत बड़े वीडियो दिखा दो",5);
+        expect("screenshots dikha do",6);expect("milti julti photos dikhao",7);
+        expect("heavy files dikha do",8);expect("meri photos ka size kam kar do",10);expect("वीडियो का आकार छोटा कर दो",11);
+        expect("old screenshots dikha do",-1);expect("same same photos",-1);
         System.out.println("Agent action routing and capability guards passed");
     }
 }

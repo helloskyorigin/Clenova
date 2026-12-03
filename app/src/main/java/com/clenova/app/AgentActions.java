@@ -50,11 +50,41 @@ final class AgentActions {
     static boolean allowsMediaCategory(int task,int category){
         return isMediaScan(task)&&category>=0&&category<4&&(task==0||mediaCategory(task)==category);
     }
+    static String normalize(String request){
+        String text=java.text.Normalizer.normalize(request==null?"":request,java.text.Normalizer.Form.NFKC).toLowerCase(Locale.ROOT);
+        return text.replace('’','\'').replaceAll("[\\p{Z}\\s]+"," ").trim();
+    }
+    // Exact bounded aliases for existing tools; no unsupported filter or write authority.
+    private static int conversationalRoute(String q){
+        String end="[?!.। ]*";
+        if(q.matches("(?:bhai |please )?(?:mera |mere )?(?:phone|mobile)(?: ka)? (?:storage|memory) (?:full hai|bhar gaya hai|bhar gya hai|kam pad raha hai)"+end)
+            ||q.matches("(?:मेरे )?(?:फोन|फ़ोन|मोबाइल) में (?:स्टोरेज|जगह) (?:बहुत कम है|कम पड़ रही है|भर गया है)"+end)
+            ||q.matches("(?:please )?(?:check what's taking up space on my phone|find what is taking up space on my phone|find what is filling my storage)"+end))return 0;
+        if(q.matches("(?:mere |meri )?(?:same same|identical) (?:photos?|images?) (?:ko )?(?:dhundo|dhoondo|dikha do|dikhao|check karo)"+end)
+            ||q.matches("(?:मेरी )?(?:बिल्कुल एक जैसी|डुप्लिकेट) (?:फोटो|फ़ोटो|तस्वीरें) (?:ढूँढो|ढूंढो|दिखाओ|दिखा दो|जाँचो)"+end))return 1;
+        if(q.matches("(?:mere )?kam use hone wale apps (?:dikhao|dikha do|dhundo)"+end)
+            ||q.matches("(?:कम इस्तेमाल होने वाले ऐप|कम उपयोग वाले ऐप) (?:दिखाओ|दिखा दो|ढूँढो)"+end))return 2;
+        if(q.matches("(?:mere )?(?:bade bade|heavy|bahut bade) videos? (?:ko )?(?:dikhao|dikha do|dhundo|dhoondo|check karo)"+end)
+            ||q.matches("(?:मेरे )?(?:बहुत बड़े|बड़े आकार के) वीडियो (?:दिखाओ|दिखा दो|ढूँढो|ढूंढो)"+end))return 5;
+        if(q.matches("(?:mere )?screenshots? (?:ko )?(?:dikha do|check karo|list karo)"+end)
+            ||q.matches("(?:मेरे )?स्क्रीनशॉट (?:दिखाओ|दिखा दो|ढूँढो|ढूंढो)"+end))return 6;
+        if(q.matches("(?:meri )?(?:milti julti|milti-julti|look alike) photos? (?:dikhao|dikha do|dhundo|dhoondo)"+end)
+            ||q.matches("(?:मेरी )?(?:मिलती[- ]जुलती|एक जैसी) (?:तस्वीरें|फोटो|फ़ोटो) (?:दिखाओ|दिखा दो|ढूंढो|जाँचो)"+end))return 7;
+        if(q.matches("(?:meri |mere )?(?:heavy|badi badi|bahut badi) files? (?:dikhao|dikha do|dhundo|dhoondo)"+end)
+            ||q.matches("(?:मेरी )?(?:बहुत बड़ी|बड़े आकार की) (?:फाइलें|फ़ाइलें) (?:दिखाओ|दिखा दो|ढूँढो|ढूंढो)"+end))return 8;
+        if(q.matches("(?:meri )?(?:photos?|images?) (?:ka |ki )?size (?:kam|chhota|chota) (?:karo|kar do)"+end)
+            ||q.matches("(?:मेरी )?(?:फोटो|फ़ोटो|तस्वीरों) का (?:साइज़|साइज|आकार) (?:कम|छोटा) (?:करो|कर दो)"+end))return PHOTO_COMPRESS;
+        if(q.matches("(?:mere |mera )?videos? (?:ka |ki )?size (?:kam|chhota|chota) (?:karo|kar do)"+end)
+            ||q.matches("(?:मेरे )?वीडियो का (?:साइज़|साइज|आकार) (?:कम|छोटा) (?:करो|कर दो)"+end))return VIDEO_COMPRESS;
+        return -1;
+    }
     static int route(String request){
         if(request==null)return -1;
-        String q=request.toLowerCase(Locale.ROOT).trim().replaceAll("\\s+"," ");
+        String q=normalize(request);
         // Reject ambiguous multi-action requests and arbitrary instructions. Always show plan before routing.
         if(q.contains(" and ")||q.contains(";")||q.contains(" except ")||q.contains(" without ")||q.contains("don't ")||q.contains("do not ")||q.contains(" not "))return -1;
+        int conversational=conversationalRoute(q);
+        if(conversational>=0)return conversational;
         // Exact natural-language aliases for low storage and requested recovery amounts.
         // These start a scan, never promise an amount or silently delete data.
         if(q.matches("(?:my )?(?:phone|mobile|storage)(?: storage)? (?:is )?(?:almost full|running out of space|low on space)[?!. ]*|(?:mera |mere )?(?:phone|mobile) (?:me|mein) (?:space|storage|jagah) kam (?:hai|ho gayi hai)[?!. ]*|(?:मेरे )?(?:फोन|फ़ोन|मोबाइल) में जगह कम है[?!. ]*"))return 0;

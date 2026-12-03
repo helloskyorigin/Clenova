@@ -11,6 +11,8 @@ public final class AgentDevicePolicyTest {
   if(!AgentDevicePolicy.validStorage(100,20)||AgentDevicePolicy.validStorage(100,101)||AgentDevicePolicy.validStorage(-1,0))throw new AssertionError("storage");
   if(!AgentDevicePolicy.fresh(100,150,50)||AgentDevicePolicy.fresh(100,99,50)||AgentDevicePolicy.fresh(100,151,50))throw new AssertionError("time");
   if(AgentDevicePolicy.addNonnegative(Long.MAX_VALUE,1)!=Long.MAX_VALUE||AgentDevicePolicy.addNonnegative(-1,1)!=-1)throw new AssertionError("sum");
+  route("मेरे फोन में कितने ऐप हैं?",5);route("मेरी कितनी तस्वीरें हैं?",2);route("मेरे फोन में कितनी जगह है?",1);
+  route("कितनी जगह खाली कर दो",0);route("kitna storage khali kar do",0);route("कितनी फ़ोटो हटा दो",0);
   System.out.println("Device Awareness intent and evidence rules passed");
  }
 }

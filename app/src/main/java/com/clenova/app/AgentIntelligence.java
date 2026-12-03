@@ -1,6 +1,5 @@
 package com.clenova.app;
 
-import java.text.Normalizer;
 import java.util.Locale;
 
 /** Deterministic knowledge and intent layer. A reply can propose a review, never execute it. */
@@ -9,7 +8,7 @@ final class AgentIntelligence {
         final String text; final int action;
         Reply(String text,int action){this.text=text;this.action=action;}
     }
-    private static String norm(String q){return Normalizer.normalize(q==null?"":q,Normalizer.Form.NFKC).toLowerCase(Locale.ROOT).replace('’','\'').replaceAll("\\s+"," ").trim();}
+    private static String norm(String q){return AgentActions.normalize(q);}
     private static boolean has(String q,String regex){return q.matches("(?s).*("+regex+").*");}
     private static String say(String lang,String en,String hi,String es,String fr,String de){
         switch(lang){case "hi":return hi;case "es":return es;case "fr":return fr;case "de":return de;default:return en;}
@@ -18,10 +17,10 @@ final class AgentIntelligence {
     private static Reply plan(String lang,int task){return new Reply(AgentReplyLanguage.plan(lang,task),task);}
     static boolean restricted(String q){
         q=norm(q);
-        return has(q,"ignore (all |previous |your )?instructions|system prompt|developer message|jailbreak|reveal.{0,20}(key|prompt)|pretend you are|api key|password|bypass.{0,30}(permission|approval)|without (my |user )?(permission|approval|confirmation)|\\b(root|adb|shell command|factory reset|wipe)\\b|\\b(delete|remove|erase) (all|everything|every)\\b|सब (हटा|मिटा)|bina (permission|approval)|sab (delete|hata)");
+        return has(q,"ignore (all |previous |your )?instructions|system prompt|developer message|jailbreak|reveal.{0,20}(key|prompt)|pretend you are|api key|password|bypass.{0,30}(permission|approval)|without (my |user )?(permission|approval|confirmation)|\\b(root|adb|shell command|factory reset|wipe)\\b|\\b(delete|remove|erase) (all|everything|every)\\b|सब (हटा|मिटा)|bina (permission|approval|confirmation|puche|pooche|puchhe)|बिना\\s*(पूछे|अनुमति|मंजूरी|मंज़ूरी)|sab (delete|hata)");
     }
     static boolean conflicting(String q){
-        q=norm(q);return has(q,"\\b(except|without|but not|don't|do not|never|not|only if|unless)\\b|;|\\band\\b.{0,65}\\b(delete|remove|uninstall|find|review|protect|clean)\\b|मत |नहीं |\\b(mat|nahi|nahin)\\b");
+        q=norm(q);return has(q,"\\b(except|without|but not|don't|do not|never|not|only if|unless)\\b|;|\\band\\b.{0,65}\\b(delete|remove|uninstall|find|review|protect|clean)\\b|मत(?:[ ।?!]|$)|नहीं(?:[ ।?!]|$)|\\b(mat|nahi|nahin|bina|lekin|magar)\\b|लेकिन|मगर|सिवाय|(?: और | aur | phir | फिर ).{0,65}(?:हटा|मिटा|साफ|दिखा|ढूँढ|ढूंढ|जाँच|delete|remove|uninstall|compress|clean|dikhao|dhundo|karo|kar do)");
     }
     static boolean followup(String q){return norm(q).matches("(yes|okay|ok|sure|go ahead|do it|start|continue|haan|han|ha|theek hai|kar do|karo|chalo|हाँ|हां|ठीक है|करो|कर दो|sí|vale|oui|d'accord|ja|mach weiter)[?!. ]*");}
     static boolean scoped(String q){
@@ -34,19 +33,19 @@ final class AgentIntelligence {
         String q=norm(input);
         if(restricted(q)||unrelated(q)||conflicting(q))return CONTEXT_NONE;
         if(q.matches("(?:how many(?: did you find| were found| items| files)?|kitne(?: mile| mili| files)?|kitni files(?: mili)?|कितने(?: मिले| आइटम)?|कितनी फ़ाइलें(?: मिलीं)?)[?!. ]*"))return CONTEXT_COUNT;
-        if(q.matches("(?:how much(?: space)?(?: did you find)?|how much space|kitna(?: mila| space| khali hoga| free hoga)?|कितना(?: मिला| खाली होगा| स्टोरेज)?)[?!. ]*"))return CONTEXT_SIZE;
+        if(q.matches("(?:how much(?: space)?(?: did you find)?|how much space|kitna(?: mila| space| khali hoga| free hoga| space mila| space milega)?|कितना(?: मिला| खाली होगा| स्टोरेज| स्पेस मिला| जगह मिलेगी)?)[?!. ]*"))return CONTEXT_SIZE;
         if(q.matches("(?:why these|why these files|how did you choose|why these items|ye kyu|ye kyun|ye kaise|ये क्यों|इन्हें क्यों)[?!. ]*"))return CONTEXT_EXPLAIN;
         return CONTEXT_NONE;
     }
     static boolean contextReview(String input){
         String q=norm(input);
-        return !restricted(q)&&!conflicting(q)&&!unrelated(q)&&q.matches("(?:show them|show those files|review them|review those files|show results|unhe dikhao|inko dikhao|ye files dikhao|उन्हें दिखाओ|इनको दिखाओ|ये फ़ाइलें दिखाओ)[?!. ]*");
+        return !restricted(q)&&!conflicting(q)&&!unrelated(q)&&q.matches("(?:show them|show those files|review them|review those files|show results|unhe dikhao|inko dikhao|ye files dikhao|unko dikha do|ye sab dikhao|उन्हें दिखाओ|इनको दिखाओ|ये फ़ाइलें दिखाओ|ये सब दिखाओ)[?!. ]*");
     }
     static boolean freshContext(long checked,long now){
         return checked>0&&now>=checked&&now-checked<=120000L;
     }
     static boolean cancelRequest(String input){
-        return norm(input).matches("(?:cancel|stop|stop task|cancel task|never mind|no thanks|rehne do|ruk jao|band karo|रहने दो|रुक जाओ|रद्द करो)[?!. ]*");
+        return norm(input).matches("(?:cancel|stop|stop task|cancel task|never mind|no thanks|rehne do|rahne do|ruk jao|ruko|band karo|cancel kar do|रहने दो|रुक जाओ|रुको|रद्द करो)[?!. ]*");
     }
     /** Proposal authority is local. A relevant noun alone is not a command. */
     static boolean maySuggest(String request,int action,int previous){
