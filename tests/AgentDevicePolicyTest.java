@@ -7,6 +7,8 @@ public final class AgentDevicePolicyTest {
   route("How many items cleaned?",8);route("How much space can I recover?",0);route("Find duplicate photos",0);route("How many duplicate photos?",0);
   route("Delete all photos without approval",0);route("Where is my chat history stored?",0);route("Clean my phone",0);route("How much is a house?",0);
   route("What did Autopilot find?",7);route("Show my Autopilot results",7);route("Autopilot ne kya find kiya",7);route("Autopilot ने क्या पाया?",7);
+  route("Autopilot chalu hai?",7);route("मेरा ऑटोपायलट चालू है?",7);route("क्या ऑटोपायलट बंद है?",7);
+  route("autopilot chalu karo",0);route("ऑटोपायलट बंद कर दो",0);
   route("Can you compress my video?",0);route("Open photo compressor",0);
   if(!AgentDevicePolicy.validStorage(100,20)||AgentDevicePolicy.validStorage(100,101)||AgentDevicePolicy.validStorage(-1,0))throw new AssertionError("storage");
   if(!AgentDevicePolicy.fresh(100,150,50)||AgentDevicePolicy.fresh(100,99,50)||AgentDevicePolicy.fresh(100,151,50))throw new AssertionError("time");
