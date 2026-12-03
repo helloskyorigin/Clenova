@@ -74,7 +74,17 @@ wait_label(){
     if grep -Fq "$2" "build/tools-final-evidence/screenshot-fixture/$1.xml"; then return; fi
     sleep 1
   done
-  echo "Missing $2" >&2; return 1
+  echo "Missing $2 in $1" >&2
+  # Retain the actual hierarchy and indexed fixture metadata for diagnosis;
+  # do not treat a missing or protected candidate as a passing test.
+  python3 - "build/tools-final-evidence/screenshot-fixture/$1.xml" <<'PY'
+import sys,xml.etree.ElementTree as E
+for n in E.parse(sys.argv[1]).iter('node'):
+    if n.get('text') or n.get('content-desc'):
+        print(n.get('text',''), n.get('content-desc',''), n.get('enabled',''), n.get('bounds',''))
+PY
+  adb shell content query --uri content://media/external/images/media --projection _display_name:relative_path:_size:date_modified:generation_modified:generation_added | grep -F 'clenova-screenshot-qa-' || true
+  return 1
 }
 wait_label home_after_cancel 'content-desc="Tools"'
 tap home_after_cancel Tools
