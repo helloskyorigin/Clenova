@@ -6,7 +6,16 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb shell wm size 1080x2400
 adb shell wm density 420
 adb shell am force-stop com.clenova.app
-onboarding_start home-1
+onboarding_start home-1 agent
+qa_dump /sdcard/agent-start.xml build/home-evidence/agent-start.xml
+python3 - <<'PY'
+import xml.etree.ElementTree as E
+nodes=list(E.parse('build/home-evidence/agent-start.xml').iter('node'))
+assert any(n.get('content-desc')=='Agent, selected' and n.get('selected')=='true' for n in nodes)
+assert any(n.get('content-desc')=='Tools' and n.get('clickable')=='true' for n in nodes)
+assert not any(n.get('content-desc') in ('Home','Home, selected') and n.get('clickable')=='true' for n in nodes)
+PY
+qa_phone_overview home-1
 qa_dump /sdcard/home.xml build/home-evidence/home.xml
 adb exec-out screencap -p > build/home-evidence/home.png
 grep -F 'Autopilot' build/home-evidence/home.xml
@@ -74,7 +83,7 @@ for label in ('Storage details','Autopilot settings'):
     matches=[n for n in nodes if (n.get('text')==label or n.get('content-desc')==label) and n.get('clickable')=='true' and n.get('enabled')=='true']
     assert matches, 'Missing accessible Home action: '+label
     assert any((lambda a,b,c,d:c>a and d>b)(*map(int,re.findall(r'\d+',n.get('bounds')))) for n in matches), 'Hidden Home action: '+label
-assert any(n.get('content-desc')=='Home, selected' for n in nodes), 'Home selection missing'
+assert not any(n.get('content-desc') in ('Home','Home, selected') and n.get('clickable')=='true' for n in nodes), 'Removed Home tab visible'
 assert not any(n.get('text') in ('Quick actions','Smart Scan') for n in nodes), 'Legacy Home shortcut visible'
 PY
 }
@@ -162,13 +171,13 @@ tools_dump settings_return
 tools_tap build/home-evidence/settings_return.xml "Back to Home"
 tools_dump home_after_storage
 verify_home_primary build/home-evidence/home_after_storage.xml
-# Exercise the agent-first 2+1 navigation without invoking scans or deletion.
+# Exercise the centered Agent + Tools navigation without invoking scans or deletion.
 verify_nav() {
   python3 - "$1" "$2" <<'PY'
 import sys, re, xml.etree.ElementTree as ET
 nodes=list(ET.parse(sys.argv[1]).iter('node'))
-tabs=('Home','Tools','Agent')
-assert not any(n.get('content-desc') in ('Clean','Clean, selected') and n.get('clickable')=='true' for n in nodes), 'Legacy Clean tab visible'
+tabs=('Agent','Tools')
+assert not any(n.get('content-desc') in ('Clean','Clean, selected','Home','Home, selected') and n.get('clickable')=='true' for n in nodes), 'Legacy Clean tab visible'
 for tab in tabs:
     expected=tab+(', selected' if tab==sys.argv[2] else '')
     matches=[n for n in nodes if n.get('content-desc')==expected and n.get('clickable')=='true']
@@ -179,14 +188,11 @@ for tab in tabs:
     assert c>a and d>b, 'Invisible navigation item: '+tab
 PY
 }
-verify_nav build/home-evidence/home_after_storage.xml Home
+verify_nav build/home-evidence/home_after_storage.xml Overview
 tools_tap build/home-evidence/home_after_storage.xml Agent
 tools_dump nav_agent
 verify_nav build/home-evidence/nav_agent.xml Agent
-tools_tap build/home-evidence/nav_agent.xml Home
-tools_dump nav_home
-verify_nav build/home-evidence/nav_home.xml Home
-tools_tap build/home-evidence/nav_home.xml Tools
+tools_tap build/home-evidence/nav_agent.xml Tools
 tools_dump tools
 verify_nav build/home-evidence/tools.xml Tools
 python3 - <<'PY2'
@@ -281,7 +287,7 @@ grep -F 'Tools, selected' build/home-evidence/tools_returned.xml
 adb shell input keyevent 4
 sleep 1
 tools_dump tools_back_home
-grep -F 'Home, selected' build/home-evidence/tools_back_home.xml
+verify_nav build/home-evidence/tools_back_home.xml Agent
 adb shell wm size 720x1280
 adb shell wm density 320
 adb shell am force-stop com.clenova.app
@@ -291,6 +297,6 @@ adb exec-out screencap -p > build/home-evidence/home-compact.png
 grep -F 'Agent' build/home-evidence/home-compact.xml
 grep -F 'Tools' build/home-evidence/home-compact.xml
 verify_home_primary build/home-evidence/home-compact.xml
-verify_nav build/home-evidence/home-compact.xml Home
+verify_nav build/home-evidence/home-compact.xml Overview
 adb shell wm size reset
 adb shell wm density reset
