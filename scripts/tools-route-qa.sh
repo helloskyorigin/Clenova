@@ -61,13 +61,28 @@ start_tools(){
   tap "$1-home" Tools
   wait_for "$1-tools" 'Tools, selected'
 }
+# A visible label or a one-pixel accessibility node is not a usable touch target.
+usable_tile(){
+  local density
+  density=$(adb shell wm density | tr -d '\r' | tail -1 | sed -E 's/.* ([0-9]+)$/\1/')
+  [[ "$density" =~ ^[0-9]+$ ]] || return 1
+  python3 - "$dir/$1.xml" "$2" "$density" <<'PY'
+import sys,re,xml.etree.ElementTree as E
+label=sys.argv[2]; minimum=48*int(sys.argv[3])/160
+for n in E.parse(sys.argv[1]).iter('node'):
+    if label not in (n.get('text'),n.get('content-desc')) or n.get('clickable')!='true' or n.get('enabled')!='true': continue
+    a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds')))
+    if c-a>=minimum and d-b>=minimum: break
+else: raise SystemExit('No visible 48dp touch target for '+label)
+PY
+}
 find_tile(){
   local file="$1" label="$2" width height
   read -r width height < <(adb shell wm size | tr -d '\r' | tail -1 | sed -E 's/.* ([0-9]+)x([0-9]+)$/\1 \2/')
   for direction in down up; do
     for i in $(seq 1 7); do
       dump "$file"
-      if has "$file" "$label" 2>/dev/null; then return 0; fi
+      if usable_tile "$file" "$label" 2>/dev/null; then return 0; fi
       if [[ "$direction" == down ]]; then
         adb shell input swipe "$((width/2))" "$((height*3/4))" "$((width/2))" "$((height/3))" 350
       else
