@@ -14,6 +14,29 @@ class ReleaseGateTest(unittest.TestCase):
     def test_pass(self):
         gate.validate_results(self.passing)
         gate.validate_manifest(self.manifest)
+    def test_extraction_rules(self):
+        rules = (pathlib.Path(__file__).resolve().parents[1] / "app/src/main/res/xml/privacy_data_extraction_rules.xml").read_text()
+        gate.validate_extraction_rules(rules)
+        for changed in (
+            rules.replace('<exclude domain="sharedpref" path="." />', '', 1),
+            rules.replace('<exclude domain="root" path="." />', '<include domain="root" path="." />', 1),
+            rules.replace('<exclude domain="file" path="." />', '<exclude domain="root" path="." />', 1),
+            rules.replace('<device-transfer>', '<cloud-backup>').replace('</device-transfer>', '</cloud-backup>'),
+            rules.replace('path="."', 'path="only-one-file"', 1),
+        ):
+            self.assertNotEqual(changed, rules)
+            with self.assertRaises(ValueError):
+                gate.validate_extraction_rules(changed)
+
+    def test_backup_manifest_links(self):
+        for changed in (
+            self.manifest.replace('android:fullBackupContent="false"', 'android:fullBackupContent="true"'),
+            self.manifest.replace('android:dataExtractionRules="@xml/privacy_data_extraction_rules"', ''),
+        ):
+            self.assertNotEqual(changed, self.manifest)
+            with self.assertRaises(ValueError):
+                gate.validate_manifest(changed)
+
     def test_missing_suite(self):
         with self.assertRaises(ValueError):
             gate.validate_results("\n".join(self.passing.splitlines()[1:]))
