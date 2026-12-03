@@ -1085,9 +1085,9 @@ public final class MainActivity extends Activity {
     private void showAgentWelcome(LinearLayout body){
         int height=getResources().getConfiguration().screenHeightDp;boolean compact=UiPolish.compactHeight(height,getResources().getConfiguration().fontScale);
         LinearLayout hero=column();hero.setGravity(Gravity.CENTER_HORIZONTAL);
-        add(hero,new LivingAgentOrb(this,AgentOrbState.IDLE,true),dp(compact?116:166),dp(compact?108:154));space(hero,compact?5:10);
+        add(hero,new LivingAgentOrb(this,AgentOrbState.IDLE,true),dp(compact?124:184),dp(compact?124:184));space(hero,compact?5:10);
         add(hero,centered("How can I help your phone?",compact?23:27,INK,700),-1,-2);space(hero,5);
-        add(hero,centered("Ready for you",13,UiPolish.palette(dark).signature,600),-1,-2);add(body,hero,-1,-2);space(body,compact?12:22);
+        TextView ready=centered("Ready for you",13,INK,600);ready.setPadding(dp(14),dp(6),dp(14),dp(6));ready.setBackground(round(PALE,18));add(hero,ready,-2,-2);add(body,hero,-1,-2);space(body,compact?12:22);
         addProactiveAgentCard(body);
         TextView suggested=txt("Suggested for your phone",12,GRAY,600);if(android.os.Build.VERSION.SDK_INT>=28)suggested.setAccessibilityHeading(true);add(body,suggested,-1,-2);space(body,7);
         add(body,agentSuggestion("storage_drive","Free up storage",0),-1,-2);space(body,7);
@@ -1096,8 +1096,8 @@ public final class MainActivity extends Activity {
         add(body,agentSuggestion("sparkles","Check my storage",-1),-1,-2);
     }
     private void addAgentComposer(LinearLayout root){
-        LinearLayout composer=row();GradientDrawable inputShell=round(WHITE,24);inputShell.setStroke(dp(1),UiPolish.palette(dark).border);composer.setBackground(inputShell);pad(composer,11,5);
-        android.widget.EditText input=new android.widget.EditText(this);agentInput=input;input.setSingleLine(false);input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);input.setMinLines(1);input.setMaxLines(UiPolish.agentComposerLines(getResources().getConfiguration().screenHeightDp,getResources().getConfiguration().fontScale));input.setGravity(Gravity.CENTER_VERTICAL);input.setTextSize(UiPolish.ACTION_SP);input.setTextColor(INK);input.setHintTextColor(GRAY);input.setHint(tr(agentBusy()?"Working…":"Tell me what your phone needs..."));input.setContentDescription(tr("Phone task instruction"));input.setSaveEnabled(false);input.setEnabled(!agentBusy());input.setBackgroundColor(Color.TRANSPARENT);input.setPadding(dp(5),0,dp(5),0);input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(600)});input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEND|android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);input.setMinHeight(dp(48));input.setText(agentDraft);input.setSelection(input.length());composer.addView(input,new LinearLayout.LayoutParams(0,-2,1f));gap(composer,6);
+        LinearLayout composer=row();GradientDrawable inputShell=round(WHITE,26);inputShell.setStroke(dp(1),UiPolish.palette(dark).border);composer.setBackground(inputShell);pad(composer,11,6);
+        android.widget.EditText input=new android.widget.EditText(this);agentInput=input;input.setSingleLine(false);input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);input.setMinLines(1);input.setMaxLines(UiPolish.agentComposerLines(getResources().getConfiguration().screenHeightDp,getResources().getConfiguration().fontScale));input.setGravity(Gravity.CENTER_VERTICAL);input.setTextSize(UiPolish.ACTION_SP);input.setTextColor(INK);input.setHintTextColor(GRAY);input.setHint(tr(agentBusy()?"Working…":"Tell me what your phone needs..."));input.setContentDescription(tr("Phone task instruction"));input.setSaveEnabled(false);input.setEnabled(!agentBusy());input.setBackgroundColor(Color.TRANSPARENT);input.setPadding(dp(5),0,dp(5),0);input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(600)});input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEND|android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);input.setMinHeight(dp(48));input.setText(agentDraft);input.setSelection(input.length());composer.addView(input,new LinearLayout.LayoutParams(0,-2,1f));input.setOnFocusChangeListener((v,focused)->{inputShell.setStroke(dp(focused?2:1),focused?UiPolish.agentFocusStroke(dark):UiPolish.palette(dark).border);});gap(composer,6);
         FrameLayout send=new FrameLayout(this);send.addView(new Glyph(this,"arrow_up",Color.WHITE),new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.CENTER));send.setContentDescription(tr("Send"));tap(send,UiPolish.CTA_BLUE,24,()->submitAgentCommand(input.getText().toString()));send.setEnabled(!agentBusy()&&!agentDraft.trim().isEmpty());send.setAlpha(send.isEnabled()?1f:.45f);
         input.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence q,int st,int c,int a){}public void onTextChanged(CharSequence q,int st,int before,int count){if(agentInput==input)agentDraft=q.toString();boolean enabled=!agentBusy()&&!q.toString().trim().isEmpty();send.setEnabled(enabled);send.setAlpha(enabled?1f:.45f);}public void afterTextChanged(android.text.Editable e){}});
         input.setOnEditorActionListener((v,id,event)->{if(id==android.view.inputmethod.EditorInfo.IME_ACTION_SEND){submitAgentCommand(input.getText().toString());return true;}return false;});add(composer,send,dp(48),dp(48));add(root,composer,-1,-2);agentSend=send;
@@ -1113,7 +1113,7 @@ public final class MainActivity extends Activity {
     }
     private FrameLayout agentHeaderButton(String glyph,String label,Runnable action){return headerControl(glyph,tr(label),INK,action);}
     private LinearLayout agentSuggestion(String icon,String title,int task){
-        LinearLayout line=row();line.setMinimumHeight(dp(54));pad(line,12,8);
+        LinearLayout line=row();line.setMinimumHeight(dp(58));pad(line,13,9);
         FrameLayout badge=new FrameLayout(this);badge.setBackground(round(PALE,12));badge.addView(new Glyph(this,icon,BLUE),new FrameLayout.LayoutParams(dp(21),dp(21),Gravity.CENTER));add(line,badge,dp(36),dp(36));gap(line,11);
         TextView label=txt(title,15,INK,600);weight(line,label);gap(line,6);add(line,new Glyph(this,"chevron",GRAY),dp(15),dp(15));
         tap(line,WHITE,UiPolish.CARD_RADIUS,()->{if(task<0)submitAgentCommand("Check my storage");else{openAgentTask(task,title);startAgentTask(task);}});line.setContentDescription(tr(title));markNavigationRole(line);return line;
@@ -1191,7 +1191,7 @@ public final class MainActivity extends Activity {
         int state=AgentOrbState.work(access,agentDeviceJob!=null,scan,agentCloudBusy,agentWorkState);
         LinearLayout work=column();work.setGravity(Gravity.CENTER_HORIZONTAL);pad(work,0,compact?6:10);
         agentWorkOrb=new LivingAgentOrb(this,state,true);
-        int orb=compact?108:168;add(work,agentWorkOrb,dp(orb),dp(orb));
+        int orb=compact?120:184;add(work,agentWorkOrb,dp(orb),dp(orb));
         TextView status=centered(access?"Waiting for Android access":agentDeviceJob!=null?"Checking your phone":scan?"Analyzing your media":"Understanding your request",compact?20:24,INK,700);
         if(android.os.Build.VERSION.SDK_INT>=28)status.setAccessibilityHeading(true);
         add(work,status,-1,-2);space(work,8);

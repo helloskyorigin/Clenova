@@ -27,6 +27,11 @@ final class LivingAgentOrb extends View {
     private final RectF oval=new RectF();
     private final Rect visibleBounds=new Rect();
     private final Shader[] cores=new Shader[N],halos=new Shader[N];
+    private final Shader[] warmGlow=new Shader[N],coolGlow=new Shader[N];
+    private final Shader glass=new LinearGradient(0,24,0,137,new int[]{0x8cffffff,0x14ffffff,0x00ffffff,0x28000000},new float[]{0,.26f,.58f,1},Shader.TileMode.CLAMP);
+    private final Shader rim=new SweepGradient(80,80,new int[]{0xff56caff,0xff0055ff,0xff8264ff,0xffff4d73,0xffff8278,0xff56caff},null);
+    private final Matrix rimMatrix=new Matrix();
+    private final RectF ringBounds=new RectF();
     private final Shader scan=new LinearGradient(0,-10,0,10,new int[]{0x00bbffff,0x92bbffff,0x00bbffff},null,Shader.TileMode.CLAMP);
     private final Matrix scanMatrix=new Matrix();
     private final boolean animated,low;
@@ -49,6 +54,9 @@ final class LivingAgentOrb extends View {
             cores[i]=new RadialGradient(68,65,66,PALETTE[i],new float[]{0,.27f,.62f,1},Shader.TileMode.CLAMP);
             int rgb=PALETTE[i][1]&0xffffff;
             halos[i]=new RadialGradient(80,80,78,new int[]{0x55000000|rgb,0x22000000|rgb,rgb},new float[]{0,.64f,1},Shader.TileMode.CLAMP);
+            int warm=AgentOrbState.warmColor(i)&0xffffff,cool=AgentOrbState.coolColor(i)&0xffffff;
+            warmGlow[i]=new RadialGradient(51,101,66,new int[]{0xa8000000|warm,0x48000000|warm,warm},new float[]{0,.45f,1},Shader.TileMode.CLAMP);
+            coolGlow[i]=new RadialGradient(105,58,69,new int[]{0xb8000000|cool,0x48000000|cool,cool},new float[]{0,.45f,1},Shader.TileMode.CLAMP);
         }
     }
     /** Armed means OS schedule exists, not that a scan is currently running. */
@@ -71,7 +79,7 @@ final class LivingAgentOrb extends View {
         if(!motionAllowed()||!isAttachedToWindow()||!isShown()||!hasWindowFocus()||getWindowVisibility()!=VISIBLE){stopClock();blend=1;invalidate();return;}
         if(clock!=null)return;last=SystemClock.uptimeMillis();
         clock=ValueAnimator.ofFloat(0,1);clock.setDuration(4000);clock.setRepeatCount(ValueAnimator.INFINITE);clock.setInterpolator(new LinearInterpolator());
-        clock.addUpdateListener(a->{if(!motionAllowed()||!hasWindowFocus()){updateClock();return;}long now=SystemClock.uptimeMillis();if(!getGlobalVisibleRect(visibleBounds)){last=now;return;}long elapsed=now-last;boolean idle=state==AgentOrbState.IDLE||autopilotMode&&state!=AgentOrbState.SCANNING;long frameInterval=low||idle?30:14;if(elapsed>=0&&elapsed<frameInterval)return;float dt=Math.min(.08f,Math.max(0,elapsed/1000f));last=now;eyeClock=(eyeClock+dt)%5.8f;speed+=(AgentOrbState.SPEED[state]-speed)*Math.min(1,dt*4);phase=(phase+dt*speed)%628.3185f;blend=Math.min(1,blend+dt*2.2f);invalidate();});clock.start();
+        clock.addUpdateListener(a->{if(!motionAllowed()||!hasWindowFocus()){updateClock();return;}long now=SystemClock.uptimeMillis();if(!getGlobalVisibleRect(visibleBounds)){last=now;return;}long elapsed=now-last;boolean idle=state==AgentOrbState.IDLE||autopilotMode&&state!=AgentOrbState.SCANNING;long frameInterval=AgentOrbState.frameInterval(low,idle);if(elapsed>=0&&elapsed<frameInterval)return;float dt=Math.min(.08f,Math.max(0,elapsed/1000f));last=now;eyeClock=(eyeClock+dt)%5.8f;speed+=(AgentOrbState.SPEED[state]-speed)*Math.min(1,dt*4);phase=(phase+dt*speed)%628.3185f;blend=Math.min(1,blend+dt*2.2f);invalidate();});clock.start();
     }
     private void stopClock(){if(clock!=null){clock.removeAllUpdateListeners();clock.cancel();clock=null;}}
     private static int mix(int a,int b,float t){
@@ -98,9 +106,19 @@ final class LivingAgentOrb extends View {
         paint.setColorFilter(autopilotMode&&!autopilotArmed?mutedFilter:null);
         float p=motion?phase:0,r=51+(motion?1.5f*(float)Math.sin(p*2):0);
         float t=motion?blend:1;if(t>=1)previous=state;
-        shaderCircle(c,halos[previous],78,255);if(previous!=state)shaderCircle(c,halos[state],78,Math.round(t*255));
+        shaderCircle(c,halos[previous],78,autopilotMode?255:130);if(previous!=state)shaderCircle(c,halos[state],78,Math.round(t*(autopilotMode?255:130)));
+        if(!autopilotMode){
+            int alpha=low?125:205;
+            shaderCircle(c,warmGlow[previous],78,alpha);shaderCircle(c,coolGlow[previous],78,alpha);
+            if(previous!=state){shaderCircle(c,warmGlow[state],78,Math.round(t*alpha));shaderCircle(c,coolGlow[state],78,Math.round(t*alpha));}
+        }
         clip.reset();clip.addCircle(80,80,r,Path.Direction.CW);c.save();c.clipPath(clip);
         shaderCircle(c,cores[previous],r,255);if(previous!=state)shaderCircle(c,cores[state],r,Math.round(t*255));
+        if(!autopilotMode){
+            shaderCircle(c,warmGlow[previous],r,215);shaderCircle(c,coolGlow[previous],r,210);
+            if(previous!=state){shaderCircle(c,warmGlow[state],r,Math.round(215*t));shaderCircle(c,coolGlow[state],r,Math.round(210*t));}
+            shaderCircle(c,glass,r,180);
+        }
         int light=mix(PALETTE[previous][0],PALETTE[state][0],t);
         paint.setStyle(Paint.Style.STROKE);paint.setStrokeCap(Paint.Cap.ROUND);paint.setColor(light);
         int rings=autopilotMode?(animated?(low?5:8):4):3;
@@ -115,8 +133,16 @@ final class LivingAgentOrb extends View {
         }
         if(!autopilotMode)drawFace(c,motion,p,t);
         c.restore();
+        if(!autopilotMode){
+            ringBounds.set(80-r,80-r,80+r,80+r);
+            rimMatrix.setRotate(motion?p*10f:18f,80,80);rim.setLocalMatrix(rimMatrix);
+            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(low?1.4f:2.1f);paint.setShader(rim);paint.setAlpha(215);
+            if(state==AgentOrbState.COMPLETE||state==AgentOrbState.APPROVAL||state==AgentOrbState.ACCESS||state==AgentOrbState.UNAVAILABLE){paint.setShader(null);paint.setColor(AgentOrbState.warmColor(state));paint.setAlpha(235);}
+            c.drawOval(ringBounds,paint);paint.setShader(null);paint.setColor(0xffefffff);paint.setStrokeWidth(.9f);paint.setAlpha(145);
+            c.drawArc(ringBounds,208,66,false,paint);
+        }
         paint.setStyle(Paint.Style.FILL);paint.setColor(mix(PALETTE[previous][1],PALETTE[state][1],t));
-        int count=autopilotMode?(animated?(low?18:40):4):low?4:8;
+        int count=autopilotMode?(animated?(low?18:40):4):low?2:5;
         for(int i=0;i<count;i++){
             float angle=i*2.39996f+p*.65f,rad=r+5+(i%7)*2.5f;
             if(state==AgentOrbState.PLANNING)rad=r+5+(i%7)*2.5f*(1-.65f*(float)Math.pow(Math.sin(p),2));
