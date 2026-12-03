@@ -1026,9 +1026,12 @@ public final class MainActivity extends Activity {
         restoreAgentWindow();
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         LinearLayout root=column();agentRoot=root;root.setBackgroundColor(BG);root.setPadding(dp(UiKit.gutter(this)),v(10),dp(UiKit.gutter(this)),v(10));
-        LinearLayout header=row();add(header,agentHeaderButton("agent_menu","Agent menu",this::showAgentDrawer),dp(48),dp(48));
-        LinearLayout identity=column();identity.setGravity(Gravity.CENTER);TextView title=centered("Clenova Agent",18,INK,700);title.setMaxLines(2);add(identity,title,-1,-2);space(identity,2);
-        agentHeaderStatus=centered("",11,GRAY,500);add(identity,agentHeaderStatus,-1,-2);weight(header,identity);
+        LinearLayout header=row();
+        LinearLayout identity=column();identity.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);identity.setMinimumHeight(dp(48));
+        LinearLayout brand=row();add(brand,txt("clenova",28,INK,700),-2,-2);add(brand,txt(".",28,BLUE,700),-2,-2);add(identity,brand,-1,-2);
+        agentHeaderStatus=txt("",11,GRAY,500);add(identity,agentHeaderStatus,-1,-2);
+        identity.setContentDescription(tr("Agent menu"));tap(identity,BG,12,this::showAgentDrawer);markNavigationRole(identity);weight(header,identity);gap(header,8);
+        add(header,agentHeaderButton("settings","Agent settings",this::openAgentSettings),dp(48),dp(48));
         agentHeader=header;add(root,header,-1,-2);
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setVerticalScrollBarEnabled(false);scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         LinearLayout body=column();body.setPadding(0,v(8),0,v(12));scroll.addView(body,new ScrollView.LayoutParams(-1,-2));root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1f));
@@ -1043,11 +1046,10 @@ public final class MainActivity extends Activity {
     private void bindAgentSurface(ScrollView scroll,LinearLayout body,int previousScroll){
         boolean hasSession=activeChat!=null;
         agentHeaderStatus.setText(tr(agentBusy()?(agentPermissionPending?"Waiting for access":"Task in progress"):agentVerifiedSuccess?"Task verified":agentResultCurrent(agentLiveResult)?"Review available":agentCanRetry()?"Fresh check available":"Your phone, in your control"));
-        if(agentHeader.getChildCount()==2||agentHeaderHasSession!=hasSession){
-            if(agentHeader.getChildCount()>2)agentHeader.removeViewAt(2);
-            add(agentHeader,agentHeaderButton(hasSession?"new_chat":"settings",hasSession?"New conversation":"Agent settings",hasSession?this::newAgentChat:this::openAgentSettings),dp(48),dp(48));
-            agentHeaderHasSession=hasSession;
-        }
+        agentHeaderStatus.setVisibility(hasSession?View.VISIBLE:View.GONE);
+        if(agentHeader.getChildCount()>2)agentHeader.removeViewAt(2);
+        if(hasSession)add(agentHeader,agentHeaderButton("new_chat","New conversation",this::newAgentChat),dp(48),dp(48));
+        agentHeaderHasSession=hasSession;
         body.removeAllViews();body.setGravity(hasSession?Gravity.TOP:Gravity.CENTER_VERTICAL);
         agentScrollChat=hasSession?activeChat.id:"";agentScrollRequest=latestAgentRequest();agentScrollContext=agentContextExpanded;
         if(hasSession)renderAgentConversation(body);else showAgentWelcome(body);
@@ -1091,25 +1093,25 @@ public final class MainActivity extends Activity {
         }catch(RuntimeException ignored){}
     }
     private void showAgentWelcome(LinearLayout body){
-        int height=getResources().getConfiguration().screenHeightDp;boolean compact=UiPolish.compactHeight(height,getResources().getConfiguration().fontScale);
+        android.content.res.Configuration cfg=getResources().getConfiguration();
+        boolean compact=UiPolish.compactHeight(cfg.screenHeightDp,cfg.fontScale);
         LinearLayout hero=column();hero.setGravity(Gravity.CENTER_HORIZONTAL);
-        add(hero,new LivingAgentOrb(this,AgentOrbState.IDLE,true),dp(compact?124:184),dp(compact?124:184));space(hero,compact?5:10);
-        add(hero,centered("How can I help your phone?",compact?23:27,INK,700),-1,-2);space(hero,5);
-        TextView ready=centered("Ready for you",13,INK,600);ready.setPadding(dp(14),dp(6),dp(14),dp(6));ready.setBackground(round(PALE,18));add(hero,ready,-2,-2);add(body,hero,-1,-2);space(body,compact?12:22);
-        addProactiveAgentCard(body);
-        TextView suggested=txt("Suggested for your phone",12,GRAY,600);if(android.os.Build.VERSION.SDK_INT>=28)suggested.setAccessibilityHeading(true);add(body,suggested,-1,-2);space(body,7);
-        for(int task:prefs.agentSuggestions()){
-            String icon=task==0?"storage_drive":task==2?"phone":task==5?"video":task==6?"screenshot":task==1?"copy":"images";
-            String title=task==0?"Free up storage":task==7?"Organize my photos":task==2?"Find unused apps":task==1?"Review duplicates":task==5?"Review videos":"Review screenshots";
-            add(body,agentSuggestion(icon,title,task),-1,-2);space(body,7);
-        }
-        add(body,agentSuggestion("sparkles","Check my storage",-1),-1,-2);space(body,7);
-        add(body,agentSuggestion("images","Search my gallery",-2),-1,-2);
-        if(prefs.personalizedSuggestions()){space(body,8);add(body,centered("Suggestions adapted on this device",11,GRAY,400),-1,-2);}
+        int orbSize=Math.min(cfg.screenWidthDp-48,compact?152:218);
+        add(hero,new LivingAgentOrb(this,AgentOrbState.IDLE,true),dp(orbSize),dp(orbSize));
+        LinearLayout ready=row();ready.setGravity(Gravity.CENTER);pad(ready,12,5);ready.setBackground(round(dark?0xff13243a:PALE,20));
+        View dot=new View(this);dot.setBackground(round(BLUE,8));add(ready,dot,dp(7),dp(7));gap(ready,7);
+        add(ready,txt("Agent ready",12,INK,500),-2,-2);add(hero,ready,-2,-2);space(hero,10);
+        add(hero,centered("Your Phone Agent",compact?24:28,INK,700),-1,-2);
+        add(body,hero,-1,-2);space(body,compact?14:22);
+        add(body,agentSuggestion("scan","Analyze my phone",-1),-1,-2);space(body,8);
+        add(body,agentSuggestion("storage_drive","Free up space",0),-1,-2);space(body,8);
+        add(body,agentSuggestion("images","Review my gallery",7),-1,-2);space(body,8);
+        add(body,agentSuggestion("bolt",prefs.autopilot()?"Review Autopilot":"Activate Autopilot",-3),-1,-2);
+        space(body,10);addProactiveAgentCard(body);
     }
     private void addAgentComposer(LinearLayout root){
-        LinearLayout composer=row();GradientDrawable inputShell=round(WHITE,26);inputShell.setStroke(dp(1),UiPolish.palette(dark).border);composer.setBackground(inputShell);pad(composer,11,6);
-        android.widget.EditText input=new android.widget.EditText(this);agentInput=input;input.setSingleLine(false);input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);input.setMinLines(1);input.setMaxLines(UiPolish.agentComposerLines(getResources().getConfiguration().screenHeightDp,getResources().getConfiguration().fontScale));input.setGravity(Gravity.CENTER_VERTICAL);input.setTextSize(UiPolish.ACTION_SP);input.setTextColor(INK);input.setHintTextColor(GRAY);input.setHint(tr(agentBusy()?"Working…":"Tell me what your phone needs..."));input.setContentDescription(tr("Phone task instruction"));input.setSaveEnabled(false);input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);input.setEnabled(!agentBusy());input.setBackgroundColor(Color.TRANSPARENT);input.setPadding(dp(5),0,dp(5),0);input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(600)});input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEND|android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI|android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);input.setMinHeight(dp(48));input.setText(agentDraft);input.setSelection(input.length());composer.addView(input,new LinearLayout.LayoutParams(0,-2,1f));input.setOnFocusChangeListener((v,focused)->{inputShell.setStroke(dp(focused?2:1),focused?UiPolish.agentFocusStroke(dark):UiPolish.palette(dark).border);});gap(composer,6);
+        LinearLayout composer=row();GradientDrawable inputShell=agentGlass(28,true);composer.setBackground(inputShell);pad(composer,11,5);add(composer,new Glyph(this,"sparkles",BLUE),dp(24),dp(24));gap(composer,7);View divider=new View(this);divider.setBackgroundColor(dark?0xff43546b:0xffcbd6e7);add(composer,divider,dp(1),dp(24));gap(composer,7);
+        android.widget.EditText input=new android.widget.EditText(this);agentInput=input;input.setSingleLine(false);input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);input.setMinLines(1);input.setMaxLines(UiPolish.agentComposerLines(getResources().getConfiguration().screenHeightDp,getResources().getConfiguration().fontScale));input.setGravity(Gravity.CENTER_VERTICAL);input.setTextSize(UiPolish.ACTION_SP);input.setTextColor(INK);input.setHintTextColor(GRAY);input.setHint(tr(agentBusy()?"Working…":"Tell your Agent..."));input.setContentDescription(tr("Phone task instruction"));input.setSaveEnabled(false);input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);input.setEnabled(!agentBusy());input.setBackgroundColor(Color.TRANSPARENT);input.setPadding(dp(5),0,dp(5),0);input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(600)});input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEND|android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI|android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);input.setMinHeight(dp(48));input.setText(agentDraft);input.setSelection(input.length());composer.addView(input,new LinearLayout.LayoutParams(0,-2,1f));input.setOnFocusChangeListener((v,focused)->{inputShell.setStroke(dp(focused?2:1),focused?UiPolish.agentFocusStroke(dark):UiPolish.palette(dark).border);});gap(composer,6);
         FrameLayout send=new FrameLayout(this);send.addView(new Glyph(this,"arrow_up",Color.WHITE),new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.CENTER));send.setContentDescription(tr("Send"));tap(send,UiPolish.CTA_BLUE,24,()->submitAgentCommand(input.getText().toString()));send.setEnabled(!agentBusy()&&!agentDraft.trim().isEmpty());send.setAlpha(send.isEnabled()?1f:.45f);
         input.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence q,int st,int c,int a){}public void onTextChanged(CharSequence q,int st,int before,int count){if(agentInput==input)agentDraft=q.toString();boolean enabled=!agentBusy()&&!q.toString().trim().isEmpty();send.setEnabled(enabled);send.setAlpha(enabled?1f:.45f);}public void afterTextChanged(android.text.Editable e){}});
         input.setOnEditorActionListener((v,id,event)->{if(id==android.view.inputmethod.EditorInfo.IME_ACTION_SEND){submitAgentCommand(input.getText().toString());return true;}return false;});add(composer,send,dp(48),dp(48));add(root,composer,-1,-2);agentSend=send;
@@ -1119,16 +1121,23 @@ public final class MainActivity extends Activity {
         if(agentInput==null||agentSend==null)return;
         String draft=agentDraft;
         if(!draft.contentEquals(agentInput.getText())){agentInput.setText(draft);agentInput.setSelection(agentInput.length());}
-        agentInput.setHint(tr(agentBusy()?"Working…":"Tell me what your phone needs..."));
+        agentInput.setHint(tr(agentBusy()?"Working…":"Tell your Agent..."));
         agentInput.setEnabled(!agentBusy());agentSend.setEnabled(!agentBusy()&&!draft.trim().isEmpty());agentSend.setAlpha(agentSend.isEnabled()?1f:.45f);
-        agentComposerAssurance.setVisibility(activeChat==null?View.VISIBLE:View.GONE);
+        agentComposerAssurance.setVisibility(View.GONE);
     }
     private FrameLayout agentHeaderButton(String glyph,String label,Runnable action){return headerControl(glyph,tr(label),INK,action);}
+    private GradientDrawable agentGlass(float radius,boolean focused){
+        GradientDrawable glass=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            dark?new int[]{0xff162435,0xff101721}:new int[]{0xffffffff,0xffeff4fc});
+        glass.setCornerRadius(dp(radius));glass.setStroke(dp(1),dark?(focused?0xff537eaf:0xff303f52):0xffd3dfef);return glass;
+    }
     private LinearLayout agentSuggestion(String icon,String title,int task){
-        LinearLayout line=row();float scale=getResources().getConfiguration().fontScale;line.setMinimumHeight(dp(UiPolish.suggestionHeight(scale)));pad(line,13,9);
-        int badgeSize=UiPolish.suggestionIcon(scale);FrameLayout badge=new FrameLayout(this);badge.setBackground(round(PALE,12));badge.addView(new Glyph(this,icon,BLUE),new FrameLayout.LayoutParams(dp(21),dp(21),Gravity.CENTER));add(line,badge,dp(badgeSize),dp(badgeSize));gap(line,11);
-        TextView label=txt(title,15,INK,600);weight(line,label);gap(line,6);add(line,new Glyph(this,"chevron",GRAY),dp(15),dp(15));
-        tap(line,WHITE,UiPolish.CARD_RADIUS,()->{if(task==-2)submitAgentCommand("Search my gallery");else if(task<0)submitAgentCommand("Check my storage");else{openAgentTask(task,title);startAgentTask(task);}});line.setBackground(UiKit.cardRipple(this,dark));line.setContentDescription(tr(title));markNavigationRole(line);return line;
+        LinearLayout line=row();float scale=getResources().getConfiguration().fontScale;line.setMinimumHeight(dp(scale>=1.3f?62:54));pad(line,14,8);
+        add(line,new Glyph(this,icon,BLUE),dp(25),dp(25));gap(line,12);
+        View divider=new View(this);divider.setBackgroundColor(dark?0xff34475e:0xffd7e1ef);add(line,divider,dp(1),dp(24));gap(line,12);
+        TextView label=txt(title,15,INK,600);weight(line,label);gap(line,6);add(line,new Glyph(this,"chevron",GRAY),dp(16),dp(16));
+        tap(line,WHITE,20,()->{if(!agentForeground||!agentVisible||settingsVisible||agentBusy())return;if(task==-3)openAgentSchedule();else if(task==-1)submitAgentCommand("Check my storage");else{openAgentTask(task,title);startAgentTask(task);}});
+        line.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(dark?0x22ffffff:0x160055ff),agentGlass(20,false),null));line.setContentDescription(tr(title));markNavigationRole(line);return line;
     }
     private AgentChatStore.Message latestAgentRequest(){
         if(activeChat!=null)for(int i=activeChat.messages.size()-1;i>=0;i--)if(activeChat.messages.get(i).user)return activeChat.messages.get(i);
