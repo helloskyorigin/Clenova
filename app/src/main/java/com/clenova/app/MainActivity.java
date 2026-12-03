@@ -1702,53 +1702,47 @@ public final class MainActivity extends Activity {
         LinearLayout root=column();root.setBackgroundColor(BG);
         root.setPadding(dp(UiKit.gutter(this)),v(8),dp(UiKit.gutter(this)),v(8));
         LinearLayout top=row();top.setMinimumHeight(dp(48));weight(top,txt("Tools",UiPolish.TITLE_SP,INK,700));
-        add(top,headerControl("settings",tr("Settings"),INK,this::openSettings),dp(48),dp(48));add(root,top,-1,-2);space(root,6);
+        add(top,headerControl("settings",tr("Settings"),INK,this::openSettings),dp(48),dp(48));add(root,top,-1,-2);space(root,8);
         ScrollView scroll=new ScrollView(this);toolsScroll=scroll;scroll.setVerticalScrollBarEnabled(false);scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        LinearLayout body=column();body.setPadding(0,dp(4),0,dp(10));scroll.addView(body,new ScrollView.LayoutParams(-1,-2));root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1f));
-        add(body,txt("Clean",UiPolish.SECTION_SP,INK,700),-1,-2);space(body,8);
-        String[][] clean={{"copy","Duplicates","Find exact copies"},{"images","Similar photos","Review look-alike photos"},{"video","Large videos","Find videos taking the most space"},{"screenshot","Screenshots","Review saved captures"},{"document","Large files","Find heavy files in a folder"},{"apps","Unused apps","Review rarely opened apps"}};
-        int[] cleanTones={0,1,0,2,3,4};
+        LinearLayout body=column();body.setPadding(0,dp(4),0,dp(12));scroll.addView(body,new ScrollView.LayoutParams(-1,-2));root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1f));
         int columns=UiPolish.toolColumns(getResources().getConfiguration().screenWidthDp,getResources().getConfiguration().fontScale);
-        for(int i=0;i<clean.length;i+=columns){
-            if(i>0)space(body,8);LinearLayout line=row();line.setGravity(Gravity.TOP);
-            for(int j=0;j<columns;j++){
-                if(j>0)gap(line,UiPolish.TOOL_GRID_GAP);int n=i+j;
-                if(n>=clean.length){line.addView(new View(this),new LinearLayout.LayoutParams(0,1,1f));continue;}
-                final int category=n;LinearLayout tile=column();tile.setPadding(dp(13),dp(12),dp(13),dp(12));tile.setMinimumHeight(dp(98));
-                LinearLayout head=row();add(head,toolsBadge(clean[n][0],cleanTones[n],42),dp(42),dp(42));head.addView(new View(this),new LinearLayout.LayoutParams(0,1,1f));add(head,new Glyph(this,"chevron",GRAY),dp(16),dp(16));add(tile,head,-1,-2);space(tile,9);
-                add(tile,txt(clean[n][1],14,INK,600),-1,-2);space(tile,3);add(tile,txt(clean[n][2],12,GRAY,400),-1,-2);styleToolsAction(tile,clean[n][1],()->openExistingCleanTool(category));
-                // A wrap-content row in a ScrollView must not ask weighted children to match its unresolved height.
-                line.addView(tile,new LinearLayout.LayoutParams(0,android.view.ViewGroup.LayoutParams.WRAP_CONTENT,1f));
-            }add(body,line,-1,-2);
-        }
-        space(body,17);add(body,txt("Optimize",UiPolish.SECTION_SP,INK,700),-1,-2);space(body,8);
-        String[][] optimize={{"tool_swipe","Swipe photos","Keep what matters"},{"images","Photo compressor","Smaller photos, more space"},{"compress","Video compressor","Make a smaller video copy"}};
-        int[] optimizeTones={2,1,0};
-        Runnable[] routes={
-            ()->launchToolsActivity(SwipePhotosActivity.class),
-            ()->launchToolsActivity(PhotoCompressorActivity.class),
-            ()->launchToolsActivity(VideoCompressorActivity.class)};
-        for(int i=0;i<optimize.length;i++){
-            if(i>0)space(body,8);LinearLayout tile=row();tile.setPadding(dp(12),dp(12),dp(12),dp(12));tile.setMinimumHeight(dp(74));
-            add(tile,toolsBadge(optimize[i][0],optimizeTones[i],44),dp(44),dp(44));gap(tile,12);
-            LinearLayout copy=column();add(copy,txt(optimize[i][1],14,INK,600),-1,-2);space(copy,4);add(copy,txt(optimize[i][2],12,GRAY,400),-1,-2);weight(tile,copy);gap(tile,8);
-            add(tile,new Glyph(this,"chevron",GRAY),dp(17),dp(17));styleToolsAction(tile,optimize[i][1],routes[i]);add(body,tile,-1,-2);
-        }
-        space(body,17);add(body,txt("Browse",UiPolish.SECTION_SP,INK,700),-1,-2);space(body,8);
-        LinearLayout files=row();files.setPadding(dp(12),dp(12),dp(12),dp(12));files.setMinimumHeight(dp(74));
-        add(files,toolsBadge("folder",4,44),dp(44),dp(44));gap(files,12);
-        LinearLayout fileCopy=column();add(fileCopy,txt("Manage files",14,INK,600),-1,-2);space(fileCopy,4);
-        add(fileCopy,txt("Browse folders and files",12,GRAY,400),-1,-2);weight(files,fileCopy);gap(files,8);
-        add(files,new Glyph(this,"chevron",GRAY),dp(17),dp(17));styleToolsAction(files,"Manage files",()->launchToolsActivity(ManageFilesActivity.class));add(body,files,-1,-2);
-        space(body,8);LinearLayout gallery=row();gallery.setPadding(dp(12),dp(12),dp(12),dp(12));gallery.setMinimumHeight(dp(74));add(gallery,toolsBadge("images",0,44),dp(44),dp(44));gap(gallery,12);LinearLayout galleryCopy=column();add(galleryCopy,txt("Smart gallery",14,INK,600),-1,-2);space(galleryCopy,4);add(galleryCopy,txt("Search accessible media by filename and size.",12,GRAY,400),-1,-2);weight(gallery,galleryCopy);add(gallery,new Glyph(this,"chevron",GRAY),dp(17),dp(17));styleToolsAction(gallery,"Smart gallery",()->launchToolsActivity(GallerySearchActivity.class));add(body,gallery,-1,-2);
+        addToolSection(body,"Clean",new String[][]{{"copy","Duplicates"},{"images","Similar photos"},{"video","Large videos"},{"screenshot","Screenshots"},{"document","Large files"},{"apps","Unused apps"}},
+            new Runnable[]{()->openExistingCleanTool(0),()->openExistingCleanTool(1),()->openExistingCleanTool(2),()->openExistingCleanTool(3),()->openExistingCleanTool(4),()->openExistingCleanTool(5)},columns);
+        space(body,18);
+        addToolSection(body,"Optimize",new String[][]{{"tool_swipe","Swipe photos"},{"compress","Video compressor"},{"images","Photo compressor"}},
+            new Runnable[]{()->launchToolsActivity(SwipePhotosActivity.class),()->launchToolsActivity(VideoCompressorActivity.class),()->launchToolsActivity(PhotoCompressorActivity.class)},columns);
+        space(body,18);
+        addToolSection(body,"Manage",new String[][]{{"folder","Manage files"},{"images","Smart gallery"}},
+            new Runnable[]{()->launchToolsActivity(ManageFilesActivity.class),()->launchToolsActivity(GallerySearchActivity.class)},columns);
         space(root,6);add(root,navigation(),-1,navHeight());return root;
     }
+    private void addToolSection(LinearLayout body,String title,String[][] tools,Runnable[] routes,int columns){
+        add(body,txt(title,UiPolish.SECTION_SP,INK,700),-1,-2);space(body,9);
+        for(int i=0;i<tools.length;i+=columns){
+            if(i>0)space(body,9);
+            LinearLayout line=row();line.setGravity(Gravity.TOP);
+            for(int j=0;j<columns;j++){
+                if(j>0)gap(line,UiPolish.TOOL_GRID_GAP);
+                int n=i+j;
+                if(n>=tools.length){line.addView(new View(this),new LinearLayout.LayoutParams(0,1,1f));continue;}
+                LinearLayout tile=row();tile.setPadding(dp(12),dp(12),dp(10),dp(12));tile.setMinimumHeight(dp(76));
+                add(tile,new Glyph(this,tools[n][0],BLUE),dp(27),dp(27));gap(tile,10);
+                TextView label=txt(tools[n][1],14,INK,600);weight(tile,label);gap(tile,4);
+                add(tile,new Glyph(this,"chevron",GRAY),dp(14),dp(14));
+                styleToolsAction(tile,tools[n][1],routes[n]);
+                // Never match an unresolved wrap-content row height.
+                line.addView(tile,new LinearLayout.LayoutParams(0,android.view.ViewGroup.LayoutParams.WRAP_CONTENT,1f));
+            }
+            add(body,line,-1,-2);
+        }
+    }
     private FrameLayout toolsBadge(String glyph,int tone,int size){
-        FrameLayout badge=new FrameLayout(this);badge.setBackground(round(UiPolish.toolTint(dark,tone),12));
-        badge.addView(new Glyph(this,glyph,UiPolish.toolInk(dark,tone)),new FrameLayout.LayoutParams(dp(24),dp(24),Gravity.CENTER));return badge;
+        // Shared inner-tool summary identity; no neon or per-tool rainbow palette.
+        FrameLayout badge=new FrameLayout(this);badge.setBackground(round(PALE,12));
+        badge.addView(new Glyph(this,glyph,BLUE),new FrameLayout.LayoutParams(dp(24),dp(24),Gravity.CENTER));return badge;
     }
     private void styleToolsAction(View tile,String label,Runnable action){
-        tap(tile,WHITE,UiPolish.CARD_RADIUS,action);tile.setContentDescription(tr(label));markNavigationRole(tile);
+        tap(tile,dark?0xff171b23:WHITE,18,action);tile.setContentDescription(tr(label));markNavigationRole(tile);
         // Native ripple plus a brief press scale; no delayed action, respects reduced motion.
         if(navigationMotion()){
             android.animation.StateListAnimator states=new android.animation.StateListAnimator();
