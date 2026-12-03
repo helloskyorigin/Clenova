@@ -5,6 +5,11 @@ import java.util.Map;
 final class AppStrings {
  private static final Map<String,String[]> TEXT=new HashMap<>();
  static {
+  TEXT.put("Last background storage check",new String[]{"पिछली बैकग्राउंड स्टोरेज जाँच","Última comprobación de almacenamiento","Dernière vérification du stockage","Letzte Speicherprüfung"});
+  TEXT.put("Storage was low",new String[]{"स्टोरेज कम था","Había poco espacio","Espace faible","Wenig Speicher"});
+  TEXT.put("Available space unchanged",new String[]{"खाली जगह में बदलाव नहीं","Espacio libre sin cambios","Espace libre inchangé","Freier Speicher unverändert"});
+  TEXT.put("Less available since previous check",new String[]{"पिछली जाँच से कम खाली जगह","Menos espacio libre desde la última comprobación","Moins d’espace libre depuis la dernière vérification","Weniger freier Speicher seit letzter Prüfung"});
+  TEXT.put("More available since previous check",new String[]{"पिछली जाँच से अधिक खाली जगह","Más espacio libre desde la última comprobación","Plus d’espace libre depuis la dernière vérification","Mehr freier Speicher seit letzter Prüfung"});
   TEXT.put("Personalized suggestions",new String[]{"पसंद के अनुसार सुझाव","Sugerencias personalizadas","Suggestions personnalisées","Personalisierte Vorschläge"});
   TEXT.put("On · Local only",new String[]{"चालू · केवल फ़ोन पर","Activado · Solo local","Activé · Local uniquement","An · Nur lokal"});
   TEXT.put("Off · Optional",new String[]{"बंद · वैकल्पिक","Desactivado · Opcional","Désactivé · Facultatif","Aus · Optional"});

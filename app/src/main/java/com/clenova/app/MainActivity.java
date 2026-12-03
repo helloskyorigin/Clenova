@@ -1075,8 +1075,12 @@ public final class MainActivity extends Activity {
             add(insight,txt(AutopilotScheduler.breakdown(this,prefs),13,INK,500),-1,-2);space(insight,5);
             String checked=java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT).format(new java.util.Date(evidence.checked));
             add(insight,txt(tr("Last checked")+" "+checked+(evidence.partial?" · "+tr("Partial check"):""),11,GRAY,400),-1,-2);space(insight,8);
+            String storage=AutopilotScheduler.storageSummary(this,prefs);if(!storage.isEmpty()){add(insight,txt(storage,12,GRAY,500),-1,-2);space(insight,8);}
             scanButton(insight,"Review findings",true,()->{if(agentBusy()||!agentVisible||!agentForeground)return;if(!AutopilotScheduler.sameFinding(evidence,AutopilotScheduler.evidence(this,prefs))){folderToast("Findings changed. Check again.");showAgent();return;}showAgentDecisions();});add(body,insight,-1,-2);space(body,10);return;
         }
+        // Low-storage findings without cleanup candidates are still useful, but are not live readings.
+        AutopilotScheduler.StorageInsight previous=AutopilotScheduler.storageInsight(this,prefs);
+        if(previous!=null&&previous.low()){LinearLayout insight=card();add(insight,txt("Storage was low",15,INK,700),-1,-2);space(insight,5);add(insight,txt(AutopilotScheduler.storageSummary(this,prefs),12,GRAY,500),-1,-2);space(insight,8);scanButton(insight,"Check storage",true,()->submitAgentCommand("Check my storage"));add(body,insight,-1,-2);space(body,10);return;}
         // A tiny read-only StatFs observation, independent of background discovery permissions.
         try{android.os.StatFs fs=new android.os.StatFs(android.os.Environment.getDataDirectory().getAbsolutePath());long total=fs.getTotalBytes(),free=fs.getAvailableBytes();
             if(AutopilotPolicy.lowStorage(total,free)){LinearLayout insight=card();add(insight,txt("Storage is running low",15,INK,700),-1,-2);space(insight,5);add(insight,txt(tr("Available")+" · "+scanBytes(free)+" / "+scanBytes(total),13,GRAY,500),-1,-2);space(insight,8);scanButton(insight,"Check storage",true,()->submitAgentCommand("Check my storage"));add(body,insight,-1,-2);space(body,10);}
@@ -1095,6 +1099,7 @@ public final class MainActivity extends Activity {
             String title=task==0?"Free up storage":task==7?"Organize my photos":task==2?"Find unused apps":task==1?"Review duplicates":task==5?"Review videos":"Review screenshots";
             add(body,agentSuggestion(icon,title,task),-1,-2);space(body,7);
         }
+        add(body,agentSuggestion("sparkles","Check my storage",-1),-1,-2);space(body,7);
         add(body,agentSuggestion("images","Search my gallery",-2),-1,-2);
         if(prefs.personalizedSuggestions()){space(body,8);add(body,centered("Suggestions adapted on this device",11,GRAY,400),-1,-2);}
     }
@@ -5071,7 +5076,7 @@ public final class MainActivity extends Activity {
         TextView last=centered("",13,INK,600);add(lastColumn,last,-1,-2);weight(timing,lastColumn);gap(timing,12);
         add(nextColumn,centered("Next check",11,GRAY,400),-1,-2);space(nextColumn,4);
         TextView next=centered("",13,INK,600);add(nextColumn,next,-1,-2);weight(timing,nextColumn);add(hero,timing,-1,-2);
-        TextView schedulerStatus=centered("",11,GRAY,400);space(hero,8);add(hero,schedulerStatus,-1,-2);add(body,hero,-1,-2);space(body,13);
+        TextView schedulerStatus=centered("",11,GRAY,400);space(hero,8);add(hero,schedulerStatus,-1,-2);TextView storageTrend=centered("",12,INK,500);space(hero,8);add(hero,storageTrend,-1,-2);add(body,hero,-1,-2);space(body,13);
         LinearLayout frequency=row();frequency.setMinimumHeight(dp(56));pad(frequency,0,5);
         FrameLayout frequencyIcon=new FrameLayout(this);frequencyIcon.setBackground(round(PALE,12));frequencyIcon.addView(new Glyph(this,"clock",BLUE),new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.CENTER));add(frequency,frequencyIcon,dp(42),dp(42));gap(frequency,10);
         weight(frequency,txt("Check frequency",14,INK,600));gap(frequency,5);
@@ -5100,6 +5105,7 @@ public final class MainActivity extends Activity {
             last.setText(evidence!=null?java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT).format(new java.util.Date(evidence.checked)):tr("Not yet checked"));
             next.setText(tr(!enabled?"Paused":armed?"When charging":"Not scheduled"));
             schedulerStatus.setText(tr(AutopilotScheduler.status(this,prefs)));
+            String insight=AutopilotScheduler.storageSummary(this,prefs);storageTrend.setText(insight);storageTrend.setVisibility(insight.isEmpty()?View.GONE:View.VISIBLE);
             current.setText(tr(scanLabel(prefs.scanDays())));frequency.setContentDescription(tr("Check frequency")+", "+tr(scanLabel(prefs.scanDays())));
             if(dashboardView instanceof HomeDashboard)((HomeDashboard)dashboardView).refresh();
         };

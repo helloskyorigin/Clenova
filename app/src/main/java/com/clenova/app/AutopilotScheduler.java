@@ -79,6 +79,35 @@ final class AutopilotScheduler {
         Object rev=m.get("revision");if(!(rev instanceof String)||((String)rev).isEmpty())return null;
         return new Evidence(allowed,count,d,s,v,checked,db,sb,vb,!Boolean.FALSE.equals(m.get("partial")),(String)rev);
     }
+    /** Storage observations are tied to the same completed, current background check. */
+    static final class StorageInsight {
+        final long total,free,checked,previousFree,previousChecked;
+        final boolean comparable;
+        StorageInsight(long total,long free,long checked,long previousFree,long previousChecked,boolean comparable){
+            this.total=total;this.free=free;this.checked=checked;this.previousFree=previousFree;this.previousChecked=previousChecked;this.comparable=comparable;
+        }
+        boolean low(){return AutopilotPolicy.lowStorage(total,free);}
+        long delta(){return comparable?AutopilotPolicy.availableDelta(free,previousFree):0;}
+    }
+    static StorageInsight storageInsight(Context c,AppPreferences p){
+        Evidence e=evidence(c,p);if(e==null)return null;
+        java.util.Map<String,?> m=state(c).getAll();
+        long total=time(m,"storage_total",-1),free=time(m,"storage_free",-1),checked=time(m,"storage_checked",0);
+        if(!e.revision.equals(m.get("revision"))||checked!=e.checked||!AutopilotPolicy.storageCurrent(total,free,checked,System.currentTimeMillis(),p.scanDays()))return null;
+        long oldTotal=time(m,"storage_previous_total",-1),oldFree=time(m,"storage_previous_free",-1),oldChecked=time(m,"storage_previous_checked",0);
+        return new StorageInsight(total,free,checked,oldFree,oldChecked,AutopilotPolicy.comparable(total,free,checked,oldTotal,oldFree,oldChecked,p.scanDays()));
+    }
+    static String storageSummary(Context c,AppPreferences p){
+        StorageInsight s=storageInsight(c,p);if(s==null)return "";
+        String summary=AppStrings.translate(p.language(),"Last background storage check")+": "+DeviceOverview.format(s.free)+" / "+DeviceOverview.format(s.total)+" "+AppStrings.translate(p.language(),"free");
+        if(s.low())summary+=" · "+AppStrings.translate(p.language(),"Storage was low");
+        if(s.comparable){
+            long delta=s.delta();
+            summary+="\n"+AppStrings.translate(p.language(),delta==0?"Available space unchanged":delta<0?"Less available since previous check":"More available since previous check");
+            if(delta!=0)summary+=": "+DeviceOverview.format(Math.abs(delta));
+        }
+        return summary;
+    }
     static boolean sameFinding(Evidence expected,Evidence current){
         return expected!=null&&current!=null&&AutopilotPolicy.sameFinding(expected.revision,current.revision,expected.checked,current.checked,expected.recommendedTask(),current.recommendedTask());
     }

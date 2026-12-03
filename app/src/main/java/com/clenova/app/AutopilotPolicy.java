@@ -44,5 +44,14 @@ final class AutopilotPolicy {
     static boolean notifyFinding(boolean permitted,int count,int task,long checked,long lastNotified){
         return permitted&&count>0&&(task==1||task==7||task==5)&&checked>0&&(lastNotified<=0||checked>=lastNotified&&checked-lastNotified>=DAY);
     }
+    /** Same-volume observations only. Signed delta is free space now minus free space previously. */
+    static boolean comparable(long total,long free,long checked,long previousTotal,long previousFree,long previousChecked,int days){
+        return DeviceEvidencePolicy.validStorage(total,free)&&DeviceEvidencePolicy.validStorage(previousTotal,previousFree)
+            &&total==previousTotal&&previousChecked>0&&checked>previousChecked&&fresh(previousChecked,checked,days);
+    }
+    static boolean storageCurrent(long total,long free,long checked,long now,int days){
+        return DeviceEvidencePolicy.validStorage(total,free)&&fresh(checked,now,days);
+    }
+    static long availableDelta(long free,long previousFree){return free-previousFree;}
     private AutopilotPolicy(){}
 }

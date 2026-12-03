@@ -130,6 +130,12 @@ final class AgentDeviceAwareness {
                 if(action>=0)result+="\n"+tr(lang,"These are previously observed candidate sizes, not recovered space. I suggest a fresh review of the largest category.","ये पिछली जाँच के फ़ाइल आकार हैं, खाली हुई जगह नहीं। सबसे बड़ी श्रेणी की नई समीक्षा करें।","Son tamaños observados, no espacio liberado. Sugiero revisar de nuevo la categoría mayor.","Ce sont des tailles observées, pas de l’espace libéré. Je suggère de revoir la plus grande catégorie.","Dies sind beobachtete Größen, kein freier Speicher. Prüfe die größte Kategorie erneut.");
             }
             else result+="\n"+tr(lang,"No fresh background check result is available.","हाल की बैकग्राउंड जाँच उपलब्ध नहीं है।","No hay una comprobación reciente.","Aucun résultat récent.","Kein aktuelles Prüfergebnis.");
+            AutopilotScheduler.StorageInsight storage=AutopilotScheduler.storageInsight(context,prefs);
+            if(storage!=null){
+                result+="\n"+tr(lang,"Last background storage check: ","पिछली बैकग्राउंड स्टोरेज जाँच: ","Última comprobación de almacenamiento: ","Dernière vérification du stockage : ","Letzte Speicherprüfung: ")+size(storage.free)+" / "+size(storage.total)+checked(lang,storage.checked);
+                if(storage.low())result+="\n"+tr(lang,"Available space was low at that check.","उस जाँच में खाली जगह कम थी।","Había poco espacio disponible.","L’espace disponible était faible.","Wenig freier Speicher bei dieser Prüfung.");
+                if(storage.comparable){long delta=storage.delta();result+="\n"+tr(lang,"Change in free space since previous check: ","पिछली जाँच से खाली जगह में बदलाव: ","Cambio del espacio libre: ","Variation de l’espace libre : ","Änderung des freien Speichers: ")+(delta<0?"−":delta>0?"+":"")+size(Math.abs(delta));}
+            }
             result+="\n"+tr(lang,"Android runs eligible checks while charging. Autopilot never deletes files automatically.","Android चार्जिंग के समय योग्य जाँच चलाता है। Autopilot अपने आप फ़ाइलें नहीं हटाता।","Android realiza comprobaciones durante la carga. No elimina archivos automáticamente.","Android effectue les vérifications pendant la charge. Aucune suppression automatique.","Android prüft beim Laden. Keine automatische Löschung.");
         }else if(kind==AgentDevicePolicy.HISTORY){
             long count=0,events=0;long last=0;

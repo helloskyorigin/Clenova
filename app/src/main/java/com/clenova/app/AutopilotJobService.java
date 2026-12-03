@@ -32,12 +32,15 @@ public final class AutopilotJobService extends JobService {
             try{android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);}catch(RuntimeException ignored){}
             try{
                 SmartMediaScan.Result result=work.runScheduled((stage,done,total)->{},(eligible&3)!=0,(eligible&4)!=0,(eligible&1)!=0,(eligible&2)!=0);
-                main.post(()->complete(params,work,revision,mask,eligible,result));
-            }catch(Exception|OutOfMemoryError e){main.post(()->complete(params,work,revision,mask,eligible,null));}
+                DeviceOverview.Snapshot storage=null;
+                try{storage=new DeviceOverview(this,prefs).runForAgent(DeviceEvidencePolicy.STORAGE);}catch(RuntimeException|OutOfMemoryError ignored){}
+                final DeviceOverview.Snapshot measured=storage;
+                main.post(()->complete(params,work,revision,mask,eligible,result,measured));
+            }catch(Exception|OutOfMemoryError e){main.post(()->complete(params,work,revision,mask,eligible,null,null));}
         },"Clenova-autopilot").start();}catch(RuntimeException|OutOfMemoryError e){cancelScan();safeFailure(revision,mask,eligible);return false;}
         return true;
     }
-    private void complete(JobParameters params,SmartMediaScan work,String revision,int mask,int eligible,SmartMediaScan.Result result){
+    private void complete(JobParameters params,SmartMediaScan work,String revision,int mask,int eligible,SmartMediaScan.Result result,DeviceOverview.Snapshot storage){
         if(running!=params||scan!=work)return;
         cancelScan();
         try{
@@ -56,7 +59,20 @@ public final class AutopilotJobService extends JobService {
                 safeFailure(revision,mask,eligible);return;
             }
             boolean partial=result.partial||result.limited||eligible!=AutopilotScheduler.requested(prefs)||((eligible&3)!=0&&!result.imagesScanned)||((eligible&4)!=0&&!result.videosScanned);
-            boolean saved=AutopilotScheduler.state(this).edit().remove("failed").putLong("checked",System.currentTimeMillis()).putInt("eligible",eligible).putInt("count",count).putInt("duplicates",duplicates).putInt("similar",similar).putInt("videos",videos).putLong("duplicate_bytes",duplicateBytes).putLong("similar_bytes",similarBytes).putLong("video_bytes",videoBytes).putInt("evidence_version",AutopilotPolicy.EVIDENCE_VERSION).putBoolean("partial",partial).commit();
+            final long checked=System.currentTimeMillis();
+            android.content.SharedPreferences state=AutopilotScheduler.state(this);
+            java.util.Map<String,?> old=state.getAll();
+            android.content.SharedPreferences.Editor edit=state.edit().remove("failed").putLong("checked",checked).putInt("eligible",eligible).putInt("count",count).putInt("duplicates",duplicates).putInt("similar",similar).putInt("videos",videos).putLong("duplicate_bytes",duplicateBytes).putLong("similar_bytes",similarBytes).putLong("video_bytes",videoBytes).putInt("evidence_version",AutopilotPolicy.EVIDENCE_VERSION).putBoolean("partial",partial);
+            edit.remove("storage_total").remove("storage_free").remove("storage_checked").remove("storage_previous_total").remove("storage_previous_free").remove("storage_previous_checked");
+            if(storage!=null&&storage.storageKnown()){
+                edit.putLong("storage_total",storage.total).putLong("storage_free",storage.free).putLong("storage_checked",checked);
+                Object oldTotal=old.get("storage_total"),oldFree=old.get("storage_free"),oldChecked=old.get("storage_checked");
+                if(revision.equals(old.get("revision"))&&oldTotal instanceof Long&&oldFree instanceof Long&&oldChecked instanceof Long&&oldChecked.equals(old.get("checked"))
+                    &&AutopilotPolicy.comparable(storage.total,storage.free,checked,(Long)oldTotal,(Long)oldFree,(Long)oldChecked,prefs.scanDays())){
+                    edit.putLong("storage_previous_total",(Long)oldTotal).putLong("storage_previous_free",(Long)oldFree).putLong("storage_previous_checked",(Long)oldChecked);
+                }
+            }
+            boolean saved=edit.commit();
             if(!saved){safeFailure(revision,mask,eligible);return;}
             try{new ActivityHistory(this).add(null,"autopilot","Autopilot check", (partial?"Partial check · ":"")+count+" category candidates found. No files removed.",0,result.examined,false);if(count>0&&prefs.canNotify(0)){AutopilotScheduler.Evidence evidence=AutopilotScheduler.evidence(this,prefs);if(evidence!=null)notifyReview(evidence);}else{NotificationManager nm=getSystemService(NotificationManager.class);if(nm!=null)nm.cancel("agent_updates",0);}}catch(RuntimeException|OutOfMemoryError ignored){/* Evidence was saved; optional history or notification must not strand the job. */}
         }else if(result==null)safeFailure(revision,mask,eligible);
@@ -70,7 +86,7 @@ public final class AutopilotJobService extends JobService {
         AppPreferences p=new AppPreferences(this);
         if(p.autopilot()&&p.onboardingComplete()&&mask==ToolAccess.mediaMask(this)
             &&eligible==AutopilotScheduler.eligible(this,p)&&revision.equals(AutopilotScheduler.revision(this))){
-            AutopilotScheduler.state(this).edit().remove("checked").remove("count").remove("duplicates").remove("similar").remove("videos").remove("duplicate_bytes").remove("similar_bytes").remove("video_bytes").remove("evidence_version").remove("partial").putInt("eligible",eligible).putLong("failed",System.currentTimeMillis()).commit();
+            AutopilotScheduler.state(this).edit().remove("checked").remove("count").remove("duplicates").remove("similar").remove("videos").remove("duplicate_bytes").remove("similar_bytes").remove("video_bytes").remove("evidence_version").remove("partial").remove("storage_total").remove("storage_free").remove("storage_checked").remove("storage_previous_total").remove("storage_previous_free").remove("storage_previous_checked").putInt("eligible",eligible).putLong("failed",System.currentTimeMillis()).commit();
             NotificationManager nm=getSystemService(NotificationManager.class);if(nm!=null)nm.cancel("agent_updates",0);
         }
     }

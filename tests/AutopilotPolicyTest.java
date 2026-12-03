@@ -51,6 +51,15 @@ public final class AutopilotPolicyTest {
         check(!AutopilotPolicy.notifyFinding(false,3,1,100,0));
         check(!AutopilotPolicy.notifyFinding(true,0,1,100,0));
         check(!AutopilotPolicy.notifyFinding(true,3,0,100,0));
-        System.out.println("Autopilot policy and evidence assertions passed");
+        check(AutopilotPolicy.comparable(1000,100,1000,1000,200,900,1));
+        check(!AutopilotPolicy.comparable(1000,100,1000,999,200,900,1));
+        check(!AutopilotPolicy.comparable(1000,100,1000,1000,200,1000,1));
+        check(!AutopilotPolicy.comparable(1000,100,1000,1000,-1,900,1));
+        check(!AutopilotPolicy.comparable(1000,100,1000+3*AutopilotPolicy.DAY,1000,200,900,1));
+        check(AutopilotPolicy.storageCurrent(1000,100,1000,1001,1));
+        check(!AutopilotPolicy.storageCurrent(1000,100,1000,999,1));
+        check(AutopilotPolicy.availableDelta(100,200)==-100);
+        check(AutopilotPolicy.availableDelta(200,100)==100);
+        System.out.println("Autopilot policy, storage observations and evidence assertions passed");
     }
 }
