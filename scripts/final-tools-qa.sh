@@ -9,7 +9,7 @@ mkdir -p build/tools-final-evidence
 pkg=com.clenova.app
 adb install -r app/build/outputs/apk/debug/app-debug.apk || exit 1
 failed=0
-for suite in home-smoke tools-route-qa manual-clean-fixture-qa similar-photo-fixture-qa large-video-fixture-qa screenshot-fixture-qa unused-app-access-qa optimize-swipe-fixture-qa compression-qa agent-device-qa autopilot-smoke agent-smoke clean-smoke home-plan-smoke permissions-live-data-qa; do
+for suite in home-smoke tools-route-qa manual-clean-fixture-qa similar-photo-fixture-qa large-video-fixture-qa screenshot-fixture-qa unused-app-access-qa optimize-swipe-fixture-qa file-operations-fixture-qa compression-qa agent-device-qa autopilot-smoke agent-smoke clean-smoke home-plan-smoke permissions-live-data-qa; do
   echo "::group::$suite"
   adb shell am force-stop "$pkg" || true
   adb shell input keyevent 3 || true
